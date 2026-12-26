@@ -407,7 +407,7 @@ function editor(id, key, wantedView) {
     if (!document.hidden && app.sync.version >= 0) presence?.update(app.canvas.presence());
     setTimeout(tell, presence?.interval() ?? 50);
   }, 50);
-  createPresence((bytes) => app.sync.sendPresence(bytes), fetch("/presence.wasm").then((r) => r.arrayBuffer())).then((made) => { presence = made; presence.setActive(app.peers.size > 1); },
+  createPresence((bytes) => app.sync.sendPresence(bytes), fetch(new URL("../presence.wasm", import.meta.url)).then((r) => r.arrayBuffer())).then((made) => { presence = made; presence.setActive(app.peers.size > 1); },
     () => toast("Live cursors are unavailable in this browser. Editing still works."));
 
   // ---- Rendering ----

@@ -29,6 +29,7 @@ make wasm                           # rebuild public/presence.wasm after changin
 ```
 
 The server reads `public/` when it starts, so restart it after a change there.
+The page names its files by version (`/v/<version>/`), so a reload after an update never gets old ones from a cache.
 `public/presence.wasm` is committed so that installing needs only gcc.
 
 ## How many people

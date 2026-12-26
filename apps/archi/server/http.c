@@ -25,6 +25,7 @@ typedef struct Creator { U64 address; U32 count; } Creator;
 static struct {
     StaticFile *files;
     U32 file_count;
+    U64 version;                          /* of all files together */
     int trust_proxy;
     Creator creators[CREATORS_MAX];       /* who made models in this minute */
     U32 creator_count;
@@ -61,6 +62,12 @@ internal Blob *file_answer(const char *type, const char *tag, const char *encodi
     return blob;
 }
 
+/* A cache in front may tell browsers to keep the files for hours, whatever the headers here say:
+ * Cloudflare does. So the page names its files under /v/<version>/, which changes with any of
+ * them, and a reload after an update can't get old ones. Modules import each other by relative
+ * paths, so they follow. */
+#define VERSION_MARK "/v/0000000000000000/"
+
 internal void file_load(const char *path, const char *url, const char *type)
 {
     FILE *source = fopen(path, "rb");
@@ -70,11 +77,22 @@ internal void file_load(const char *path, const char *url, const char *type)
     size_t got;
     z_stream z;
     StaticFile *file;
+    U32 i;
     if (source == NULL) return;
     buffer_init(&body);
     buffer_init(&packed);
     while ((got = fread(chunk, 1, sizeof chunk, source)) != 0) buffer_append(&body, chunk, got);
     fclose(source);
+    sha1_compute(body.data, body.size, digest);
+    if (strcmp(url, "/index.html") != 0) {
+        for (i = 0; i < 8; i += 1) http.version = http.version * 257 + digest[i];
+    } else {
+        char mark[sizeof VERSION_MARK];
+        U64 at;
+        snprintf(mark, sizeof mark, "/v/%016llx/", (unsigned long long)http.version);
+        for (at = 0; at + sizeof mark - 1 <= body.size; at += 1) if (memcmp(body.data + at, VERSION_MARK, sizeof mark - 1) == 0) memcpy(body.data + at, mark, sizeof mark - 1);
+        sha1_compute(body.data, body.size, digest);
+    }
     memset(&z, 0, sizeof z);
     if (deflateInit2(&z, 9, Z_DEFLATED, 15 + 16, 9, Z_DEFAULT_STRATEGY) != Z_OK) abort();
     buffer_reserve(&packed, deflateBound(&z, body.size) + 1);
@@ -90,7 +108,6 @@ internal void file_load(const char *path, const char *url, const char *type)
     file = &http.files[http.file_count];
     http.file_count += 1;
     snprintf(file->path, sizeof file->path, "%s", url);
-    sha1_compute(body.data, body.size, digest);
     base64_write(digest, 15, 1, text);
     snprintf(file->tag, sizeof file->tag, "\"%s\"", text);
     file->plain = file_answer(type, file->tag, "", buffer_slice(&body, 0), 1);
@@ -105,18 +122,24 @@ internal void file_load(const char *path, const char *url, const char *type)
 
 internal void files_load(const char *folder, const char *url)
 {
-    DIR *dir = opendir(folder);
-    struct dirent *entry;
-    if (dir == NULL) { fprintf(stderr, "cannot read %s\n", folder); exit(1); }
-    while ((entry = readdir(dir)) != NULL) {
+    struct dirent **entries;
+    int count = scandir(folder, &entries, NULL, alphasort), i; /* in order, for the version */
+    if (count < 0) { fprintf(stderr, "cannot read %s\n", folder); exit(1); }
+    for (i = 0; i < count; i += 1) {
+        const struct dirent *entry = entries[i];
         char path[PATH_SIZE], inner[128];
         struct stat info;
         int url_size = snprintf(inner, sizeof inner, "%s/%s", url, entry->d_name);
         if (entry->d_name[0] == '.' || url_size >= (int)sizeof inner || snprintf(path, sizeof path, "%s/%s", folder, entry->d_name) >= (int)sizeof path || stat(path, &info) != 0) continue;
         if (S_ISDIR(info.st_mode)) files_load(path, inner);
-        else if (file_type(entry->d_name) != NULL) file_load(path, inner, file_type(entry->d_name));
+        else if (file_type(entry->d_name) != NULL && strcmp(inner, "/index.html") != 0) file_load(path, inner, file_type(entry->d_name));
     }
-    closedir(dir);
+    for (i = 0; i < count; i += 1) free(entries[i]);
+    free(entries);
+    if (url[0] == 0) {                    /* the page comes last: it carries the version of the rest */
+        char path[PATH_SIZE];
+        if (snprintf(path, sizeof path, "%s/index.html", folder) < (int)sizeof path) file_load(path, "/index.html", file_type("index.html"));
+    }
 }
 
 internal StaticFile *file_find(Slice path)
@@ -380,6 +403,8 @@ internal void conn_request(Conn *conn, const Request *request)
     }
     if (!request->is_read) { conn_answer_json(conn, request, "405 Method Not Allowed", "{\"error\":\"Use GET\"}"); return; }
     if (slice_match_text(path, "/") || (path.size >= 3 && memcmp(path.str, "/m/", 3) == 0)) path = slice_from_text("/index.html");
+    else if (path.size > sizeof VERSION_MARK - 1 && memcmp(path.str, "/v/", 3) == 0 && path.str[sizeof VERSION_MARK - 2] == '/')
+        path = slice_make(path.str + sizeof VERSION_MARK - 2, path.size - (sizeof VERSION_MARK - 2));
     file = file_find(path);
     if (file == NULL) { conn_answer(conn, request, "404 Not Found", "text/plain", slice_from_text("Not found\n")); return; }
     if (slice_contains(request->if_none_match, file->tag)) conn_send(conn, file->unchanged);

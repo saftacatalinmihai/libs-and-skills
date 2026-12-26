@@ -412,6 +412,7 @@ export function createCanvas(app, host) {
   // Otherwise the browser follows up with mouse events, which would take the focus from a new name field.
   // What may open the keyboard waits for this event, because iOS allows it here.
   let onLift = null;
+  canvas.addEventListener("touchstart", (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false }); // no magnifier or selection in Safari
   canvas.addEventListener("touchend", (event) => { if (event.cancelable) event.preventDefault(); const run = onLift; onLift = null; run?.(); }, { passive: false });
 
   canvas.onpointerdown = (event) => {

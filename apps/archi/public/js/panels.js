@@ -64,10 +64,15 @@ const select = (app, value, options, save) => el("select", { value, disabled: !a
 const REST_MS = 260, LIFT_PX = 46; // the figure is held above the finger, to stay visible
 
 export function preventScroll(panel) {
-  panel.addEventListener("touchmove", (event) => { if (dragging && event.cancelable) event.preventDefault(); }, { passive: false });
+  // Safari decides at the first movement who gets the whole gesture, before a drag has started.
+  panel.addEventListener("touchmove", (event) => {
+    const { clientX, clientY } = event.touches[0];
+    const sideways = pressed && Math.abs(clientX - pressed[0]) > Math.abs(clientY - pressed[1]);
+    if ((dragging || sideways) && event.cancelable) event.preventDefault();
+  }, { passive: false });
   panel.addEventListener("contextmenu", (event) => { if (dragging) event.preventDefault(); }); // Android's long press
 }
-let dragging = false;
+let dragging = false, pressed = null; // pressed: where a finger went down on something to drag
 
 function draggable(app, type, label, click) {
   return {
@@ -95,10 +100,11 @@ function draggable(app, type, label, click) {
         if (!ghost && (finger ? dx > 8 && dx > dy : Math.hypot(dx, dy) > 6)) start();
         if (ghost) show();
       };
-      if (finger) rest = setTimeout(start, REST_MS);
+      if (finger) { rest = setTimeout(start, REST_MS); pressed = from; }
       const up = (e) => {
         if (e.pointerId !== pointer) return;
         clearTimeout(rest);
+        pressed = null;
         removeEventListener("pointermove", move);
         removeEventListener("pointerup", up);
         removeEventListener("pointercancel", up);

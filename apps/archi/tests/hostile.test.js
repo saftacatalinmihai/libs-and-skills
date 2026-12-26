@@ -50,6 +50,13 @@ test("an unchanged file is not sent twice", async () => {
   assert.match((await fetch(server.url + "/m/x")).headers.get("content-security-policy"), /default-src 'self'/);
 });
 
+test("the page names its files by version, so that no cache can hand out old ones", async () => {
+  const page = await (await fetch(server.url + "/m/x")).text(), [, script] = page.match(/src="(\/v\/[0-9a-f]{16}\/js\/app\.js)"/);
+  assert.doesNotMatch(page, /\/v\/0{16}\//);
+  assert.equal(await (await fetch(server.url + script)).text(), await (await fetch(server.url + "/js/app.js")).text());
+  for (const path of ["/v/", "/v/0123456789abcdef", "/v/0123456789abcdef/", "/v/0123456789abcdef/nope.js", "/v/x/js/app.js"]) assert.equal((await fetch(server.url + path)).status, 404, path);
+});
+
 test("frames: rules of the protocol", async () => {
   const { id, edit, view } = await createOn(server.url), hello = upgrade(id);
   const join = (key = edit) => frame(1, JSON.stringify({ t: "join", key, since: -1 }));

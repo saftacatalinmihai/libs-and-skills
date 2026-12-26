@@ -28,6 +28,10 @@ input:disabled, select:disabled, textarea:disabled { opacity: .8; }
 h1, h2, h3, p { margin: 0; }
 svg { flex: none; }
 
+/* Holding a finger down must not select text or open Safari's callout. Safari takes the nearest
+   text, also from beside the canvas, so this covers the whole editor but for the text fields. */
+.editor, .menu, .ghost, #toasts { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.editor :is(input, textarea), .menu input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .editor { display: grid; height: 100vh; height: 100dvh; grid-template: "top top top" 46px "left middle right" minmax(0, 1fr) / 252px minmax(0, 1fr) 272px; }
 .top { grid-area: top; border-bottom: 1px solid var(--line); }
 .bar { display: flex; align-items: center; gap: 4px; height: 45px; padding: 0 10px; }
@@ -80,7 +84,7 @@ h3 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight:
 .tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
 .tiles .tile { gap: 5px; }
 .tile { justify-content: flex-start; min-height: 34px; padding: 3px 5px; border-color: transparent; background: none; font-size: 11.5px; line-height: 1.15; text-align: left; }
-[data-drag] { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+[data-drag] { touch-action: pan-y; }
 .tile span { min-width: 0; overflow-wrap: break-word; }
 .tile[aria-pressed=true] { background: var(--on); border-color: var(--accent); }
 .ghost { position: fixed; z-index: 50; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-weight: 600; pointer-events: none; opacity: .9; }
@@ -108,7 +112,7 @@ h3 { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight:
 .event small { color: var(--soft); }
 
 .middle { grid-area: middle; position: relative; overflow: hidden; background: #fff; }
-.middle > canvas:first-child { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.middle > canvas:first-child { display: block; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .minimap { position: absolute; right: 12px; bottom: 54px; width: 180px; height: 124px; border: 1px solid #dce1e8; border-radius: 6px; background: rgb(255 255 255 / 92%); touch-action: none; }
 .corner { position: absolute; right: 12px; bottom: 12px; display: flex; box-shadow: 0 1px 5px rgb(20 30 50 / 14%); border-radius: 6px; }
 .corner button { border-radius: 0; min-width: 34px; padding: 0 8px; }

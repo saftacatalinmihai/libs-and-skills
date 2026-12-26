@@ -11,6 +11,8 @@ get() { curl -sS --max-time 20 "$@"; }
 get -D "$work/head" "$base/" > "$work/page" || fail "no answer from $base"
 grep -q /js/app.js "$work/page" && grep -qi '^content-security-policy' "$work/head" || fail "the page is not the editor: $(head -1 "$work/head")"
 echo "ok  page"
+script=$(sed -n 's/.*src="\([^"]*app\.js\)".*/\1/p' "$work/page")
+get --compressed "$base$script" | grep -q createCanvas || fail "$script does not arrive"
 get -o /dev/null -w '%{content_type}' "$base/presence.wasm" | grep -q '^application/wasm' || fail "presence.wasm has the wrong content type"
 echo "ok  files"
 get -X POST "$base/api/models" > "$work/model"

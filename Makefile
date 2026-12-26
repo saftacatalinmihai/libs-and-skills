@@ -24,7 +24,7 @@ RAYLIB_LIBS   ?= $(shell pkg-config --libs --static raylib 2>/dev/null || echo -
 UI_FLAGS := -Wall -Wextra -I$(UI) -isystem $(VENDOR) $(RAYLIB_CFLAGS)
 UI_HEADERS := $(UI)/marshal_hot_api.h $(UI)/marshal_raylib_ui.h $(VENDOR)/marshal.h
 
-.PHONY: all test ui-check ui hot run-ui clean
+.PHONY: all test bench coverage ui-check ui hot run-ui clean
 
 all: test
 
@@ -55,6 +55,21 @@ test: $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_
 	./$(BUILD)/stream_c89_test
 	./$(BUILD)/stream_cpp_test
 	./$(BUILD)/stream_marshal_test
+
+bench: $(BUILD)/stream_bench
+	./$(BUILD)/stream_bench
+
+$(BUILD)/stream_bench: $(STREAM)/tests/stream_bench.c $(STREAM)/marshal_stream.h | $(BUILD)
+	$(CC) -std=c89 -pedantic -O3 -Wall -Wextra -Werror -I$(STREAM) $< -o $@ -lzstd -lm
+
+# Separate from sanitizer builds so counters reflect a single GCC test run.
+coverage: | $(BUILD)
+	mkdir -p $(BUILD)/coverage
+	$(CC) -std=c89 -D_POSIX_C_SOURCE=200809L --coverage -fprofile-abs-path -O0 -I$(STREAM) -c $(STREAM)/tests/stream_test.c -o $(BUILD)/coverage/stream_test.o
+	$(CC) --coverage $(BUILD)/coverage/stream_test.o -o $(BUILD)/coverage/stream_test -lzstd -lm
+	rm -f $(BUILD)/coverage/stream_test.gcda
+	./$(BUILD)/coverage/stream_test
+	cd $(BUILD)/coverage && gcov -b -c stream_test.gcno
 
 # Only the host owns raylib and Marshal. Export their symbols for dlopen.
 ui: $(BUILD)/marshal_raylib_ui hot

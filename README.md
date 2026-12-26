@@ -36,6 +36,10 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
 | [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. |
 
+### Apps (`apps/`)
+
+- [apps/archi](apps/archi/README.md) — a shared, real-time ArchiMate 4 editor on Cloudflare Workers. Live cursors run on `marshal_stream.h` compiled to WebAssembly.
+
 ### Vendored runtime (`vendor/`)
 
 - [vendor/marshal/](vendor/marshal/README.md) — Eskil Steenberg's Marshal C sources (including Delve's 4 bugfixes) so Marshal tests compile standalone.

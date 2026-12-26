@@ -1,0 +1,750 @@
+// The diagram: draws the open view and turns pointer and keyboard input into commands.
+import { CONCEPTS, JUNCTIONS, ELEMENTS, DOMAINS, RELATIONS, isJunction } from "./metamodel.js";
+import { permitted } from "./relations.js";
+import {
+  FONT, buildScene, canvasPainter, circlePath, drawEdge, drawNode, edgeAt, nodeAt, nodeColors, pointAlong, polyline, sceneBounds, textWidth,
+} from "./scene.js";
+import { GRID, conceptOf, connect, defaultSize, moveOps, placeFigure, reconnect, snap, withDescendants } from "./commands.js";
+import { closeMenu, el, openMenu, toast } from "./dom.js";
+import { FLAG, hashId } from "./presence.js";
+import { iconSvg } from "./icons.js";
+
+const ACCENT = "#2f6fed";
+const SNAP_PX = 6;
+
+export function createCanvas(app, host) {
+  const canvas = el("canvas", { tabindex: "0", "aria-label": "Diagram. Use the model tree for a list of its contents." });
+  const minimap = el("canvas", { class: "minimap", "aria-hidden": "true" });
+  host.append(canvas, minimap);
+  const context = canvas.getContext("2d");
+  const camera = { x: 0, y: 0, zoom: 1 };       // world point at the top left, and scale
+  const cameras = new Map();                    // view id -> camera, so views reopen as left
+  const pointers = new Map();                   // active touches
+  let size = { w: 1, h: 1 }, scene = null, sceneKey = "", shownView = "";
+  let action = null;                            // the gesture in progress
+  let hover = null, mouse = [0, 0], inside = false, spaceDown = false, guides = [], frameWanted = false, lastFrame = 0;
+  let following = 0;                            // peer id whose screen we mirror
+
+  const toWorld = (px, py) => [camera.x + px / camera.zoom, camera.y + py / camera.zoom];
+  const local = (event) => { const r = canvas.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
+  const clientOf = ([x, y]) => { const r = canvas.getBoundingClientRect(); return [r.left + (x - camera.x) * camera.zoom, r.top + (y - camera.y) * camera.zoom]; };
+  const editable = () => app.sync.canEdit() && app.viewId !== "";
+
+  // ---- Scene: rebuilt when the model, the view, my drag or someone else's drag changes ----
+
+  function currentScene() {
+    const moved = new Map(action?.moved ?? []);
+    let remote = "";
+    for (const person of app.people) {
+      if (!(person.flags & (FLAG.DRAG | FLAG.RESIZE)) || person.view !== app.viewHash) continue;
+      const first = person.selection[0];
+      for (const [id, n] of app.sync.model.node) {
+        if (n.view !== app.viewId || app.hashOf(id) !== first) continue;
+        if (person.flags & FLAG.RESIZE) moved.set(id, { x: person.dragX, y: person.dragY, w: Math.max(4, person.dragW), h: Math.max(4, person.dragH) });
+        else {
+          const dx = person.dragX - n.x, dy = person.dragY - n.y;
+          const roots = [...app.sync.model.node].filter(([k, m]) => m.view === app.viewId && person.selection.includes(app.hashOf(k))).map(([k]) => k);
+          for (const k of withDescendants(app.sync.model, roots)) {
+            const m = app.sync.model.node.get(k);
+            if (!action?.moved?.has(k)) moved.set(k, { x: m.x + dx, y: m.y + dy, w: m.w, h: m.h });
+          }
+        }
+        remote += `${id},${person.dragX},${person.dragY},${person.dragW},${person.dragH};`;
+        break;
+      }
+    }
+    const key = `${app.revision}|${app.viewId}|${action?.step ?? ""}|${remote}`;
+    if (key !== sceneKey) { scene = buildScene(app.sync.model, app.viewId, moved, moved.size && sceneKey.startsWith(`${app.revision}|${app.viewId}|`) ? scene : null); sceneKey = key; }
+    return scene;
+  }
+
+  // ---- Drawing ----
+
+  const wake = () => { if (!frameWanted) { frameWanted = true; requestAnimationFrame(frame); } };
+
+  function frame(now) {
+    frameWanted = false;
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    if (app.samplePresence(dt)) wake();
+    if (following) follow();
+    draw();
+  }
+
+  function draw() {
+    const ratio = devicePixelRatio || 1;
+    if (canvas.width !== Math.round(size.w * ratio) || canvas.height !== Math.round(size.h * ratio)) {
+      canvas.width = Math.round(size.w * ratio);
+      canvas.height = Math.round(size.h * ratio);
+    }
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, size.w, size.h);
+    if (!app.viewId) return;
+    const s = currentScene();
+    context.setTransform(ratio * camera.zoom, 0, 0, ratio * camera.zoom, -camera.x * camera.zoom * ratio, -camera.y * camera.zoom * ratio);
+    drawGrid();
+    const painter = canvasPainter(context);
+    const x1 = camera.x + size.w / camera.zoom, y1 = camera.y + size.h / camera.zoom;
+    const visible = (n) => n.x < x1 && n.x + n.w > camera.x && n.y < y1 && n.y + n.h > camera.y;
+    for (const node of s.nodes.values()) if (visible(node)) drawNode(painter, node, node.record.fontSize * camera.zoom > 3.5);
+    const crosses = ({ points }) => points.some(([x]) => x > camera.x) && points.some(([x]) => x < x1) && points.some(([, y]) => y > camera.y) && points.some(([, y]) => y < y1);
+    for (const edge of s.edges.values()) if (crosses(edge)) drawEdge(painter, edge, camera.zoom > 0.3);
+    drawOverlay(painter, s);
+    drawMinimap(s);
+  }
+
+  function drawGrid() {
+    if (camera.zoom < 0.5) return;
+    const step = GRID * 2, w = size.w / camera.zoom, h = size.h / camera.zoom, r = 0.7 / camera.zoom;
+    context.fillStyle = "#d5dbe4";
+    for (let x = Math.floor(camera.x / step) * step; x < camera.x + w; x += step) {
+      for (let y = Math.floor(camera.y / step) * step; y < camera.y + h; y += step) context.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+
+  const rect = (x, y, w, h) => `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
+
+  function drawOverlay(painter, s) {
+    const px = 1 / camera.zoom;
+    const outline = (id, color, width) => {
+      const node = s.nodes.get(id), edge = s.edges.get(id);
+      if (node) painter.path(rect(node.x - 3 * px, node.y - 3 * px, node.w + 6 * px, node.h + 6 * px), { stroke: color, width: width * px });
+      else if (edge && !edge.hidden) painter.path(polyline(edge.points), { stroke: color, width: (width + 2.5) * px, alpha: 0.45 });
+      return node ?? edge;
+    };
+    // Other people's selections, then mine on top.
+    for (const person of app.people) {
+      if (person.view !== app.viewHash) continue;
+      const { color } = app.peerInfo(person.peer);
+      if (person.selection.length) for (const id of [...s.nodes.keys(), ...s.edges.keys()]) if (person.selection.includes(app.hashOf(id))) outline(id, color, 1.5);
+    }
+    for (const id of app.selection) outline(id, ACCENT, 1.5);
+    if (hover && !action && !app.selection.has(hover)) outline(hover, ACCENT + "88", 1);
+    if (action?.into) { const n = s.nodes.get(action.into); if (n) painter.path(rect(n.x, n.y, n.w, n.h), { fill: ACCENT, stroke: ACCENT, width: 2 * px, alpha: 0.18 }); }
+    for (const [x0, y0, x2, y2] of guides) painter.path(`M${x0} ${y0}L${x2} ${y2}`, { stroke: "#e5484d", width: px });
+    if (editable() && !action) {
+      const one = singleNode();
+      if (one && s.nodes.get(one)) {
+        const n = s.nodes.get(one);
+        if (!n.round) for (const [hx, hy] of handles(n)) painter.path(rect(hx - 4 * px, hy - 4 * px, 8 * px, 8 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
+      }
+      const from = connectorNode(s);
+      if (from) for (const [cx, cy] of connectors(from)) {
+        painter.path(circlePath(cx, cy, 7 * px), { fill: ACCENT, stroke: "#ffffff", width: 1.5 * px });
+        painter.path(`M${cx - 3 * px} ${cy}H${cx + 3 * px}M${cx} ${cy - 3 * px}V${cy + 3 * px}`, { stroke: "#ffffff", width: 1.5 * px });
+      }
+      const edge = singleEdge() && s.edges.get(singleEdge());
+      if (edge && !edge.hidden) {
+        for (const [bx, by] of edge.record.bends) painter.path(rect(bx - 4 * px, by - 4 * px, 8 * px, 8 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
+        for (const [ex, ey] of [edge.points[0], edge.points.at(-1)]) painter.path(circlePath(ex, ey, 5 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.5 * px });
+      }
+    }
+    if (action?.kind === "connect" || action?.kind === "reconnect") {
+      const over = action.over && s.nodes.get(action.over);
+      if (over) painter.path(rect(over.x, over.y, over.w, over.h), { stroke: ACCENT, width: 2.5 * px });
+      painter.path(`M${action.from[0]} ${action.from[1]}L${action.at[0]} ${action.at[1]}`, { stroke: ACCENT, width: 1.6 * px, dash: [5 * px, 4 * px] });
+    }
+    if (action?.kind === "band") {
+      const [x0, y0] = action.start, [xb, yb] = action.at;
+      const d = rect(Math.min(x0, xb), Math.min(y0, yb), Math.abs(xb - x0), Math.abs(yb - y0));
+      painter.path(d, { fill: ACCENT, alpha: 0.08 });
+      painter.path(d, { stroke: ACCENT, width: px });
+    }
+    if (app.tool.kind === "place" && inside) {
+      const [w, h] = defaultSize(app.tool.type), [x, y] = toWorld(...mouse);
+      painter.path(rect(snap(x - w / 2), snap(y - h / 2), w, h), { fill: ACCENT, stroke: ACCENT, width: px, alpha: 0.15 });
+    }
+    for (const person of app.people) if (person.view === app.viewHash) drawPerson(painter, s, person, px);
+  }
+
+  function drawPerson(painter, s, person, px) {
+    const { name, color } = app.peerInfo(person.peer);
+    if (person.flags & FLAG.CONNECT) {
+      const from = [...s.nodes.values()].find((n) => app.hashOf(n.id) === person.selection[0]);
+      if (from) painter.path(`M${from.x + from.w / 2} ${from.y + from.h / 2}L${person.x} ${person.y}`, { stroke: color, width: 1.5 * px, dash: [5 * px, 4 * px] });
+    }
+    if (!(person.flags & FLAG.POINTER)) return;
+    painter.push(person.x, person.y, px);
+    painter.path("M0 0L4.6 16L8 9.6L15 8Z", { fill: color, stroke: "#ffffff", width: 1.4 });
+    const width = textWidth(name, 12, 600) + 14;
+    painter.path(`M18 14H${10 + width}Q${14 + width} 14 ${14 + width} 18V30Q${14 + width} 34 ${10 + width} 34H18Q14 34 14 30V18Q14 14 18 14Z`, { fill: color });
+    painter.text(name, 14 + width / 2, 28, { size: 12, color: inkOn(color), weight: 600 });
+    painter.pop();
+  }
+
+  function drawMinimap(s) {
+    const bounds = sceneBounds(s);
+    const screen = { x: camera.x, y: camera.y, w: size.w / camera.zoom, h: size.h / camera.zoom };
+    const all = bounds && bounds.x >= screen.x && bounds.y >= screen.y && bounds.x + bounds.w <= screen.x + screen.w && bounds.y + bounds.h <= screen.y + screen.h;
+    minimap.hidden = !bounds || all || size.w < 500;
+    if (minimap.hidden) return;
+    const x0 = Math.min(bounds.x, screen.x), y0 = Math.min(bounds.y, screen.y);
+    const w = Math.max(bounds.x + bounds.w, screen.x + screen.w) - x0, h = Math.max(bounds.y + bounds.h, screen.y + screen.h) - y0;
+    const scale = Math.min(168 / w, 112 / h), ratio = devicePixelRatio || 1;
+    minimap.width = 180 * ratio; minimap.height = 124 * ratio;
+    const c = minimap.getContext("2d");
+    c.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (90 - ((x0 + w / 2) * scale)), ratio * (62 - (y0 + h / 2) * scale));
+    for (const n of s.nodes.values()) { c.fillStyle = nodeColors(n).fill; c.strokeStyle = "#8b96a8"; c.lineWidth = 0.6 / scale; c.fillRect(n.x, n.y, n.w, n.h); c.strokeRect(n.x, n.y, n.w, n.h); }
+    c.strokeStyle = ACCENT; c.lineWidth = 1.5 / scale;
+    c.strokeRect(screen.x, screen.y, screen.w, screen.h);
+    minimap.world = (px, py) => [(px - 90) / scale + x0 + w / 2, (py - 62) / scale + y0 + h / 2];
+  }
+  const jumpTo = (event) => {
+    if (!event.buttons || !minimap.world) return;
+    const r = minimap.getBoundingClientRect(), [x, y] = minimap.world(event.clientX - r.left, event.clientY - r.top);
+    stopFollowing();
+    camera.x = x - size.w / camera.zoom / 2; camera.y = y - size.h / camera.zoom / 2;
+    wake();
+  };
+  minimap.onpointerdown = (event) => { minimap.setPointerCapture(event.pointerId); jumpTo(event); };
+  minimap.onpointermove = jumpTo;
+
+  // ---- What is under the pointer ----
+
+  const singleNode = () => (app.selection.size === 1 && app.sync.model.node.has([...app.selection][0]) ? [...app.selection][0] : null);
+  const singleEdge = () => (app.selection.size === 1 && app.sync.model.edge.has([...app.selection][0]) ? [...app.selection][0] : null);
+  const handles = (n) => [[n.x, n.y], [n.x + n.w / 2, n.y], [n.x + n.w, n.y], [n.x + n.w, n.y + n.h / 2], [n.x + n.w, n.y + n.h], [n.x + n.w / 2, n.y + n.h], [n.x, n.y + n.h], [n.x, n.y + n.h / 2]];
+  const CURSORS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"];
+  const connectors = (n) => { const d = 20 / camera.zoom; return [[n.x + n.w + d, n.y + n.h / 2], [n.x + n.w / 2, n.y + n.h + d], [n.x - d, n.y + n.h / 2], [n.x + n.w / 2, n.y - d]]; };
+  const connectorNode = (s) => (app.tool.kind === "select" && singleNode() ? s.nodes.get(singleNode()) : null);
+
+  function hit(px, py) {
+    const s = currentScene(), [x, y] = toWorld(px, py), near = (p, r) => Math.hypot(p[0] - x, p[1] - y) * camera.zoom <= r;
+    if (editable()) {
+      const from = connectorNode(s);
+      if (from) {
+        if (connectors(from).some((p) => near(p, 10))) return { kind: "connector", id: from.id };
+        if (!from.round) { const i = handles(from).findIndex((p) => near(p, 7)); if (i >= 0) return { kind: "handle", id: from.id, index: i }; }
+      }
+      const edge = singleEdge() && s.edges.get(singleEdge());
+      if (edge && !edge.hidden) {
+        if (near(edge.points[0], 8)) return { kind: "end", id: edge.id, end: "source" };
+        if (near(edge.points.at(-1), 8)) return { kind: "end", id: edge.id, end: "target" };
+        const i = edge.record.bends.findIndex((p) => near(p, 8));
+        if (i >= 0) return { kind: "bend", id: edge.id, index: i };
+      }
+    }
+    const node = nodeAt(s, x, y), edge = edgeAt(s, x, y, 6 / camera.zoom);
+    // Lines are drawn over containers, so they win there; plain figures win over lines.
+    if (edge && (!node || node.container || node.record.kind === "group" || node.concept?.type === "Grouping")) return { kind: "edge", id: edge.edge.id, segment: edge.segment };
+    if (node) return { kind: "node", id: node.id };
+    return { kind: "empty" };
+  }
+
+  // ---- Pointer gestures ----
+
+  canvas.onpointerdown = (event) => {
+    closeMenu();
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(event.pointerId);
+    const at = local(event);
+    mouse = at;
+    pointers.set(event.pointerId, at);
+    if (pointers.size === 2) { cancel(); action = pinchStart(); return; }
+    if (!app.viewId) return;
+    const world = toWorld(...at);
+    if (event.button === 1 || spaceDown || (event.button === 0 && event.pointerType === "touch" && hit(...at).kind === "empty" && app.tool.kind === "select")) {
+      stopFollowing();
+      action = { kind: "pan", start: at, camera: { ...camera }, tap: event.pointerType === "touch" };
+      return;
+    }
+    if (event.button !== 0) return;
+    const target = hit(...at);
+    if (app.tool.kind === "place" && editable()) {
+      const { type } = app.tool;
+      app.setTool({ kind: "select" });
+      place(type, world, event.altKey);
+      return;
+    }
+    if (app.tool.kind === "connect" && editable()) {
+      if (target.kind === "node" || target.kind === "edge") action = startConnect(target.id, world, app.tool.relation);
+      return;
+    }
+    if (target.kind === "connector") { action = startConnect(target.id, world, null); return; }
+    if (target.kind === "handle") { const n = scene.nodes.get(target.id); action = { kind: "resize", id: target.id, index: target.index, start: world, box: { x: n.x, y: n.y, w: n.w, h: n.h }, moved: new Map(), step: 0 }; return; }
+    if (target.kind === "end") {
+      const edge = scene.edges.get(target.id);
+      action = { kind: "reconnect", id: target.id, end: target.end, from: target.end === "source" ? edge.points.at(-1) : edge.points[0], at: world, over: null };
+      return;
+    }
+    if (target.kind === "bend") { action = { kind: "bend", id: target.id, bends: scene.edges.get(target.id).record.bends.map((p) => [...p]), index: target.index, start: world, live: false }; return; }
+    if (target.kind === "node" || target.kind === "edge") {
+      const add = event.shiftKey || event.ctrlKey || event.metaKey;
+      const wasSelected = app.selection.has(target.id);
+      if (add) app.select(wasSelected ? [...app.selection].filter((id) => id !== target.id) : [...app.selection, target.id]);
+      else if (!wasSelected) app.select([target.id]);
+      if (target.kind === "node" && editable()) action = { kind: "move", start: world, id: target.id, live: false, single: !add && wasSelected, moved: null, step: 0 };
+      if (target.kind === "edge" && editable() && !add) {
+        action = { kind: "bend", id: target.id, segment: target.segment, bends: null, start: world, live: false };
+      }
+      return;
+    }
+    if (!event.shiftKey) app.select([]);
+    action = { kind: "band", start: world, at: world, base: event.shiftKey ? [...app.selection] : [] };
+  };
+
+  canvas.onpointermove = (event) => {
+    const at = local(event);
+    mouse = at;
+    inside = true;
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, at);
+    const world = toWorld(...at), scale = camera.zoom;
+    wake();
+    if (!action) {
+      const target = app.viewId ? hit(...at) : { kind: "empty" };
+      hover = target.kind === "node" || target.kind === "edge" ? target.id : null;
+      canvas.style.cursor = spaceDown ? "grab" : app.tool.kind !== "select" ? "crosshair" : !editable() ? "default" :
+        target.kind === "handle" ? CURSORS[target.index] : target.kind === "node" ? "move" : target.kind === "empty" ? "default" : "pointer";
+      return;
+    }
+    const far = action.start && Math.hypot(world[0] - action.start[0], world[1] - action.start[1]) * scale > 4;
+    switch (action.kind) {
+      case "pan":
+        camera.x = action.camera.x - (at[0] - action.start[0]) / scale;
+        camera.y = action.camera.y - (at[1] - action.start[1]) / scale;
+        if (Math.hypot(at[0] - action.start[0], at[1] - action.start[1]) > 6) action.tap = false;
+        break;
+      case "pinch": pinchMove(); break;
+      case "band": {
+        action.at = world;
+        const x0 = Math.min(action.start[0], world[0]), x1 = Math.max(action.start[0], world[0]), y0 = Math.min(action.start[1], world[1]), y1 = Math.max(action.start[1], world[1]);
+        const s = currentScene();
+        const picked = [...s.nodes.values()].filter((n) => n.x >= x0 && n.x + n.w <= x1 && n.y >= y0 && n.y + n.h <= y1).map((n) => n.id);
+        const lines = [...s.edges.values()].filter((e) => !e.hidden && e.points.every(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)).map((e) => e.id);
+        app.select([...new Set([...action.base, ...picked, ...lines])]);
+        break;
+      }
+      case "move": if (action.live || far) dragMove(world, event); break;
+      case "resize": dragResize(world, event); break;
+      case "bend": if (action.live || far) dragBend(world); break;
+      case "connect": case "reconnect": {
+        action.at = world;
+        const target = hit(...at);
+        action.over = (target.kind === "node" || target.kind === "edge") && target.id !== action.source && target.id !== action.id ? target.id : null;
+        break;
+      }
+    }
+  };
+
+  canvas.onpointerup = (event) => {
+    pointers.delete(event.pointerId);
+    const done = action;
+    if (done?.kind === "pinch") { if (pointers.size === 0) action = null; return; }
+    action = null;
+    guides = [];
+    wake();
+    if (!done) return;
+    const { model } = app.sync;
+    if (done.kind === "pan" && done.tap) app.select([]);
+    if (done.kind === "move") {
+      if (!done.live) { if (done.single && app.selection.size > 1) app.select([done.id]); return; }
+      finishMove(done);
+    }
+    if (done.kind === "resize" && done.moved.size) {
+      const to = done.moved.get(done.id);
+      app.commit("Resize", [["set", "node", done.id, to]]);
+    }
+    if (done.kind === "bend" && done.live) app.commit("Bend line", [["set", "edge", done.id, { bends: tidyBends(done) }]]);
+    if (done.kind === "connect") finishConnect(done, event);
+    if (done.kind === "reconnect" && done.over && model.edge.has(done.id)) {
+      const problem = reconnect(app, done.id, done.end, done.over);
+      if (problem) toast(problem);
+    }
+  };
+  canvas.onpointercancel = (event) => { pointers.delete(event.pointerId); cancel(); };
+  canvas.onpointerleave = () => { inside = false; hover = null; wake(); };
+
+  function cancel() { action = null; guides = []; app.revision++; wake(); }
+
+  function pinchStart() {
+    const [a, b] = [...pointers.values()];
+    stopFollowing();
+    return { kind: "pinch", distance: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, world: toWorld((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), zoom: camera.zoom };
+  }
+  function pinchMove() {
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    camera.zoom = clampZoom((action.zoom * Math.hypot(a[0] - b[0], a[1] - b[1])) / action.distance);
+    camera.x = action.world[0] - mx / camera.zoom;
+    camera.y = action.world[1] - my / camera.zoom;
+    app.renderSoon();
+  }
+
+  function dragMove(world, event) {
+    const { model } = app.sync;
+    if (!action.live) {
+      action.live = true;
+      action.roots = [...app.selection].filter((id) => model.node.has(id));
+      const chosen = new Set(action.roots);
+      action.roots = action.roots.filter((id) => { for (let p = model.node.get(id).parent; p; p = model.node.get(p).parent) if (chosen.has(p)) return false; return true; });
+      action.all = withDescendants(model, action.roots);
+      action.lead = action.roots.includes(action.id) ? action.id : action.roots[0];
+    }
+    const lead = model.node.get(action.lead);
+    if (!lead) return cancel(); // someone deleted it
+    let x = lead.x + world[0] - action.start[0], y = lead.y + world[1] - action.start[1];
+    guides = [];
+    if (event.shiftKey) { if (Math.abs(world[0] - action.start[0]) > Math.abs(world[1] - action.start[1])) y = lead.y; else x = lead.x; }
+    const aligned = event.ctrlKey || event.metaKey ? null : alignTo(lead, x, y);
+    if (aligned) [x, y] = aligned; else { x = Math.round(x); y = Math.round(y); }
+    const dx = x - lead.x, dy = y - lead.y;
+    action.moved = new Map();
+    for (const id of action.all) { const n = model.node.get(id); if (n) action.moved.set(id, { x: n.x + dx, y: n.y + dy, w: n.w, h: n.h }); }
+    action.by = [dx, dy];
+    action.step++;
+    // The container under the pointer takes the figures in. Alt keeps them where they were.
+    const under = event.altKey ? null : nodeAt(currentScene(), world[0], world[1], action.all);
+    action.parent = event.altKey ? null : under && canContain(under) ? under.id : "";
+    action.into = action.parent && action.parent !== lead.parent ? action.parent : null;
+  }
+
+  const canContain = (node) => !node.round && node.record.kind !== "note" && node.record.figure !== "icon";
+
+  // Snap to edges and centres of nearby figures, otherwise to the grid.
+  function alignTo(lead, x, y) {
+    const reach = SNAP_PX / camera.zoom, s = currentScene();
+    const others = [...s.nodes.values()].filter((n) => !action.all.has(n.id) && n.id !== lead.parent && Math.abs(n.x - x) < 900 && Math.abs(n.y - y) < 700);
+    const best = (from, length, spot) => {
+      let found = null, distance = reach;
+      for (const n of others) for (const target of spot(n)) for (const offset of [0, length / 2, length]) {
+        const d = Math.abs(from + offset - target);
+        if (d < distance) { distance = d; found = { at: target - offset, line: target, node: n }; }
+      }
+      return found;
+    };
+    const vertical = best(x, lead.w, (n) => [n.x, n.x + n.w / 2, n.x + n.w]), horizontal = best(y, lead.h, (n) => [n.y, n.y + n.h / 2, n.y + n.h]);
+    const nx = vertical ? Math.round(vertical.at) : snap(x), ny = horizontal ? Math.round(horizontal.at) : snap(y);
+    if (vertical) guides.push([vertical.line, Math.min(ny, vertical.node.y), vertical.line, Math.max(ny + lead.h, vertical.node.y + vertical.node.h)]);
+    if (horizontal) guides.push([Math.min(nx, horizontal.node.x), horizontal.line, Math.max(nx + lead.w, horizontal.node.x + horizontal.node.w), horizontal.line]);
+    return [nx, ny];
+  }
+
+  function finishMove(done) {
+    const { model } = app.sync;
+    const roots = done.roots.filter((id) => model.node.has(id));
+    const ops = moveOps(model, new Map(roots.map((id) => [id, done.by])));
+    const nested = [];
+    if (done.parent !== null) for (const id of roots) {
+      if (model.node.get(id).parent === done.parent) continue;
+      ops.push(["set", "node", id, { parent: done.parent }]);
+      if (done.parent) nested.push(id);
+    }
+    app.commit("Move", ops);
+    if (nested.length === 1) offerNesting(done.parent, nested[0]);
+  }
+
+  // Putting one element inside another usually means a structural relationship. Offer it.
+  function offerNesting(parent, child) {
+    const { model } = app.sync;
+    const a = conceptOf(model, parent), b = conceptOf(model, child);
+    if (!a || !b || a.type === "Relationship") return;
+    if ([...model.relation.values()].some((r) => (r.source === a.id && r.target === b.id) || (r.source === b.id && r.target === a.id))) return;
+    const types = ["Composition", "Aggregation", "Assignment", "Realization"].filter((type) => permitted(a.type, b.type).includes(type));
+    if (types.length === 0) return;
+    const n = model.node.get(child);
+    const [x, y] = clientOf([n.x + n.w, n.y + n.h]);
+    const keep = [...app.selection];
+    openMenu(x + 6, y + 6, [
+      ...types.map((type) => ({ label: type, hint: RELATIONS.get(type).verb, icon: () => iconSvg.relation(type), run: () => { connect(app, type, parent, child); app.select(keep); } })),
+      null, { label: "No relationship", run() {} },
+    ], { title: "Relate container and content" });
+  }
+
+  function dragResize(world, event) {
+    const { box, index } = action, dx = world[0] - action.start[0], dy = world[1] - action.start[1];
+    let { x, y } = box, x2 = box.x + box.w, y2 = box.y + box.h;
+    const round = event.ctrlKey || event.metaKey ? Math.round : snap;
+    if ([0, 6, 7].includes(index)) x = Math.min(round(x + dx), x2 - 20);
+    if ([2, 3, 4].includes(index)) x2 = Math.max(round(x2 + dx), x + 20);
+    if ([0, 1, 2].includes(index)) y = Math.min(round(y + dy), y2 - 20);
+    if ([4, 5, 6].includes(index)) y2 = Math.max(round(y2 + dy), y + 20);
+    action.moved = new Map([[action.id, { x, y, w: x2 - x, h: y2 - y }]]);
+    action.step++;
+  }
+
+  function dragBend(world) {
+    const record = app.sync.model.edge.get(action.id);
+    if (!record) return cancel();
+    if (!action.live) {
+      action.live = true;
+      if (!action.bends) { // dragging a segment makes a bend in it
+        const edge = scene.edges.get(action.id), corners = record.bends.length ? record.bends : edge.points.slice(1, -1);
+        action.bends = corners.map((p) => [...p]);
+        action.index = action.segment;
+        action.bends.splice(action.index, 0, [...world]);
+      }
+    }
+    action.bends[action.index] = [snap(world[0]), snap(world[1])];
+    // Shown by changing the scene's copy of the edge only; saved on release.
+    const model = app.sync.model;
+    model.edge.set(action.id, { ...record, bends: action.bends });
+    scene = buildScene(model, app.viewId);
+    model.edge.set(action.id, record);
+    sceneKey = `${app.revision}|${app.viewId}|${action.step ?? ""}|`;
+  }
+
+  // Drop bends that lie on the straight line between their neighbours.
+  function tidyBends({ id, bends }) {
+    const edge = currentScene().edges.get(id);
+    const all = [edge.points[0], ...bends, edge.points.at(-1)];
+    app.revision++;
+    return bends.filter((p, i) => {
+      const [a, b] = [all[i], all[i + 2]], length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length > 4;
+    }).map(([x, y]) => [Math.round(x), Math.round(y)]);
+  }
+
+  // ---- Connecting ----
+
+  function startConnect(source, world, relation) {
+    const node = scene.nodes.get(source), edge = scene.edges.get(source);
+    const from = node ? [node.x + node.w / 2, node.y + node.h / 2] : pointAlong(edge.points, 0.5);
+    app.select([source]);
+    return { kind: "connect", source, relation, from, at: world, over: null };
+  }
+
+  function finishConnect(done, event) {
+    const { model } = app.sync;
+    if (!model.node.has(done.source) && !model.edge.has(done.source)) return;
+    const a = conceptOf(model, done.source);
+    if (done.over) {
+      const b = conceptOf(model, done.over);
+      if (!a || !b) return void connect(app, "", done.source, done.over);
+      if (a.id === b.id) return toast("Both figures show the same element.");
+      chooseRelation(done.source, done.over, a, b, done.relation, event);
+      return;
+    }
+    if (Math.hypot(done.at[0] - done.from[0], done.at[1] - done.from[1]) * camera.zoom < 30 || !a) return;
+    // Dropped on empty paper: make the element at the other end too.
+    const [x, y] = done.at;
+    const parent = nodeAt(currentScene(), x, y);
+    const items = [];
+    for (const domain of Object.keys(DOMAINS)) {
+      const types = [...ELEMENTS, ...JUNCTIONS].filter((e) => e.domain === domain && permitted(a.type, e.type).some((type) => (done.relation ? type === done.relation : type !== "Association")));
+      if (types.length) items.push({ heading: DOMAINS[domain].label });
+      for (const { type, label, hint } of types) {
+        items.push({ label, hint, icon: () => iconSvg.element(type), run: () => {
+          const node = placeFigure(app, type, x, y, { parent: parent && canContain(parent) ? parent.id : "" });
+          chooseRelation(done.source, node, a, conceptOf(model, node), done.relation, event, () => startRename(node));
+        } });
+      }
+    }
+    if (items.length) openMenu(event.clientX, event.clientY, items, { search: () => [], title: "New element" });
+  }
+
+  function chooseRelation(source, target, a, b, wanted, event, after = () => {}) {
+    const types = permitted(a.type, b.type);
+    const make = (type) => { connect(app, type, source, target); after(); };
+    if (wanted) {
+      if (types.includes(wanted)) return make(wanted);
+      toast(`${wanted} is not permitted here. ArchiMate permits: ${types.join(", ") || "nothing"}.`);
+      return;
+    }
+    const back = permitted(b.type, a.type).filter((type) => !types.includes(type) && type !== "Association");
+    const item = (type, from, to) => ({ label: RELATIONS.get(type).label, hint: from === source ? RELATIONS.get(type).verb : "reversed", icon: () => iconSvg.relation(type), run: () => { connect(app, type, from, to); after(); } });
+    if (types.length + back.length === 0) return toast("ArchiMate permits no relationship between these two.");
+    if (types.length + back.length === 1 && types.length) return make(types[0]);
+    const items = types.map((type) => item(type, source, target));
+    if (back.length) items.push(null, ...back.map((type) => item(type, target, source)));
+    openMenu(event.clientX, event.clientY, items, { title: "Relationship" });
+  }
+
+  // ---- Placing and naming ----
+
+  function place(type, [x, y], keepOut = false) {
+    const parent = keepOut ? null : nodeAt(currentScene(), x, y);
+    const element = type.startsWith("existing:") ? type.slice(9) : "";
+    const kind = element ? app.sync.model.element.get(element)?.type : type;
+    if (!kind) return;
+    const into = parent && canContain(parent) ? parent.id : "";
+    const node = placeFigure(app, kind, x, y, { element, parent: into });
+    if (!element && !isJunction(kind)) startRename(node);
+    else if (into && !isJunction(kind)) offerNesting(into, node);
+  }
+
+  let editor = null;
+  function startRename(id) {
+    const { model } = app.sync;
+    const record = model.node.get(id);
+    if (!record || !editable()) return;
+    const node = currentScene().nodes.get(id);
+    if (!node || node.round) return;
+    const text = record.kind === "element" ? model.element.get(record.element).name : record.text;
+    const multi = record.kind === "note";
+    finishRename?.(true);
+    editor = el("textarea", { class: "rename", "aria-label": "Name", rows: 1, spellcheck: "false" });
+    editor.value = text;
+    const layout = () => {
+      const [x, y] = [(node.x - camera.x) * camera.zoom, (node.y - camera.y) * camera.zoom];
+      Object.assign(editor.style, { left: x + "px", top: y + "px", width: Math.max(80, node.w * camera.zoom) + "px", height: Math.max(26, (record.kind === "group" ? 26 : node.h) * camera.zoom) + "px", fontSize: record.fontSize * camera.zoom + "px", fontFamily: FONT, textAlign: multi ? "left" : "center" });
+    };
+    layout();
+    host.append(editor);
+    editor.focus();
+    editor.select();
+    const box = editor;
+    let closed = false;
+    finishRename = (save) => {
+      if (closed) return;
+      closed = true;
+      const value = multi ? box.value : box.value.replace(/\s+/g, " ").trim();
+      box.remove();
+      editor = null;
+      finishRename = null;
+      const now = app.sync.model.node.get(id);
+      if (save && now && value !== text) app.commit("Rename", [now.kind === "element" ? ["set", "element", now.element, { name: value.slice(0, 1000) }] : ["set", "node", id, { text: value.slice(0, 60000) }]]);
+      wake();
+    };
+    box.onblur = () => finishRename?.(true);
+    box.onkeydown = (event) => {
+      event.stopPropagation();
+      if (event.key === "Escape" || (event.key === "Enter" && (!multi || event.ctrlKey || event.metaKey) && !event.shiftKey)) {
+        event.preventDefault();
+        finishRename?.(event.key !== "Escape");
+        canvas.focus();
+      }
+    };
+  }
+  let finishRename = null;
+
+  canvas.ondblclick = (event) => {
+    const at = local(event), target = hit(...at);
+    if (target.kind === "node") startRename(target.id);
+    else if (target.kind === "edge") app.focusName();
+    else if (target.kind === "empty" && editable()) quickAdd(at, event);
+  };
+
+  function quickAdd(at, event) {
+    const { model } = app.sync, world = toWorld(...at);
+    const items = [...ELEMENTS, ...JUNCTIONS].map(({ type, label, domain }) => ({ label, hint: DOMAINS[domain].label, icon: () => iconSvg.element(type), run: () => place(type, world) }));
+    items.push({ label: "Note", hint: "Text", icon: () => iconSvg.ui("note"), run: () => place("note", world) }, { label: "Group", hint: "Visual group", icon: () => iconSvg.ui("group"), run: () => place("group", world) });
+    const search = (query) => {
+      const text = query.trim().toLowerCase();
+      if (!text) return [];
+      const found = [...model.element].filter(([, e]) => e.name.toLowerCase().includes(text)).slice(0, 30)
+        .map(([id, e]) => ({ label: e.name, hint: "In model: " + CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () => place("existing:" + id, world) }));
+      return found.length ? [{ heading: "Already in the model" }, ...found] : [];
+    };
+    openMenu(event.clientX, event.clientY, items, { search, title: "Add to view" });
+  }
+
+  canvas.oncontextmenu = (event) => {
+    event.preventDefault();
+    const at = local(event), target = hit(...at);
+    if (target.id && !app.selection.has(target.id)) app.select([target.id]);
+    if (target.kind === "empty") app.select([]);
+    wake();
+    const items = app.contextItems(target.kind === "empty" ? toWorld(...at) : null);
+    if (target.kind === "empty" && editable()) items.unshift({ label: "Add element…", icon: () => iconSvg.ui("plus"), run: () => quickAdd(at, event) }, null);
+    openMenu(event.clientX, event.clientY, items);
+  };
+
+  // ---- Camera ----
+
+  const clampZoom = (zoom) => Math.max(0.08, Math.min(4, zoom));
+  function zoomAt(factor, px = size.w / 2, py = size.h / 2) {
+    const [x, y] = toWorld(px, py);
+    stopFollowing();
+    camera.zoom = clampZoom(camera.zoom * factor);
+    camera.x = x - px / camera.zoom;
+    camera.y = y - py / camera.zoom;
+    finishRename?.(true);
+    app.renderSoon();
+    wake();
+  }
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : 1, at = local(event);
+    if (event.ctrlKey || event.metaKey) return zoomAt(Math.exp(-Math.max(-60, Math.min(60, event.deltaY * unit)) * 0.008), ...at);
+    stopFollowing();
+    finishRename?.(true);
+    camera.x += ((event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit) / camera.zoom;
+    camera.y += ((event.shiftKey && !event.deltaX ? 0 : event.deltaY) * unit) / camera.zoom;
+    wake();
+  }, { passive: false });
+
+  function fit(ids = null) {
+    const bounds = app.viewId && sceneBounds(currentScene(), ids);
+    if (!bounds) Object.assign(camera, { x: -size.w / 2 + 200, y: -size.h / 2 + 120, zoom: 1 });
+    else {
+      camera.zoom = clampZoom(Math.min(ids ? camera.zoom : 1.25, (size.w - 90) / Math.max(1, bounds.w), (size.h - 110) / Math.max(1, bounds.h)));
+      camera.x = bounds.x + bounds.w / 2 - size.w / camera.zoom / 2;
+      camera.y = bounds.y + bounds.h / 2 - size.h / camera.zoom / 2;
+    }
+    app.renderSoon();
+    wake();
+  }
+
+  function follow() {
+    const person = app.people.find((p) => p.peer === following);
+    if (!person) return;
+    if (person.view !== app.viewHash) {
+      const view = [...app.sync.model.view.keys()].find((id) => hashId(id) === person.view);
+      if (view) app.openView(view, true);
+      return;
+    }
+    if (person.cameraW > 1) {
+      camera.zoom = clampZoom(size.w / person.cameraW);
+      camera.x = person.cameraX - size.w / camera.zoom / 2;
+      camera.y = person.cameraY - size.h / camera.zoom / 2;
+    }
+  }
+  function stopFollowing() { if (following) { following = 0; app.renderSoon(); } }
+
+  new ResizeObserver(() => { size = { w: host.clientWidth, h: host.clientHeight }; canvas.style.width = size.w + "px"; canvas.style.height = size.h + "px"; draw(); wake(); }).observe(host);
+  size = { w: host.clientWidth || 800, h: host.clientHeight || 600 };
+
+  addEventListener("keydown", (event) => { if (event.code === "Space" && document.activeElement === canvas) { spaceDown = true; canvas.style.cursor = "grab"; event.preventDefault(); } });
+  addEventListener("keyup", (event) => { if (event.code === "Space") { spaceDown = false; canvas.style.cursor = "default"; } });
+  addEventListener("blur", () => { spaceDown = false; });
+
+  return {
+    canvas, wake, fit, zoomAt, startRename, place, camera, toWorld, clientOf,
+    get zoom() { return camera.zoom; },
+    get following() { return following; },
+    follow(peer) { following = following === peer ? 0 : peer; wake(); app.renderSoon(); },
+    busy: () => action !== null,
+    cancel() { if (action) cancel(); },
+    mouseWorld: () => (inside ? toWorld(...mouse) : null),
+    placeAtClient(type, clientX, clientY, keepOut) {
+      const r = canvas.getBoundingClientRect();
+      if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return false;
+      place(type, toWorld(clientX - r.left, clientY - r.top), keepOut);
+      return true;
+    },
+    centerWorld: () => toWorld(size.w / 2, size.h / 2),
+    viewChanged() {
+      if (shownView) cameras.set(shownView, { ...camera });
+      shownView = app.viewId;
+      cancel();
+      hover = null;
+      if (cameras.has(shownView)) Object.assign(camera, cameras.get(shownView));
+      else fit();
+    },
+    // What to tell the others about me.
+    presence() {
+      const [x, y] = toWorld(...mouse);
+      let flags = inside ? FLAG.POINTER : 0;
+      let selection = [...app.selection];
+      const drag = { dragX: 0, dragY: 0, dragW: 0, dragH: 0 };
+      if (action?.kind === "move" && action.live && action.moved) {
+        flags |= FLAG.DRAG;
+        selection = [action.lead, ...action.roots.filter((id) => id !== action.lead)];
+        const at = action.moved.get(action.lead);
+        if (at) { drag.dragX = at.x; drag.dragY = at.y; }
+      } else if (action?.kind === "resize" && action.moved.size) {
+        flags |= FLAG.RESIZE;
+        selection = [action.id];
+        const at = action.moved.get(action.id);
+        Object.assign(drag, { dragX: at.x, dragY: at.y, dragW: at.w, dragH: at.h });
+      } else if (action?.kind === "connect") { flags |= FLAG.CONNECT; selection = [action.source]; }
+      return { view: app.viewId, flags, selection, x, y, ...drag, cameraX: camera.x + size.w / camera.zoom / 2, cameraY: camera.y + size.h / camera.zoom / 2, cameraW: size.w / camera.zoom };
+    },
+  };
+}
+
+export function inkOn(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#1d2430" : "#ffffff";
+}

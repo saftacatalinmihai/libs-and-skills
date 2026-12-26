@@ -1,0 +1,1 @@
+{"name":"archi-editor","private":true,"type":"module","scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","test":"make test"},"devDependencies":{"wrangler":"^4.177.0"}}

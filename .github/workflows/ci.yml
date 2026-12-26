@@ -57,3 +57,26 @@ jobs:
         run: |
           make -j2 ui-check ui
           xvfb-run -a -s '-screen 0 1400x900x24' sh libs/marshal_raylib_ui/tests/reload.sh
+
+  archi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/archi
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: make check
+      - name: Test against a local room
+        run: |
+          npx wrangler dev --port 8787 > /tmp/dev.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf http://localhost:8787/api/health; do sleep 1; done'
+          node --test --test-timeout=60000 tests/*.test.js

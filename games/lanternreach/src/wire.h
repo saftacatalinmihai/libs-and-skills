@@ -20,6 +20,9 @@ enum {
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
 enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY };
 #define INPUT_MOVES 8u
+/* What say holds with SAY_JOIN. The token is the key to one character: whoever has it is them. */
+typedef struct { U8 token[16]; char name[NAME_MAX_LR]; U8 class_id, look[4]; } JoinText;
+enum { DENIED_NONE, DENIED_WAIT, DENIED_NAME, DENIED_TAKEN, DENIED_FULL };
 typedef struct {
     U32 move_sequence;              /* of moves[INPUT_MOVES-1]; the others precede it */
     U32 target;                     /* entity id */
@@ -108,7 +111,7 @@ typedef struct {
     U8  look[4], home;
     U16 tonic_wait; U16 kills_shown;
     U16 stats[STAT_COUNT];          /* might, max health, crit %, haste %, ward %, leech %; percents in tenths */
-    U16 reserved3;
+    U16 denied;                     /* why there is no self yet: DENIED_* */
     U32 score;
     WireAura auras[8];
     /* possessions and progress */

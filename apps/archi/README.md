@@ -70,7 +70,7 @@ relationship, figure and line, so four records.
 | 2,000,000 | 20,000 | 1.2 GB | 110 s | 42 s | 1.5 GB | 60 fps, opening views 28 fps, longest pause 0.5 s |
 | 4,000,000 | 40,000 | 2.3 GB | 217 s | 68 s | 3.4 GB | 57–60 fps, opening views 12 fps, longest pause 1.3 s |
 
-The import times are the server's part. The first thing to give way is the memory of the visitor's browser tab, not the server: which
+The import times are the server's part. The first thing to give way is the memory of the visitor's browser tab, not the server, which
 stays at 80 MB of RAM or less in all of these. Chromium stops a tab at about 4 GB, so 4 million is
 close to the most for one model. Phones and small laptops reach their limit much sooner. All
 models together are limited by the disk: about 580 bytes per component.

@@ -59,3 +59,17 @@ Include `"marshal_stream.h"` anywhere else for declarations only.
 - Never place raw Marshal handle bytes on the wire; validate received frames first,
   then copy into locally owned Marshal allocations.
 - Use on a trusted LAN. The UDP protocol is unencrypted and unauthenticated.
+
+## Session sizing and delivery
+
+Use the same frame layout, datagram size, history size and codec features on both
+ends. Input travels in one packet. Keep `input_size` at or below both
+`MS_INPUT_MAX` and `datagram_max - MS_HEADER_BYTES`. For example, a 104-byte
+datagram carries up to 64 input bytes. Invalid settings return zero from
+`ms_session_memory_size` and NULL from `ms_session_init`.
+
+Drain `ms_session_packet_pop` after each publish. The host budgets enough packets
+per peer to finish a keyframe before its next scheduled refresh on a lossless
+link. A short history can increase burst size. With two history entries, a
+32 KiB uncompressed keyframe needs all 29 default-size packets in one publish.
+Prefer the default 32 entries when bandwidth is limited.

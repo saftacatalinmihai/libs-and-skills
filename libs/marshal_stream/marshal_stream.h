@@ -248,7 +248,7 @@ typedef struct MsSessionConfig {
     MsRole role;
     MsU32  schema_id;
     MsU32  frame_size;
-    MsU32  input_size;
+    MsU32  input_size;            /* must fit in datagram_max - MS_HEADER_BYTES */
     MsU32  slot_count;            /* 2..MS_SLOTS (includes host slot 0) */
     MsU32  history_count;         /* >= 2 (default MS_HISTORY = 32) */
     MsU32  datagram_max;          /* >= MS_HEADER_BYTES + 64, <= MS_DATAGRAM */
@@ -1049,7 +1049,7 @@ struct MsSession {
     MsU32    pub_delta_bytes;
     MsU32    pub_delta_parts;
     MsU32    pub_key_sent;
-    MsU32    pub_key_budget;
+    MsU32    key_budget;
     MsU8     pub_active;
     MsU8     pub_delta_ready;
     MsU8     pub_phase_keys;
@@ -1175,6 +1175,7 @@ static int ms_internal_config_valid(const MsSessionConfig *config)
     if (config->slot_count < 2u || config->slot_count > MS_SLOTS) return 0;
     if (config->history_count < 2u) return 0;
     if (config->datagram_max < MS_HEADER_BYTES + 64u || config->datagram_max > MS_DATAGRAM) return 0;
+    if (config->input_size > config->datagram_max - MS_HEADER_BYTES) return 0;
     if (config->input_timeout_seconds < 0.0f || config->peer_timeout_seconds <= 0.0f) return 0;
     return 1;
 }
@@ -1393,7 +1394,7 @@ MS_API MsSession *ms_session_init(void *memory, MsU64 memory_size, const MsSessi
     s->pub_delta_bytes = 0u;
     s->pub_delta_parts = 0u;
     s->pub_key_sent = 0u;
-    s->pub_key_budget = 0u;
+    s->key_budget = 0u;
     s->pub_active = 0u;
     s->pub_delta_ready = 0u;
     s->pub_phase_keys = 0u;
@@ -1660,15 +1661,21 @@ MS_API void ms_session_host_publish(MsSession *session, const void *frame)
     if (session->group_heads[0] != 0u)
     {
         key_refresh = (session->history_count > 10u) ? (session->history_count - 10u) : (session->history_count / 2u);
-        if (key_refresh < 1u) key_refresh = 1u;
+        /* history_count >= 2, so every key has at least one publish window. */
         if (session->key_tick == 0u || tick - session->key_tick >= key_refresh)
         {
+            MsU32 min_budget;
             session->key_tick = tick;
             session->key_size = ms_frame_encode(&session->codec, session->key_buffer,
                                                 session->frame_size + 1u, frame, NULL, session->frame_size);
             session->key_parts = session->key_size > 0u
                                  ? (session->key_size + session->part_payload - 1u) / session->part_payload
                                  : 0u;
+            /* Give each peer enough packets per publish to finish before refresh. */
+            min_budget = session->key_parts / key_refresh;
+            if (session->key_parts % key_refresh != 0u) min_budget++;
+            session->key_budget = 24u + session->key_parts / 16u;
+            if (session->key_budget < min_budget) session->key_budget = min_budget;
         }
     }
 
@@ -1681,7 +1688,6 @@ MS_API void ms_session_host_publish(MsSession *session, const void *frame)
     session->pub_delta_ready = 0u;
     session->pub_phase_keys = 0u;
     session->pub_key_sent = 0u;
-    session->pub_key_budget = 0u;
     session->pub_active = 1u;
 }
 
@@ -1826,6 +1832,7 @@ MS_API int ms_session_packet_pop(MsSession *session, MsAddress *to_out,
                 {
                     session->pub_slot = session->group_next[slot];
                     session->pub_part = 0u;
+                    if (session->pub_slot == 0u) session->pub_age++;
                     continue;
                 }
                 {
@@ -1854,7 +1861,6 @@ MS_API int ms_session_packet_pop(MsSession *session, MsAddress *to_out,
             session->pub_phase_keys = 1u;
             session->pub_slot = session->group_heads[0];
             session->pub_key_sent = 0u;
-            session->pub_key_budget = 24u + (session->key_parts / 16u);
         }
 
         if (session->pub_slot == 0u || session->key_parts == 0u)
@@ -1893,7 +1899,7 @@ MS_API int ms_session_packet_pop(MsSession *session, MsAddress *to_out,
                 session->pub_slot = session->group_next[slot];
                 session->pub_key_sent = 0u;
             }
-            else if (session->pub_key_sent >= session->pub_key_budget)
+            else if (session->pub_key_sent >= session->key_budget)
             {
                 session->pub_slot = session->group_next[slot];
                 session->pub_key_sent = 0u;

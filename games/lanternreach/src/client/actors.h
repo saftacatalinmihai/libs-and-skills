@@ -110,6 +110,10 @@ static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
     case ACTION_LAUGH: lean += 0.12f + 0.08f * sinf(t * 16); head_x = -0.35f; arm_x[0] = arm_x[1] = 0.7f; elbow[0] = elbow[1] = 1.7f; arm_z[0] = 0.25f; arm_z[1] = -0.25f; break;
     default: break;
     }
+    /* the poses above are written for a hero seen in a mirror: x grows toward the left hand. Turn everything over. */
+    #define TRADE(a, sign) { F32 keep = a[0]; a[0] = sign a[1]; a[1] = sign keep; }
+    TRADE(arm_x, +) TRADE(elbow, +) TRADE(tilt, +) TRADE(leg_x, +) TRADE(knee, +) TRADE(arm_z, -) TRADE(arm_y, -) TRADE(leg_z, -) twist = -twist; side = -side; head_y = -head_y;
+    #undef TRADE
     m = m34_scale(root, tall, tall, tall);
     if (v->dead > 0) { F32 k = 1 - (1 - clampf(v->dead / 0.65f, 0, 1)) * (1 - clampf(v->dead / 0.65f, 0, 1)); m = m34_turn_x(m34_move(m, 0, 0.17f * k, -0.2f * k), -1.5f * k); arm_z[0] = -0.2f - 0.9f * k; arm_z[1] = 0.2f + 0.7f * k; leg_z[0] = -0.15f * k - 0.05f; knee[1] = 0.5f * k; lean = -0.1f; }
     if (v->roll > 0) { F32 a = v->roll * TAU_F; m = m34_move(m34_turn_x(m34_move(m, 0, 0.55f, 0), a), 0, -0.55f, 0); hip = 0.62f; lean = 1.0f; leg_x[0] = leg_x[1] = 1.7f; knee[0] = knee[1] = 2.0f; arm_x[0] = arm_x[1] = 1.4f; elbow[0] = elbow[1] = 1.5f; head_x = 0.6f; }
@@ -130,13 +134,13 @@ static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
     put(s, P_TORSO, chest, 0.25f * b, 0.56f, 0.25f * b, o->main, 0);
     if (o->robe) put(s, P_ROBE, m34_turn_x(m34_move(body, 0, 0.1f, 0), lean * 0.3f - 0.12f * run), 0.30f * b, 0.86f, 0.27f * b, o->main, 0); else put(s, P_COAT, m34_turn_x(m34_move(body, 0, 0.05f, 0), lean * 0.4f - 0.18f * run), 0.255f * b, 0.40f, 0.21f * b, tint_shade(o->main, 0.92f), 0);
     s->shine = 0.5f; put(s, P_BELT, m34_move(chest, 0, 0.045f, 0), 0.158f * b, 0.075f, 0.165f * b, tint_shade(o->trim, 0.6f), 0); s->shine = 0;
-    if (o->lamp) put(s, P_LANTERN, m34_turn_x(m34_move(body, -0.2f * b, 0.02f, 0.08f), -0.3f * run * sn), 0.36f, 0.36f, 0.36f, o->glow, 0.9f);
+    if (o->lamp) put(s, P_LANTERN, m34_turn_x(m34_move(body, 0.2f * b, 0.02f, 0.08f), -0.3f * run * sn), 0.36f, 0.36f, 0.36f, o->glow, 0.9f);
     if (o->scarf) put(s, P_SCARF, m34_move(chest, 0, 0.56f, 0.01f), 0.135f, 0.12f, 0.135f, o->trim, 0);
     if (o->cape) { F32 q = 0.12f + 0.55f * run + 0.05f * sinf(v->time * 2.3f + v->seed); M34 c = m34_turn_x(m34_move(chest, 0, 0.55f, -0.17f * b), q * 0.5f); for (i = 0; i < 3u; i++) { put(s, P_CAPE, c, 0.62f * b * (1 + 0.12f * (F32)i), 0.36f, 0.6f, o->trim, 0); c = m34_turn_x(m34_move(c, 0, -0.35f, 0), q * 0.30f + 0.10f * sinf(v->time * 4 + (F32)i * 1.3f) * run); } }
     /* arms */
     for (i = 0; i < 2u; i++)
     {
-        F32 x = (i ? 0.265f : -0.265f) * b; U32 hold = i ? o->right : o->left; M34 a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, x, 0.48f, 0), arm_y[i]), arm_z[i]), -arm_x[i]);
+        F32 x = (i ? 0.265f : -0.265f) * b; U32 hold = i ? o->left : o->right; M34 a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, x, 0.48f, 0), arm_y[i]), arm_z[i]), -arm_x[i]);
         put(s, P_LIMB, a, 0.078f * b, 0.27f, 0.08f * b, o->main, 0);
         if (o->pads) { F32 big = 0.135f + 0.02f * (F32)o->pads; s->shine = 0.8f; if (o->coat_rarity >= RARE_RADIANT) s->rim = 0.35f + 0.25f * (F32)(o->coat_rarity - RARE_RADIANT); put(s, P_PAULDRON, m34_turn_z(m34_move(chest, x * 1.08f, 0.51f, 0), i ? -0.55f : 0.55f), big * b, big, big * b, o->metal, 0); s->shine = 0; s->rim = 0; }
         a = m34_turn_x(m34_move(a, 0, -0.28f, 0), -elbow[i]);

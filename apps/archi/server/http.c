@@ -4,12 +4,10 @@
  * for one is then queueing a pointer. TLS is the work of the web server or tunnel in front. */
 #include <ctype.h>
 #include <strings.h>
-#include <sys/statvfs.h>
 
 #define REQUEST_MAX        16384u
 #define CREATE_PER_MINUTE  20u            /* new models per address */
 #define CREATORS_MAX       4096u
-#define DISK_RESERVE       1000000000ull  /* no new models when less is free */
 
 #define COMMON_HEADERS \
     "content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;" \
@@ -276,10 +274,9 @@ internal int creator_count_up(const Conn *conn, const Request *request)
 
 internal void answer_new_model(Conn *conn, const Request *request)
 {
-    struct statvfs disk;
     char id[MODEL_ID_SIZE + 1], edit[KEY_TEXT_MAX + 1], view[KEY_TEXT_MAX + 1], path[PATH_SIZE], json[160];
     if (!creator_count_up(conn, request)) { conn_answer_json(conn, request, "429 Too Many Requests", "{\"error\":\"Too many new models from this address. Wait a minute.\"}"); return; }
-    if (statvfs(rooms.folder, &disk) != 0 || (U64)disk.f_bavail * disk.f_frsize < DISK_RESERVE) {
+    if (!disk_has_room()) {
         conn_answer_json(conn, request, "507 Insufficient Storage", "{\"error\":\"The server's disk is almost full, so it is not taking new models.\"}");
         return;
     }

@@ -66,13 +66,14 @@ relationship, figure and line, so four records.
 | Components | Views | On disk | Fill it by import | Open | Browser memory | While working |
 |---|---|---|---|---|---|---|
 | 100,000 | 1 | 58 MB | 4 s | 2 s | 130 MB | 60 fps, worst 34 ms; let go of 1,300 figures 0.2 s |
-| 1,000,000 | 10,000 | 580 MB | 55 s | 14 s | 750 MB | 60 fps |
-| 2,000,000 | 20,000 | 1.2 GB | 110 s | 42 s | 1.5 GB | 60 fps, lists and opening views 28–42 fps |
-| 4,000,000 | 40,000 | @@ |
+| 1,000,000 | 10,000 | 580 MB | 55 s | 14–18 s | 790 MB | 60 fps, opening views 39 fps, longest pause 0.2 s |
+| 2,000,000 | 20,000 | 1.2 GB | 110 s | 42 s | 1.5 GB | 60 fps, opening views 28 fps, longest pause 0.5 s |
+| 4,000,000 | 40,000 | 2.3 GB | 217 s | 68 s | 3.4 GB | 57–60 fps, opening views 12 fps, longest pause 1.3 s |
 
-The import times are the server's part. The first thing to give way is the memory of the visitor's browser tab, not the server: it
-stays under 80 MB of RAM in all of these.
-@@
+The import times are the server's part. The first thing to give way is the memory of the visitor's browser tab, not the server: which
+stays at 80 MB of RAM or less in all of these. Chromium stops a tab at about 4 GB, so 4 million is
+close to the most for one model. Phones and small laptops reach their limit much sooner. All
+models together are limited by the disk: about 580 bytes per component.
 
 ## How it works
 

@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <math.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 
 #define MODEL_ID_SIZE      16u
 #define PATH_SIZE          1024u
@@ -14,6 +15,7 @@
 #define REPLAY_BYTES_MAX   (12u * 1024u * 1024u)
 #define RECORDS_MAX        20000000u /* in one model */
 #define MODEL_BYTES_MAX    8000000000ll
+#define DISK_RESERVE       1000000000ull  /* models stop growing when less is free */
 #define ANNOUNCE_MS        250       /* people coming and going are told at most this often */
 #define RESTORE_BYTES      300000u   /* of operations in one transaction */
 #define EMPTY_MS           60000
@@ -48,6 +50,8 @@ static struct {
     Packer packer;
     Operation *operations;           /* OPS_MAX of them */
     int any_unsaved;
+    int disk_has_room;
+    S64 disk_checked_at;             /* 0: never */
 } rooms;
 
 /* ---- The thread that writes snapshots ---- */
@@ -241,6 +245,16 @@ internal void conn_acknowledge(Conn *conn, Slice txn, U64 version)
     conn_send_buffer(conn, answer);
 }
 
+/* Asks the system at most once a second. */
+internal int disk_has_room(void)
+{
+    struct statvfs disk;
+    if (rooms.disk_checked_at != 0 && net.now - rooms.disk_checked_at < 1000) return rooms.disk_has_room;
+    rooms.disk_checked_at = net.now;
+    rooms.disk_has_room = statvfs(rooms.folder, &disk) == 0 && (U64)disk.f_bavail * disk.f_frsize >= DISK_RESERVE;
+    return rooms.disk_has_room;
+}
+
 /* ---- Edits ---- */
 
 /* Sending.
@@ -344,6 +358,7 @@ internal void room_receive_txn(Conn *conn, Slice txn, Slice label, Slice ops)
         conn_reject(conn, txn, "This model has reached its size limit.");
         return;
     }
+    if (adds != 0 && !disk_has_room()) { conn_reject(conn, txn, "The server's disk is almost full, so nothing can be added."); return; }
     room_transact(room, conn, txn, json_string_decode(&rooms.arena, buffer_slice(&conn->name, 0)), utf8_prefix(label, 120), rooms.operations, count);
 }
 

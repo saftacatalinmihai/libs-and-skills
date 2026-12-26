@@ -50,6 +50,14 @@ test("an unchanged file is not sent twice", async () => {
   assert.match((await fetch(server.url + "/m/x")).headers.get("content-security-policy"), /default-src 'self'/);
 });
 
+test("the page may load Plausible's script and report to it, and nothing else from outside", async () => {
+  const page = await fetch(server.url + "/m/x"), policy = page.headers.get("content-security-policy");
+  assert.match(policy, /script-src 'self' 'wasm-unsafe-eval' https:\/\/plausible\.io;/);
+  assert.match(policy, /connect-src 'self' https:\/\/plausible\.io;/);
+  assert.deepEqual(policy.match(/https?:\/\/[^\s;]+/g), ["https://plausible.io", "https://plausible.io", "https://mihai-safta.dev"]);
+  assert.match(await page.text(), /src="\/v\/[0-9a-f]{16}\/js\/stats\.js"/);
+});
+
 test("the page names its files by version, so that no cache can hand out old ones", async () => {
   const page = await (await fetch(server.url + "/m/x")).text(), [, script] = page.match(/src="(\/v\/[0-9a-f]{16}\/js\/app\.js)"/);
   assert.doesNotMatch(page, /\/v\/0{16}\//);

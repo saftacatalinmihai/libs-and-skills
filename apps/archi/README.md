@@ -25,6 +25,8 @@ node tests/touch.cjs                # one person with fingers, at phone and tabl
 node tests/big-model.mjs one 100000 # a large model to try; see the file for other shapes
 node tests/frames.cjs <its link>    # frame times while moving, zooming, dragging and searching
 make build/crowd && build/crowd -n 1000 -w 1000 -e 20 -p $(pidof archi-server) 8788   # a crowd (start the server with TRUST_PROXY=1)
+make bench                          # five crowds against a server of its own, as a table; about two minutes
+tools/bench.sh browser              # the same, then a model of 100,000 components in a real browser (Playwright)
 make wasm                           # rebuild public/presence.wasm after changing presence/ or marshal_stream.h
 ```
 
@@ -36,6 +38,7 @@ The page names its files by version (`/v/<version>/`), so a reload after an upda
 
 Measured on a 4-core cloud machine with `tests/crowd.c`. Every visitor is a real connection that
 speaks the real protocol. "On the wire" adds 70 bytes for the headers of each packet.
+`make bench` repeats four of these rows on your own machine and prints its processor with them.
 
 | Visitors | Doing what | One core | RAM | On the wire | Delay of an edit, median / 99% |
 |---|---|---|---|---|---|

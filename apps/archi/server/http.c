@@ -9,9 +9,10 @@
 #define CREATE_PER_MINUTE  20u            /* new models per address */
 #define CREATORS_MAX       4096u
 
+/* plausible.io is named for public/js/stats.js, which counts visits on the public site. */
 #define COMMON_HEADERS \
-    "content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;" \
-    " connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://mihai-safta.dev\r\n" \
+    "content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://plausible.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;" \
+    " connect-src 'self' https://plausible.io; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://mihai-safta.dev\r\n" \
     "referrer-policy: no-referrer\r\nx-content-type-options: nosniff\r\n"
 
 typedef struct StaticFile {

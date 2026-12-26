@@ -104,6 +104,7 @@ The browser:
 - `public/js/slices.js` runs searches and the model check in short slices, and `lists.js` only builds the rows on screen.
 - `public/js/scene.js` turns a view into geometry and draws it to a canvas or to SVG with the same code.
 - `public/js/dom.js` describes each panel from state on every change and patches the page.
+- `public/js/stats.js` counts visits with Plausible, on archi.mihai-safta.dev only. A copy on another address loads nothing from outside. Every model is reported as the same page, so Plausible gets no id and no key.
 
 ## Limits and choices
 

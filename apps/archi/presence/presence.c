@@ -1,23 +1,14 @@
-/*
- * presence.c - live cursors, selections and drags for the ArchiMate editor.
+/* presence.c: the browser's side of presence.h, as a small WebAssembly module.
  *
- * One freestanding WebAssembly module, used at both ends of a WebSocket:
- *   - the room (server) runs an MsSession host,
- *   - each browser runs an MsSession client.
- *
- * Presence is latest-state-wins data, which is what marshal_stream.h replicates
- * well. Model edits are not sent here: they need order and durability, so they
- * travel as numbered transactions (see public/js/model.js and server/room.js).
- *
- * JavaScript owns all I/O. It writes a packet or an input into the exported
- * buffers, calls one function, and reads the result back.
- */
+ * JavaScript owns all I/O. It writes a packet or an input into the exported buffers, calls
+ * one function, and reads the result back. */
 #define MARSHAL_STREAM_IMPLEMENTATION
 #define MS_API static
 #if defined(__clang__)
 #pragma clang diagnostic ignored "-Wunused-function"
 #endif
 #include "marshal_stream.h"
+#include "presence.h"
 
 #if defined(__wasm__)
 #define EXPORT(name) __attribute__((export_name(#name)))
@@ -35,227 +26,149 @@ int memcmp(const void *a, const void *b, size_t size)
 #define EXPORT(name)
 #endif
 
-#define PRESENCE_SCHEMA     0x41520001u  /* change with any layout edit below */
-#define PRESENCE_SLOTS      64u          /* slot 0 is the room itself */
-#define PRESENCE_SELECTION  8u
-#define PRESENCE_HZ         20.0f
-#define PRESENCE_TIMEOUT    30.0f
-#define PRESENCE_MEMORY     (1024u * 1024u)
-#define PRESENCE_WORLD_MAX  1.0e7f
+#define PACKET_MAX    (1024u * 1024u)    /* a KEY of a full model fits: PEOPLE_MAX * PERSON_MAX is less */
+#define JUMP_MAX      4000.0f            /* world units: further than this is a jump, not a movement */
 
-/* What one person is doing right now. The same bytes are the client's input and
- * the client's entry in the replicated frame. Ids are 32-bit hashes of record ids. */
-typedef struct WirePeer {
-    MsU32 peer_id;                       /* set by the room, never trusted from the client */
-    MsU32 view;                          /* 0 = no open view */
-    MsU32 flags;                         /* PresenceFlags in presence.js */
-    MsU32 selection_count;
-    MsF32 x, y;                          /* pointer, world units */
-    MsF32 drag_x, drag_y;                /* where selection[0] is being dragged to */
-    MsF32 drag_w, drag_h;
-    MsF32 camera_x, camera_y;            /* world point at the centre of the screen */
-    MsF32 camera_w;                      /* world width of the screen, for following */
-    MsU32 reserved;
+typedef char check_packet_fits[PRESENCE_PEOPLE_MAX * PRESENCE_PERSON_MAX + 64u <= PACKET_MAX ? 1 : -1];
+
+/* One person as JavaScript sees them, in world units. */
+typedef struct Shown {
+    MsU32 slot, view, flags, selection_count;
     MsU32 selection[PRESENCE_SELECTION];
-} WirePeer;
+    MsF32 place[PP_COUNT];
+} Shown;
 
-typedef struct WireFrame {
-    WirePeer peers[PRESENCE_SLOTS];
-} WireFrame;
-
-typedef char check_input_fits[sizeof(WirePeer) <= MS_INPUT_MAX ? 1 : -1];
-typedef char check_frame_fits[sizeof(WireFrame) <= MS_FRAME_MAX ? 1 : -1];
-typedef char check_peer_size[sizeof(WirePeer) == 88u ? 1 : -1];
-
-static MsU64      session_memory[PRESENCE_MEMORY / 8u];
-static MsSession *session = NULL;
-static MsU8       packet[MS_DATAGRAM];
-static MsU32      packet_peer;
-static WirePeer   input;
-static WireFrame  frame;        /* host: being published. client: smoothed output */
-static WireFrame  previous;     /* host: last published. client: smoothing start */
-static WireFrame  current;      /* client: newest validated snapshot */
-static MsU32      current_tick;
+static MsU8          packet[PACKET_MAX];
+static Shown         input;              /* me, written by JavaScript */
+static Person        told;               /* me, as the server knows it */
+static MsU32         told_follow;
+static Person        people[PRESENCE_PEOPLE_MAX];
+static MsU8          present[PRESENCE_PEOPLE_MAX];   /* 2: new, so there is nothing to move from */
+static MsF32         start[PRESENCE_PEOPLE_MAX][PP_COUNT];  /* where the smooth movement began */
+static MsF32         place[PRESENCE_PEOPLE_MAX][PP_COUNT];  /* what was drawn last */
+static Shown         shown[PRESENCE_PEOPLE_MAX];     /* the result of client_sample() */
+static MsU32         slot_end;           /* one past the last slot in use */
+static MsU32         interval = PRESENCE_INTERVAL_MIN;
 static MsInterpClock interp;
 
-EXPORT(packet_buffer)   MsU8     *packet_buffer(void)   { return packet; }
-EXPORT(packet_capacity) MsU32     packet_capacity(void) { return MS_DATAGRAM; }
-EXPORT(packet_to)       MsU32     packet_to(void)       { return packet_peer; }
-EXPORT(input_buffer)    WirePeer *input_buffer(void)    { return &input; }
-EXPORT(frame_buffer)    WireFrame *frame_buffer(void)   { return &frame; }
-EXPORT(slot_count)      MsU32     slot_count(void)      { return PRESENCE_SLOTS; }
-EXPORT(peer_size)       MsU32     peer_size(void)       { return (MsU32)sizeof(WirePeer); }
+EXPORT(packet_buffer)   MsU8  *packet_buffer(void)   { return packet; }
+EXPORT(packet_capacity) MsU32  packet_capacity(void) { return PACKET_MAX; }
+EXPORT(input_buffer)    Shown *input_buffer(void)    { return &input; }
+EXPORT(shown_buffer)    Shown *shown_buffer(void)    { return shown; }
+EXPORT(shown_size)      MsU32  shown_size(void)      { return (MsU32)sizeof(Shown); }
+EXPORT(client_interval) MsU32  client_interval(void) { return interval; }
 
-static int presence_init(MsRole role, MsU32 seed_low, MsU32 seed_high)
+static void people_clear(void)
 {
-    MsSessionConfig config;
-    MsU64 need;
-    ms_session_config_init(&config);
-    config.role = role;
-    config.schema_id = PRESENCE_SCHEMA;
-    config.frame_size = (MsU32)sizeof(WireFrame);
-    config.input_size = (MsU32)sizeof(WirePeer);
-    config.slot_count = PRESENCE_SLOTS;
-    config.random_seed = ((MsU64)seed_high << 32) | (MsU64)seed_low | 1u;
-    /* A still pointer sends one heartbeat a second, so silence is normal. */
-    config.input_timeout_seconds = PRESENCE_TIMEOUT;
-    config.peer_timeout_seconds = PRESENCE_TIMEOUT;
-    config.use_zstd = 0;
-    memset(&input, 0, sizeof input);
-    memset(&frame, 0, sizeof frame);
-    memset(&previous, 0, sizeof previous);
-    memset(&current, 0, sizeof current);
-    current_tick = 0u;
-    packet_peer = 0u;
-    ms_interp_clock_init(&interp, PRESENCE_HZ);
-    need = ms_session_memory_size(&config);
-    session = NULL;
-    if (need == 0u || need > (MsU64)sizeof session_memory) return 0;
-    session = ms_session_init(session_memory, need, &config);
-    return session != NULL;
+    memset(present, 0, sizeof present);
+    slot_end = 1u;
 }
 
-static int number_ok(MsF32 value)
+EXPORT(client_init) void client_init(void)
 {
-    return value >= -PRESENCE_WORLD_MAX && value <= PRESENCE_WORLD_MAX; /* false for NaN */
+    people_clear();
+    person_init(&told);
+    told_follow = 0u;
+    interval = PRESENCE_INTERVAL_MIN;
+    ms_interp_clock_init(&interp, 1000.0f / (MsF32)PRESENCE_INTERVAL_MIN);
 }
 
-static int peer_valid(const WirePeer *p)
+static int people_receive(MsU32 length)
 {
-    return p->selection_count <= PRESENCE_SELECTION &&
-           number_ok(p->x) && number_ok(p->y) &&
-           number_ok(p->drag_x) && number_ok(p->drag_y) &&
-           number_ok(p->drag_w) && number_ok(p->drag_h) &&
-           number_ok(p->camera_x) && number_ok(p->camera_y) && number_ok(p->camera_w);
-}
-
-/* ---- Room side ---- */
-
-EXPORT(host_init) int host_init(MsU32 seed_low, MsU32 seed_high)
-{
-    return presence_init(MS_ROLE_HOST, seed_low, seed_high);
-}
-
-EXPORT(host_receive) int host_receive(MsU32 peer_id, MsU32 length, double now)
-{
-    MsAddress from = ms_address_opaque_make((MsU64)peer_id);
-    if (peer_id == 0u || length > MS_DATAGRAM) return 0;
-    return ms_session_packet_receive(session, &from, packet, length, now);
-}
-
-/* Forget a closed socket at once instead of waiting for the timeout. */
-EXPORT(host_drop) void host_drop(MsU32 peer_id)
-{
-    MsAddress address = ms_address_opaque_make((MsU64)peer_id);
-    MsU32 slot;
-    for (slot = 1u; slot < PRESENCE_SLOTS; slot++)
-    {
-        if (session->peers[slot].session != 0u &&
-            ms_address_equal(&session->peers[slot].address, &address))
-            ms_internal_peer_reset(&session->peers[slot]);
+    MsRangeCoder coder;
+    PresenceModels models;
+    MsU32 slot = 0u, i, flags;
+    presence_models_init(&models);
+    ms_range_decode_begin(&coder, packet + 2, length - 2u);
+    for (;;) {
+        MsU32 gap = ms_range_u32(&coder, &models.gap, 0u);
+        if (coder.error) return 0;
+        if (gap == 0u) return 1;
+        if (gap >= PRESENCE_PEOPLE_MAX - slot) return 0;
+        slot += gap;
+        if (ms_range_bit(&coder, &models.gone[0], 0u) != 0u) {
+            present[slot] = 0u;
+            if (ms_range_bit(&coder, &models.again[0], 0u) == 0u) continue; /* else the slot has someone new */
+        }
+        if (present[slot] == 0u) { person_init(&people[slot]); present[slot] = 2u; }
+        flags = people[slot].flags;
+        person_code(&coder, &models, &people[slot], NULL);
+        /* Someone new, or a drag that just began, has nowhere to move from. */
+        for (i = 0u; i < PP_COUNT; i++) if (present[slot] == 2u || (flags != people[slot].flags && i >= PP_DRAG_X && i < PP_CAMERA_X))
+            place[slot][i] = (MsF32)people[slot].place[i] / (MsF32)PRESENCE_UNITS;
+        if (slot >= slot_end) slot_end = slot + 1u;
     }
 }
 
-/* Gather inputs. Publishes when something changed or `force` is set; returns 1 if it did. */
-EXPORT(host_tick) int host_tick(double now, int force)
+EXPORT(client_receive) int client_receive(MsU32 length)
 {
     MsU32 slot;
-    ms_session_time_advance(session, now);
-    memset(&frame, 0, sizeof frame);
-    for (slot = 1u; slot < PRESENCE_SLOTS; slot++)
-    {
-        WirePeer peer;
-        const MsAddress *address = &session->peers[slot].address;
-        if (ms_session_host_input_get(session, slot, &peer) == 0u) continue;
-        if (!peer_valid(&peer)) continue;
-        /* The room knows who a slot belongs to, so nobody can pose as another person. */
-        memcpy(&peer.peer_id, address->bytes, sizeof peer.peer_id);
-        peer.reserved = 0u;
-        frame.peers[slot] = peer;
+    if (length < 2u || length > PACKET_MAX) return 0;
+    if (packet[0] != PRESENCE_KEY && packet[0] != PRESENCE_STEP) return 0;
+    interval = packet[1] == 0u ? PRESENCE_INTERVAL_MIN : (MsU32)packet[1] * 10u;
+    if (packet[0] == PRESENCE_KEY) people_clear();
+    /* Start from what is on screen, so motion never jumps back. */
+    if (!people_receive(length)) return 0;
+    for (slot = 1u; slot < slot_end; slot++) {
+        memcpy(start[slot], place[slot], sizeof start[slot]);
+        if (present[slot] == 2u) present[slot] = 1u;
     }
-    if (!force && memcmp(&frame, &previous, sizeof frame) == 0) return 0;
-    previous = frame;
-    ms_session_host_publish(session, &frame);
-    return 1;
-}
-
-/* ---- Browser side ---- */
-
-EXPORT(client_init) int client_init(MsU32 seed_low, MsU32 seed_high)
-{
-    MsAddress server = ms_address_opaque_make(1u);
-    if (!presence_init(MS_ROLE_CLIENT, seed_low, seed_high)) return 0;
-    ms_session_client_server_set(session, &server);
-    return 1;
-}
-
-EXPORT(client_receive) int client_receive(MsU32 length, double now)
-{
-    MsAddress from = ms_address_opaque_make(1u);
-    const WireFrame *latest;
-    MsStats stats;
-    MsU32 slot;
-    if (length > MS_DATAGRAM) return 0;
-    if (!ms_session_packet_receive(session, &from, packet, length, now)) return 0;
-    latest = (const WireFrame *)ms_session_client_frame_latest(session);
-    stats = ms_session_stats_get(session);
-    if (latest == NULL || stats.tick == current_tick) return 1;
-    for (slot = 0u; slot < PRESENCE_SLOTS; slot++)
-        if (!peer_valid(&latest->peers[slot])) return 0;
-    current_tick = stats.tick;
-    previous = frame;           /* start from what is on screen, so motion never jumps back */
-    current = *latest;
+    ms_interp_clock_init(&interp, 1000.0f / (MsF32)interval);
     ms_interp_clock_reset(&interp);
     return 1;
 }
 
-/* Queue the input for sending. Also paces the join handshake while connecting. */
-EXPORT(client_send) void client_send(double now)
+static MsS32 step_from_units(MsF32 value)
 {
-    ms_session_time_advance(session, now);
-    ms_session_client_input_queue(session, &input);
+    value *= (MsF32)PRESENCE_UNITS;
+    if (!(value >= -(MsF32)PRESENCE_WORLD_MAX)) value = -(MsF32)PRESENCE_WORLD_MAX; /* NaN too */
+    if (value > (MsF32)PRESENCE_WORLD_MAX) value = (MsF32)PRESENCE_WORLD_MAX;
+    return (MsS32)(value < 0.0f ? value - 0.5f : value + 0.5f);
 }
 
-EXPORT(client_joined) int client_joined(void)
+/* Packs my own state into packet_buffer(). follow: the slot I follow, or 0. Returns 0 if nothing changed. */
+EXPORT(client_update) MsU32 client_update(MsU32 follow)
 {
-    return ms_session_stats_get(session).slot != 0u;
+    MsRangeCoder coder;
+    PresenceModels models;
+    Person now;
+    MsU32 i;
+    person_init(&now);
+    now.view = input.view;
+    now.flags = input.flags;
+    now.selection_count = input.selection_count > PRESENCE_SELECTION ? PRESENCE_SELECTION : input.selection_count;
+    for (i = 0u; i < now.selection_count; i++) now.selection[i] = input.selection[i];
+    for (i = 0u; i < PP_COUNT; i++) now.place[i] = step_from_units(input.place[i]);
+    if (follow == told_follow && person_equal(&now, &told)) return 0u;
+    packet[0] = PRESENCE_UPDATE;
+    presence_models_init(&models);
+    ms_range_encode_begin(&coder, packet + 1, PRESENCE_UPDATE_MAX - 1u);
+    if (ms_range_bit(&coder, &models.gone[0], follow != told_follow ? 1u : 0u) != 0u) ms_range_raw(&coder, follow, 16u);
+    person_code(&coder, &models, &told, &now);
+    told_follow = follow;
+    return 1u + ms_range_encode_end(&coder);
 }
 
-/* Advance smoothing by dt seconds into frame_buffer(). Returns 1 while anything still moves. */
-EXPORT(client_sample) int client_sample(MsF32 dt)
+/* Advances the smoothing by dt seconds and lists everyone in shown_buffer(). Returns how many,
+   plus 0x10000 while anything still moves. */
+EXPORT(client_sample) MsU32 client_sample(MsF32 dt)
 {
-    MsF32 before = interp.blend;
-    MsF32 blend = ms_interp_clock_advance(&interp, dt);
-    MsU32 slot;
-    frame = current;
-    for (slot = 1u; slot < PRESENCE_SLOTS; slot++)
-    {
-        const WirePeer *a = &previous.peers[slot];
-        const WirePeer *b = &current.peers[slot];
-        WirePeer *out = &frame.peers[slot];
-        if (a->peer_id != b->peer_id || a->view != b->view) continue;
-        out->x = ms_interp_f32(a->x, b->x, blend, 4000.0f);
-        out->y = ms_interp_f32(a->y, b->y, blend, 4000.0f);
-        out->camera_x = ms_interp_f32(a->camera_x, b->camera_x, blend, 0.0f);
-        out->camera_y = ms_interp_f32(a->camera_y, b->camera_y, blend, 0.0f);
-        out->camera_w = ms_interp_f32(a->camera_w, b->camera_w, blend, 0.0f);
-        if (a->flags != b->flags) continue;  /* a drag that just began has no start point */
-        out->drag_x = ms_interp_f32(a->drag_x, b->drag_x, blend, 4000.0f);
-        out->drag_y = ms_interp_f32(a->drag_y, b->drag_y, blend, 4000.0f);
-        out->drag_w = ms_interp_f32(a->drag_w, b->drag_w, blend, 4000.0f);
-        out->drag_h = ms_interp_f32(a->drag_h, b->drag_h, blend, 4000.0f);
+    MsF32 before = interp.blend, blend = ms_interp_clock_advance(&interp, dt);
+    MsU32 slot, i, count = 0u;
+    for (slot = 1u; slot < slot_end; slot++) {
+        const Person *person = &people[slot];
+        Shown *out = &shown[count];
+        if (present[slot] == 0u) continue;
+        count++;
+        out->slot = slot;
+        out->view = person->view;
+        out->flags = person->flags;
+        out->selection_count = person->selection_count;
+        for (i = 0u; i < PRESENCE_SELECTION; i++) out->selection[i] = person->selection[i];
+        for (i = 0u; i < PP_COUNT; i++) {
+            MsF32 target = (MsF32)person->place[i] / (MsF32)PRESENCE_UNITS;
+            out->place[i] = place[slot][i] = ms_interp_f32(start[slot][i], target, blend, i < PP_CAMERA_X ? JUMP_MAX : 0.0f);
+        }
     }
-    return before < 1.0f;
-}
-
-/* ---- Both sides: drain outgoing packets into packet_buffer(). Returns 0 when empty. ---- */
-
-EXPORT(packet_pop) MsU32 packet_pop(void)
-{
-    MsAddress to;
-    MsU32 length = 0u;
-    if (!ms_session_packet_pop(session, &to, packet, MS_DATAGRAM, &length)) return 0u;
-    memcpy(&packet_peer, to.bytes, sizeof packet_peer);
-    ms_session_send_account(session, length, 1);
-    return length;
+    return count | (before < 1.0f ? 0x10000u : 0u);
 }

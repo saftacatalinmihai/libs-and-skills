@@ -6,19 +6,21 @@ After=network.target
 User=archi
 Group=archi
 WorkingDirectory=/opt/archi-editor/repo/apps/archi
-ExecStart=/opt/archi-editor/node/bin/node --max-old-space-size=128 --max-semi-space-size=4 --disable-warning=ExperimentalWarning server/main.js
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787 DATA_DIR=/var/lib/archi-editor TRUST_PROXY=1
+ExecStart=/opt/archi-editor/repo/apps/archi/archi-server
+Environment=HOST=127.0.0.1 PORT=8788 DATA_DIR=/var/lib/archi-editor TRUST_PROXY=1
 StateDirectory=archi-editor
 StateDirectoryMode=0700
 UMask=0077
 Restart=always
 RestartSec=2
+# One per visitor and three per open model.
+LimitNOFILE=524288
 
 # Give way to everything else on the server, and never take more than this.
 CPUWeight=50
-MemoryHigh=320M
-MemoryMax=400M
-TasksMax=64
+MemoryHigh=600M
+MemoryMax=800M
+TasksMax=8
 
 # It needs its data folder and one local port, nothing else.
 NoNewPrivileges=yes
@@ -29,6 +31,9 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes

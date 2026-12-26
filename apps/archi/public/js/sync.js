@@ -23,6 +23,7 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     undoStack: [], redoStack: [], pending: [], person,
   };
   let socket = null, retry = 0, retryTimer = 0, pingTimer = 0, lastHeard = 0, loading = null, inFlight = 0, stopped = false, counter = 0;
+  const people = new Map(); // peer -> who it is
   const session = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("");
 
   const setStatus = (status) => { if (sync.status !== status) { sync.status = status; onStatus(status); } };
@@ -74,6 +75,32 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     onChange(changed);
   }
 
+  const afterConfirmed = () => {
+    sendPending();
+    if (sync.pending.length === 0) setStatus("saved");
+    onProgress(-1);
+  };
+
+  // Edits in the order of the room. In a crowd they come in bundles, with my own among them.
+  function receiveEdits(list) {
+    if (loading) { for (const { ops } of list) apply(loading, expand(ops)); return; }
+    let from = 0, mine = false;
+    const flush = (to) => {
+      if (to > from) rebase((note) => { for (const { ops } of list.slice(from, to)) note(apply(sync.model, expand(ops))); });
+      from = to + 1;
+    };
+    list.forEach(({ version, id }, i) => {
+      if (version <= sync.version) return flush(i);
+      sync.version = version;
+      if (sync.pending[0]?.id !== id) return;
+      flush(i);
+      confirmed();
+      mine = true;
+    });
+    flush(list.length);
+    if (mine) afterConfirmed();
+  }
+
   function receive(message) {
     switch (message.t) {
       case "welcome":
@@ -94,19 +121,11 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         sendPending();
         setStatus(sync.pending.length ? "saving" : "saved");
         break;
-      case "txn":
-        if (loading) { apply(loading, expand(message.ops)); break; }
-        if (message.version <= sync.version) break;
-        sync.version = message.version;
-        if (sync.pending[0]?.id === message.id) { confirmed(); break; } // mine, sent before a disconnect
-        rebase((note) => note(apply(sync.model, expand(message.ops))));
-        break;
+      case "txns": receiveEdits(message.list); break;
       case "ack":
         sync.version = Math.max(sync.version, message.version);
         if (sync.pending[0]?.id === message.id) confirmed();
-        sendPending();
-        if (sync.pending.length === 0) setStatus("saved");
-        onProgress(-1);
+        afterConfirmed();
         break;
       case "reject": {
         const bad = sync.pending.findIndex((txn) => txn.id === message.id);
@@ -124,7 +143,13 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         onNotice(message.reason);
         break;
       }
-      case "peers": onPeers(message.peers); break;
+      case "peers": // [peer, name, color, role], everyone once and then only who comes, changes or goes
+        if (message.all) people.clear();
+        for (const peer of message.gone ?? []) people.delete(peer); // first: numbers are used again
+        for (const [peer, name, color, role] of message.here ?? []) people.set(peer, { peer, name, color, role, view: people.get(peer)?.view ?? 0 });
+        for (const [peer, view] of message.at ?? []) { const one = people.get(peer); if (one) one.view = view; } // hashId() of the view they have open
+        onPeers(people);
+        break;
       case "log": onLog(message.rows); break;
       case "notice": onNotice(message.text); break;
       case "presence-reset": onPresenceReset(); break;

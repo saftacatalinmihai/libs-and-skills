@@ -5,7 +5,7 @@ Description=Back up the ArchiMate editor's models
 Type=oneshot
 User=archi
 Group=archi
-ExecStart=/opt/archi-editor/node/bin/node --disable-warning=ExperimentalWarning /opt/archi-editor/repo/apps/archi/tools/backup.mjs /var/lib/archi-editor /var/backups/archi-editor
+ExecStart=/opt/archi-editor/repo/apps/archi/archi-server backup /var/lib/archi-editor /var/backups/archi-editor
 UMask=0077
 Nice=19
 IOSchedulingClass=idle

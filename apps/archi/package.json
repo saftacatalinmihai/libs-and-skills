@@ -6,10 +6,6 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node server/main.js",
     "test": "make test"
-  },
-  "dependencies": {
-    "ws": "8.23.4"
   }
 }

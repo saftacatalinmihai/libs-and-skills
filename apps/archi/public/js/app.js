@@ -98,7 +98,7 @@ function home() {
 function editor(id, key, wantedView) {
   const status = { connecting: "Connecting…", saving: "Saving…", saved: "Saved", offline: "Offline. Changes are kept and sent when you are back." };
   const app = {
-    viewId: "", viewHash: 0, selection: new Set(), tool: { kind: "select" }, people: [], peers: [], revision: 0, log: null, focus: null,
+    viewId: "", viewHash: 0, selection: new Set(), tool: { kind: "select" }, people: [], peers: new Map(), revision: 0, log: null, focus: null,
     lists: createLists(), found: null, finding: null, loaded: 0,
     ui: { left: "palette", right: "properties", search: "", open: new Set(["common", "business", "application", "technology"]), scroll: { views: 0, tree: 0 }, drawer: "" },
   };
@@ -379,19 +379,19 @@ function editor(id, key, wantedView) {
 
   // ---- Presence ----
 
-  app.peerInfo = (peer) => app.peers.find((p) => p.peer === peer) ?? { name: "Guest", color: "#5b6b8c" };
-  app.others = () => app.people;
-  let peopleViews = "";
+  app.peerInfo = (peer) => app.peers.get(peer) ?? { name: "Guest", color: "#5b6b8c" };
   app.samplePresence = (dt) => {
-    if (!presence || app.peers.length < 2) { app.people = []; return false; }
-    const { moving, people } = presence.sample(dt), known = new Set(app.peers.map((p) => p.peer));
-    app.people = people.filter((p) => p.peer !== app.sync.peer && known.has(p.peer));
-    const views = app.people.map((p) => p.peer + ":" + p.view).join();
-    if (views !== peopleViews) { peopleViews = views; app.renderSoon(); }
+    if (!presence || app.peers.size < 2) { app.people = []; return false; }
+    const { moving, people } = presence.sample(dt); // the ones with this view open
+    app.people = people.filter((p) => p.peer !== app.sync.peer);
     return moving;
   };
-  setInterval(() => { if (!document.hidden && app.sync.version >= 0) presence?.update(app.canvas.presence()); }, 50);
-  createPresence((bytes) => app.sync.sendPresence(bytes), fetch("/presence.wasm").then((r) => r.arrayBuffer())).then((made) => { presence = made; presence.setActive(app.peers.length > 1); },
+  // The server decides how often: less when many people move at once.
+  setTimeout(function tell() {
+    if (!document.hidden && app.sync.version >= 0) presence?.update(app.canvas.presence());
+    setTimeout(tell, presence?.interval() ?? 50);
+  }, 50);
+  createPresence((bytes) => app.sync.sendPresence(bytes), fetch("/presence.wasm").then((r) => r.arrayBuffer())).then((made) => { presence = made; presence.setActive(app.peers.size > 1); },
     () => toast("Live cursors are unavailable in this browser. Editing still works."));
 
   // ---- Rendering ----
@@ -399,7 +399,9 @@ function editor(id, key, wantedView) {
   function toolbar() {
     const { sync } = app, info = sync.model.info.get("model"), can = sync.canEdit();
     const tool = (icon, label, run, props = {}) => el("button", { class: "tool", title: label, "aria-label": label, onclick: run, ...props }, iconSvg.ui(icon));
-    const others = app.peers.filter((p) => p.peer !== sync.peer);
+    const others = [];
+    for (const p of app.peers.values()) if (p.peer !== sync.peer && others.push(p) === 6) break;
+    const more = app.peers.size - 1 - others.length;
     const self = sync.person;
     const face = (p, props) => el("button", { class: "face", style: `background:${p.color};color:${inkOn(p.color)}`, ...props }, p.name.split(/\s+/).map((w) => [...w][0] ?? "").slice(0, 2).join("").toUpperCase());
     return el("header", { class: "bar" },
@@ -411,8 +413,8 @@ function editor(id, key, wantedView) {
       el("span", { class: "space" }),
       can && tool("undo", `Undo (${keys("Z")})`, undo, { disabled: sync.undoStack.length === 0 }), can && tool("redo", "Redo", redo, { disabled: sync.redoStack.length === 0 }),
       can && tool("arrange", "Arrange automatically", arrange, { disabled: !app.viewId }), tool("search", `Search (${keys("K")})`, searchEverything), tool("help", "Help", helpDialog),
-      el("span", { class: "faces" }, others.slice(0, 6).map((p) => face(p, { "data-key": String(p.peer), title: `${p.name}${p.role === "view" ? " (viewing)" : ""}. Click to follow.`, "aria-pressed": String(app.canvas.following === p.peer), onclick: () => app.canvas.follow(p.peer) })),
-        others.length > 6 && el("span", { class: "extra" }, "+" + (others.length - 6)), face(self, { "data-key": "me", title: `${self.name} (you). Click to change your name.`, onclick: personDialog })),
+      el("span", { class: "faces" }, others.map((p) => face(p, { "data-key": String(p.peer), title: `${p.name}${p.role === "view" ? " (viewing)" : ""}. Click to follow.`, "aria-pressed": String(app.canvas.following === p.peer), onclick: () => app.canvas.follow(p.peer) })),
+        more > 0 && el("span", { class: "extra", title: `${app.peers.size.toLocaleString("en")} people are here` }, "+" + more), face(self, { "data-key": "me", title: `${self.name} (you). Click to change your name.`, onclick: personDialog })),
       el("button", { class: "primary", onclick: shareDialog }, "Share"),
       el("button", { class: "tool only-small", "aria-label": "Properties", onclick: () => { app.ui.drawer = app.ui.drawer === "right" ? "" : "right"; app.render(); } }, iconSvg.ui("more")));
   }
@@ -484,7 +486,7 @@ function editor(id, key, wantedView) {
       }
       if (app.canvas) app.renderSoon();
     },
-    onPeers(peers) { app.peers = peers; presence?.setActive(peers.length > 1); app.renderSoon(); app.canvas.wake(); },
+    onPeers(peers) { app.peers = peers; presence?.setActive(peers.size > 1); app.renderSoon(); app.canvas.wake(); },
     onNotice: (text) => toast(text),
     onLog(rows) { app.log = rows; app.renderSoon(); },
     onPresence(bytes) { presence?.receive(bytes); app.canvas.wake(); },

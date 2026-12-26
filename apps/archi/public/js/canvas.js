@@ -18,6 +18,7 @@ const SNAP_PX = 6;
 const WORK_MS = 7;          // painting tiles per frame; with drawing it leaves room at 60 frames a second
 const LIVE_MAX = 250;       // figures dragged one by one; more than that move as tiles
 const OUTLINE_MAX = 1500;   // selections drawn figure by figure; larger ones get one frame
+const NAMES_MAX = 40;      // pointers on screen that still show whose they are
 
 export function createCanvas(app, host) {
   const canvas = el("canvas", { tabindex: "0", "aria-label": "Diagram. Use the model tree for a list of its contents." });
@@ -239,7 +240,9 @@ export function createCanvas(app, host) {
       const [w, h] = defaultSize(app.tool.type), [x, y] = toWorld(...mouse);
       painter.path(rect(snap(x - w / 2), snap(y - h / 2), w, h), { fill: ACCENT, stroke: ACCENT, width: px, alpha: 0.15 });
     }
-    for (const person of app.people) if (person.view === app.viewHash) drawPerson(painter, s, person, px);
+    // In a crowd only pointers on screen are drawn, and names only while they can be told apart.
+    const near = app.people.filter((p) => p.view === app.viewHash && ((p.flags & FLAG.CONNECT) || (p.x > camera.x - 200 * px && p.x < x1 + 20 * px && p.y > camera.y - 40 * px && p.y < y1 + 20 * px)));
+    for (const person of near) drawPerson(painter, s, person, px, near.length <= NAMES_MAX);
   }
 
   let boundsFor = null, boundsAt = -1, boundsNow = null;
@@ -248,7 +251,7 @@ export function createCanvas(app, host) {
     return boundsNow;
   }
 
-  function drawPerson(painter, s, person, px) {
+  function drawPerson(painter, s, person, px, named) {
     const { name, color } = app.peerInfo(person.peer);
     if (person.flags & FLAG.CONNECT) {
       const from = s.nodes.get(s.withHash(person.selection[0]));
@@ -257,6 +260,7 @@ export function createCanvas(app, host) {
     if (!(person.flags & FLAG.POINTER)) return;
     painter.push(person.x, person.y, px);
     painter.path("M0 0L4.6 16L8 9.6L15 8Z", { fill: color, stroke: "#ffffff", width: 1.4 });
+    if (!named) return painter.pop();
     const width = textWidth(name, 12, 600) + 14;
     painter.path(`M18 14H${10 + width}Q${14 + width} 14 ${14 + width} 18V30Q${14 + width} 34 ${10 + width} 34H18Q14 34 14 30V18Q14 14 18 14Z`, { fill: color });
     painter.text(name, 14 + width / 2, 28, { size: 12, color: inkOn(color), weight: 600 });
@@ -779,13 +783,13 @@ export function createCanvas(app, host) {
   }
 
   function follow() {
-    const person = app.people.find((p) => p.peer === following);
-    if (!person) return;
-    if (person.view !== app.viewHash) {
-      const view = [...app.sync.model.view.keys()].find((id) => hashId(id) === person.view);
-      if (view) app.openView(view, true);
+    const elsewhere = app.peerInfo(following).view;
+    if (elsewhere && elsewhere !== app.viewHash) {
+      for (const id of app.sync.model.view.keys()) if (hashId(id) === elsewhere) { app.openView(id, true); break; }
       return;
     }
+    const person = app.people.find((p) => p.peer === following);
+    if (!person) return;
     if (person.cameraW > 1) {
       const zoom = clampZoom(size.w / person.cameraW);
       if (Math.abs(zoom / camera.zoom - 1) > 0.001) { camera.zoom = zoom; zoomedAt = performance.now(); }
@@ -849,7 +853,7 @@ export function createCanvas(app, host) {
         const at = action.moved.get(action.id);
         Object.assign(drag, { dragX: at.x, dragY: at.y, dragW: at.w, dragH: at.h });
       } else if (action?.kind === "connect") { flags |= FLAG.CONNECT; selection = [action.source]; }
-      return { view: app.viewId, flags, selection, x, y, ...drag, cameraX: camera.x + size.w / camera.zoom / 2, cameraY: camera.y + size.h / camera.zoom / 2, cameraW: size.w / camera.zoom };
+      return { view: app.viewId, follow: following, flags, selection, x, y, ...drag, cameraX: camera.x + size.w / camera.zoom / 2, cameraY: camera.y + size.h / camera.zoom / 2, cameraW: size.w / camera.zoom };
     },
   };
 }

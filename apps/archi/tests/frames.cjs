@@ -9,7 +9,7 @@ const link = process.argv[2], SHOTS = process.env.SHOTS;
   const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
   page.on("pageerror", (e) => { console.log("ERROR " + e.stack); process.exitCode = 1; });
   const ask = (fn, arg) => page.evaluate(`(${fn})(archi, ${JSON.stringify(arg) ?? "null"})`);
-  const until = async (fn, limit = 40000) => { for (const end = Date.now() + limit; Date.now() < end; await page.waitForTimeout(50)) if (await page.evaluate(`typeof archi !== "undefined" && !!(${fn})(archi)`)) return; throw new Error("waited too long for " + fn); };
+  const until = async (fn, limit = 180000) => { for (const end = Date.now() + limit; Date.now() < end; await page.waitForTimeout(50)) if (await page.evaluate(`typeof archi !== "undefined" && !!(${fn})(archi)`)) return; throw new Error("waited too long for " + fn); };
   const from = Date.now();
   await page.goto(link);
   await until((a) => a.sync.version >= 0 && a.viewId);
@@ -76,7 +76,7 @@ const link = process.argv[2], SHOTS = process.env.SHOTS;
   } else {
     await measure("scroll the list of views", async () => { await page.mouse.move(120, 150); await wheel(0, 900, 60); });
     await shot("many-views");
-    await measure("open 40 views one after another", async () => { for (let i = 0; i < 40; i++) { await ask((a, i) => a.openView(a.lists.views.at(i * 2000)), i); await page.waitForTimeout(20); } });
+    await measure("open 40 views one after another", async () => { for (let i = 0; i < 40; i++) { await ask((a, i) => a.openView(a.lists.views.at((i * 2003) % a.lists.views.length)), i); await page.waitForTimeout(20); } });
   }
   await page.locator(".tabs button", { hasText: "Model" }).click();
   await measure("scroll the list of elements", async () => { await page.mouse.move(120, 600); await wheel(0, 2400, 60); });

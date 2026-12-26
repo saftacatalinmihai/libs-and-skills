@@ -91,7 +91,9 @@ function draggable(app, type, label, click) {
 export function leftPanel(app) {
   const { model } = app.sync, ui = app.ui, can = app.sync.canEdit();
   const { views } = app.lists;
-  const here = (id) => app.others().filter((p) => p.view === app.hashOf(id)).map((p) => app.peerInfo(p.peer));
+  const visitors = new Map(); // view -> the first few people who have it open
+  for (const p of app.peers.values()) if (p.view && p.peer !== app.sync.peer) { const list = visitors.get(p.view); if (!list) visitors.set(p.view, [p]); else if (list.length < 5) list.push(p); }
+  const here = (id) => visitors.get(app.hashOf(id)) ?? [];
   return [
     el("section", { class: "views", "data-key": "views" },
       el("header", null, el("h2", null, "Views"), can && el("button", { class: "quiet", title: "New view", "aria-label": "New view", onclick: () => app.newView() }, iconSvg.ui("plus"))),

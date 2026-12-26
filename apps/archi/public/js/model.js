@@ -1,6 +1,7 @@
 // The model: five tables of flat records, and the one function that changes them.
-// This file runs unchanged in the browser and in the room on the server. Both apply the
-// same operations in the same order, so both end up with the same model.
+// The server has a twin of it in C, server/model.c and server/store.c. Both apply the same
+// operations in the same order, so both end up with the same model: change them together,
+// tests/compare.mjs checks that they agree.
 //
 // Operations:
 //   ["add", table, id, record]   create. Does nothing if the id exists.
@@ -12,7 +13,7 @@
 import { ACCESS_TYPES, CONCEPTS, RELATIONS, VIEWPOINTS, multiplicityOk } from "./metamodel.js";
 
 export const TABLES = ["info", "element", "relation", "view", "node", "edge"];
-export const LIMITS = { records: 2_000_000, ops: 500, bytes: 900_000 };
+export const LIMITS = { ops: 500, bytes: 900_000 };
 
 // The fields that point at another record. Every store keeps an index on them, so that
 // "which figures show this element" never means reading the whole model.
@@ -23,8 +24,7 @@ export const LINKS = {
   edge: ["view", "relation", "source", "target"],
 };
 
-// The model in memory. Read a table as a Map; change it only through put(). The server has
-// another store with the same get, has, put and linked, in server/store.js.
+// The model in memory. Read a table as a Map; change it only through put().
 const NONE = [];
 export function createModel() {
   const model = {};
@@ -142,6 +142,7 @@ export const withDefaults = (table, compact) => ({ ...BLANK[table], ...compact }
 function cleanFields(table, raw) {
   const out = {};
   for (const [name, [check]] of Object.entries(FIELDS[table])) {
+    if (name === "view") continue; // a figure stays in its view, because others in there need it
     if (Object.hasOwn(raw, name) && check(raw[name])) out[name] = raw[name];
   }
   return out;
@@ -169,13 +170,26 @@ export function cleanOps(raw) {
 const isConcept = (model, key) => model.element.has(key) || model.relation.has(key);
 const isFigure = (model, key, view) => (model.node.get(key) ?? model.edge.get(key))?.view === view;
 
+// Would a line end up connected to itself, through other lines? Following more than 100 of them
+// counts as yes. A ring could not be put back after a delete, because each one needs the other first.
+function isRing(lines, key, r) {
+  const seen = new Set(), next = [r.source, r.target];
+  while (next.length) {
+    const at = next.pop();
+    if (at === key || seen.size > 100) return true;
+    const line = seen.has(at) ? null : lines.get(at);
+    if (line) { seen.add(at); next.push(line.source, line.target); }
+  }
+  return false;
+}
+
 // Would the record leave the model consistent? If not, the operation is skipped, on every
 // machine alike. This is how "you deleted it while I was connecting to it" resolves.
 function consistent(model, table, key, r) {
-  if (table === "relation") return r.source !== key && r.target !== key && isConcept(model, r.source) && isConcept(model, r.target);
+  if (table === "relation") return isConcept(model, r.source) && isConcept(model, r.target) && !isRing(model.relation, key, r);
   if (table === "node") {
     if (!model.view.has(r.view)) return false;
-    if (r.kind === "element" && !model.element.has(r.element)) return false;
+    if ((r.kind === "element" || r.element !== "") && !model.element.has(r.element)) return false;
     for (let up = r.parent, depth = 0; up !== ""; depth++) {
       const parent = model.node.get(up);
       if (!parent || parent.view !== r.view || up === key || depth > 100) return false;
@@ -185,7 +199,7 @@ function consistent(model, table, key, r) {
   }
   if (table === "edge") {
     return model.view.has(r.view) && (r.relation === "" || model.relation.has(r.relation)) &&
-      r.source !== key && r.target !== key && isFigure(model, r.source, r.view) && isFigure(model, r.target, r.view);
+      isFigure(model, r.source, r.view) && isFigure(model, r.target, r.view) && !isRing(model.edge, key, r);
   }
   return true;
 }
@@ -207,9 +221,10 @@ export function apply(model, ops) {
   const changed = new Set();
   const remove = (table, key) => {
     if (!model[table].has(key)) return;
+    const record = model[table].get(key);
+    model.put(table, key, null); // first, so that a ring of relationships ends by itself
     for (const [t, field] of NEEDED_BY[table]) for (const k of [...model.linked(t, field, key)]) remove(t, k);
-    inverse.push(["add", table, key, model[table].get(key)]);
-    model.put(table, key, null);
+    inverse.push(["add", table, key, record]);
     changed.add(table + "/" + key);
   };
   for (const [verb, table, key, body] of ops) {

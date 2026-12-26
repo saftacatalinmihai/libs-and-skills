@@ -1,36 +1,36 @@
-// Runs the real client code against a room. Start `node server/main.js` first, or set ARCHI_URL.
+// Runs the real client code against a room on a real server.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createSync } from "../public/js/sync.js";
 import { createPresence, FLAG, hashId } from "../public/js/presence.js";
+import { createOn, startServer } from "./server.js";
 
-const BASE = process.env.ARCHI_URL ?? "http://localhost:8787";
-const up = await fetch(BASE + "/api/health").then((r) => r.ok, () => false);
+const server = await startServer(), BASE = server.url;
+test.after(() => server.stop());
 const wasm = readFileSync(new URL("../public/presence.wasm", import.meta.url));
 const until = async (what, check) => {
   for (const end = Date.now() + 6000; Date.now() < end;) { if (check()) return; await new Promise((r) => setTimeout(r, 15)); }
   assert.fail("timed out: " + what);
 };
 const open = (id, key, name) => {
-  const client = { peers: [], notices: [], log: null, presence: null };
+  const client = { peers: new Map(), notices: [], log: null, presence: null };
   client.sync = createSync({
     url: BASE.replace("http", "ws") + `/api/models/${id}/socket`, key, person: { name, color: "#336699" },
     onChange() {}, onStatus() {}, onNotice: (text) => client.notices.push(text), onLog: (rows) => (client.log = rows),
-    onPeers: (peers) => { client.peers = peers; client.presence?.setActive(peers.length > 1); },
+    onPeers: (peers) => { client.peers = peers; client.presence?.setActive(peers.size > 1); },
     onPresence: (bytes) => client.presence?.receive(bytes), onPresenceReset: () => client.presence?.reset(),
   });
   return client;
 };
-const create = () => fetch(BASE + "/api/models", { method: "POST" }).then((r) => r.json());
 const dump = ({ sync }) => JSON.stringify(["info", "element", "relation", "view", "node"].map((t) => [...sync.model[t]].sort((a, b) => (a[0] < b[0] ? -1 : 1))));
 const settled = (...clients) => until("everything saved", () => clients.every((c) => c.sync.status === "saved" && c.sync.version === clients[0].sync.version));
 
-test("room", { skip: up ? false : "no server at " + BASE }, async (t) => {
-  const { id, edit, view } = await create();
+test("room", async (t) => {
+  const { id, edit, view } = await createOn(BASE);
   const ann = open(id, edit, "Ann"), bob = open(id, edit, "Bob"), eve = open(id, view, "Eve");
   t.after(() => [ann, bob, eve].forEach((c) => c.sync.stop()));
-  await until("all joined", () => ann.peers.length === 3 && eve.sync.version >= 0);
+  await until("all joined", () => ann.peers.size === 3 && eve.sync.version >= 0);
 
   await t.test("edits reach everyone and simultaneous edits converge", async () => {
     ann.sync.commit("Add", [["add", "element", "e1", { type: "Goal", name: "Grow", documentation: "", specialization: "", properties: [] }]]);
@@ -106,10 +106,38 @@ test("room", { skip: up ? false : "no server at " + BASE }, async (t) => {
     });
     assert.equal(seen.view, hashId("v1"));
     assert.deepEqual(seen.selection, [hashId("n1")]);
+    // Bob opens another view: they stop seeing each other, but the list of views knows where he is.
+    ann.presence.update(state(x));
+    bob.presence.update({ ...state(-1), view: "v2" });
+    await until("Bob is gone from Ann's view", () => ann.presence.sample(0.015).people.every((p) => p.peer !== bob.sync.peer) && ann.peers.get(bob.sync.peer).view === hashId("v2"));
+    bob.presence.update(state(-1));
+    await until("and back", () => ann.presence.sample(0.015).people.some((p) => p.peer === bob.sync.peer) && bob.presence.sample(0.015).people.some((p) => p.peer === ann.sync.peer));
+    // Only people who follow someone are told what is on that person's screen.
+    const moved = { ...state(x), cameraX: 700, cameraW: 555 };
+    ann.presence.update(moved);
+    bob.presence.update({ ...state(-1), follow: ann.sync.peer });
+    await until("Bob has Ann's screen", () => bob.presence.sample(0.015).people.some((p) => p.peer === ann.sync.peer && p.cameraX === 700 && p.cameraW === 555));
     ann.sync.stop();
     await until("Ann's pointer goes away when she leaves", () => {
       bob.presence.update(state(-1));
-      return !bob.presence.sample(0.015).people.some((p) => p.peer === ann.sync.peer);
+      return !bob.presence.sample(0.015).people.some((p) => p.peer === ann.sync.peer) && !bob.peers.has(ann.sync.peer);
     });
   });
+});
+
+test("a crowd that edits the same things ends up with the same model", async () => {
+  const { id, edit } = await createOn(BASE), crowd = Array.from({ length: 70 }, (_, i) => open(id, edit, "Person " + i));
+  await until("everyone in", () => crowd.every((c) => c.peers.size === 70));
+  for (let i = 0; i < 6; i++) {
+    crowd.forEach((c, n) => {
+      c.sync.commit("Add", [["add", "element", `e${n % 9}`, { type: "Goal", name: "", documentation: "", specialization: "", properties: [] }]]);
+      c.sync.commit("Rename", [["set", "element", `e${(n * i) % 9}`, { name: `${n} ${i}` }]]);
+      if (n % 23 === i) c.sync.commit("Delete", [["del", "element", `e${n % 9}`]]);
+      if (n % 11 === i) c.sync.undo();
+    });
+    await new Promise((r) => setTimeout(r, 7));
+  }
+  await settled(...crowd);
+  for (const c of crowd) { assert.equal(dump(c), dump(crowd[0])); assert.equal(c.notices.length, 0); }
+  crowd.forEach((c) => c.sync.stop());
 });

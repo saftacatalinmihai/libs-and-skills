@@ -1,9 +1,9 @@
-// Two people in two real browsers. Start `node server/main.js` first, then: node tests/browser.cjs
+// Two people in two real browsers. Start `make && ./archi-server` first, then: node tests/browser.cjs
 // SHOTS=dir also saves pictures.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const BASE = process.env.ARCHI_URL ?? "http://localhost:8787";
+const BASE = process.env.ARCHI_URL ?? "http://localhost:8788";
 const SHOTS = process.env.SHOTS;
 
 (async () => {
@@ -43,7 +43,7 @@ const SHOTS = process.env.SHOTS;
   await ann.waitForURL("**/m/**");
   await until(ann, (a) => a.viewId && a.sync.status === "saved");
   const bob = await open(ann.url());
-  await until(bob, (a) => a.peers.length === 2);
+  await until(bob, (a) => a.peers.size === 2);
 
   await step("drag from the palette, type a name", async () => {
     const tile = await ann.locator(".tile", { hasText: "Business Actor" }).boundingBox();
@@ -94,6 +94,7 @@ const SHOTS = process.env.SHOTS;
   });
   await step("typing in a field arrives live, and undo takes back the whole visit", async () => {
     await ann.mouse.click(...(await at(ann, "Support")));
+    await until(ann, () => document.querySelector("#name-field")?.value === "Support"); // the panel follows on the next frame
     await ann.fill("#name-field", "");
     await ann.type("#name-field", "Phone support", { delay: 30 });
     await until(bob, (a) => [...a.sync.model.element.values()].some((e) => e.name === "Phone support"));
@@ -177,7 +178,7 @@ const SHOTS = process.env.SHOTS;
     await dana.waitForTimeout(300);
     await shot(dana, "example");
     const eli = await open(dana.url());
-    await until(eli, (a) => a.peers.length === 2 && a.people !== undefined);
+    await until(eli, (a) => a.peers.size === 2 && a.people !== undefined);
     await dana.mouse.move(700, 400);
     await eli.locator(".face").first().click();
     await dana.locator(".views .main", { hasText: "Why we do it" }).click();

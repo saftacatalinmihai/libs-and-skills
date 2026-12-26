@@ -1,0 +1,39 @@
+[Unit]
+Description=ArchiMate editor
+After=network.target
+
+[Service]
+User=archi
+Group=archi
+WorkingDirectory=/opt/archi-editor/repo/apps/archi
+ExecStart=/opt/archi-editor/node/bin/node --max-old-space-size=128 --max-semi-space-size=4 --disable-warning=ExperimentalWarning server/main.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8787 DATA_DIR=/var/lib/archi-editor TRUST_PROXY=1
+StateDirectory=archi-editor
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=2
+
+# Give way to everything else on the server, and never take more than this.
+CPUWeight=50
+MemoryHigh=320M
+MemoryMax=400M
+TasksMax=64
+
+# It needs its data folder and one local port, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

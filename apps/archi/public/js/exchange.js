@@ -260,7 +260,7 @@ export function exportExchange(model) {
     }
     out.push("  </relationships>");
   }
-  const views = [];
+  let views = [];
   if (model.view.size) {
     // Written after the property definitions but built first, since views have properties too.
     const mark = out.length;
@@ -271,8 +271,8 @@ export function exportExchange(model) {
     for (const entry of model.edge) group(edges, entry[1].view, entry);
     for (const [viewId, v] of model.view) {
       // The format has no negative coordinates: shift the whole view.
-      const all = [...model.node.values()].filter((n) => n.view === viewId);
-      const dx = Math.max(0, -Math.min(0, ...all.map((n) => n.x))), dy = Math.max(0, -Math.min(0, ...all.map((n) => n.y)));
+      let dx = 0, dy = 0;
+      for (const id of model.linked("node", "view", viewId)) { const n = model.node.get(id); dx = Math.max(dx, -n.x); dy = Math.max(dy, -n.y); }
       const px = (n) => Math.max(0, Math.round(n + dx)), py = (n) => Math.max(0, Math.round(n + dy));
       const label = VIEWPOINTS.get(v.viewpoint)?.label;
       out.push(`      <view identifier="${ref(viewId)}" xsi:type="Diagram"${v.viewpoint ? ` viewpoint="${x(label)}"` : ""}>`);
@@ -298,15 +298,14 @@ export function exportExchange(model) {
       out.push("      </view>");
     }
     out.push("    </diagrams>", "  </views>");
-    views.push(...out.splice(mark));
+    views = out.splice(mark); // spreading this into push() would overflow the stack in a large model
   }
   if (definitions.size) {
     out.push("  <propertyDefinitions>");
     for (const [name, id] of definitions) out.push(`    <propertyDefinition identifier="${id}" type="string"><name>${x(name)}</name></propertyDefinition>`);
     out.push("  </propertyDefinitions>");
   }
-  out.push(...views, "</model>");
-  return out.join("\n") + "\n";
+  return out.concat(views, "</model>\n").join("\n");
 }
 
 // ---- Archi's own format ----

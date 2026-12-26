@@ -1,4 +1,4 @@
-// Runs the real client code against a room. Start `npx wrangler dev` first, or set ARCHI_URL.
+// Runs the real client code against a room. Start `node server/main.js` first, or set ARCHI_URL.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

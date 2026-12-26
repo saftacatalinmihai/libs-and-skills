@@ -2,12 +2,27 @@
 // Each function describes its panel from the current state; patch() applies the difference.
 import { ACCESS_TYPES, CONCEPTS, DOMAINS, ELEMENTS, JUNCTIONS, RELATIONS, VIEWPOINTS, isJunction, multiplicityOk } from "./metamodel.js";
 import { permitted } from "./relations.js";
-import { align, blankRelation, findProblems, missingEdges } from "./commands.js";
+import { align, blankEdge, blankRelation, figureOf, missingEdges } from "./commands.js";
+import { titleOf } from "./lists.js";
 import { newId } from "./model.js";
 import { el, openMenu, toast } from "./dom.js";
 import { iconSvg } from "./icons.js";
 
-const PAGE = 300; // rows shown per group before "Show more"
+// Lists can have 100,000 rows. Only the ones on screen are in the page, so every row is
+// exactly this high. app.css reads it as --row.
+const ROW = globalThis.matchMedia?.("(pointer: coarse)").matches ? 36 : 28;
+document.documentElement.style.setProperty("--row", ROW + "px");
+
+// count rows, of which make(i) builds one, in a box that scrolls. top: where it is scrolled to.
+function rows(count, top, height, make) {
+  const first = Math.max(0, Math.min(count - 1, Math.floor(top / ROW) - 4)), last = Math.min(count, first + Math.ceil(height / ROW) + 9);
+  return [
+    el("div", { "data-key": "above", style: `height:${first * ROW}px` }),
+    ...Array.from({ length: Math.max(0, last - first) }, (_, i) => make(first + i)),
+    el("div", { "data-key": "below", style: `height:${Math.max(0, count - last) * ROW}px` }),
+  ];
+}
+const scrolls = (app, name) => (event) => { app.ui.scroll[name] = event.target.scrollTop; app.renderLeft(); };
 
 // ---- Text fields that save while typing. One visit to a field is one undo step. ----
 
@@ -40,13 +55,6 @@ function field(app, { value, save, tag = "input", check = null, ...props }) {
 const row = (label, ...inputs) => el("label", { class: "field" }, el("span", null, label), ...inputs);
 const select = (app, value, options, save) => el("select", { value, disabled: !app.sync.canEdit(), onchange: (event) => save(event.target.value) },
   options.map(([key, label]) => el("option", { value: key, selected: key === value }, label)));
-
-const titleOf = (model, id) => {
-  const e = model.element.get(id);
-  if (e) return e.name || CONCEPTS.get(e.type).label;
-  const r = model.relation.get(id);
-  return r ? `${titleOf(model, r.source)} → ${titleOf(model, r.target)}` : "?";
-};
 
 // ---- Dragging out of a panel onto the diagram ----
 
@@ -82,19 +90,19 @@ function draggable(app, type, label, click) {
 
 export function leftPanel(app) {
   const { model } = app.sync, ui = app.ui, can = app.sync.canEdit();
-  const views = [...model.view].sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { numeric: true }));
+  const { views } = app.lists;
   const here = (id) => app.others().filter((p) => p.view === app.hashOf(id)).map((p) => app.peerInfo(p.peer));
   return [
     el("section", { class: "views", "data-key": "views" },
       el("header", null, el("h2", null, "Views"), can && el("button", { class: "quiet", title: "New view", "aria-label": "New view", onclick: () => app.newView() }, iconSvg.ui("plus"))),
-      el("div", { class: "list" }, views.map(([id, v]) => el("div", { class: "row" + (id === app.viewId ? " on" : ""), "data-key": id },
+      el("div", { class: "list", onscroll: scrolls(app, "views") }, rows(views.length, ui.scroll.views, innerHeight * 0.26, (i) => { const id = views.at(i), v = model.view.get(id); return el("div", { class: "row" + (id === app.viewId ? " on" : ""), "data-key": id },
         el("button", { class: "main", onclick: () => app.openView(id), ondblclick: () => app.focusName(), "aria-current": id === app.viewId ? "page" : null }, iconSvg.ui("view"), el("span", null, v.name || "Untitled view")),
         here(id).map(({ name, color }) => el("i", { class: "dot", style: `background:${color}`, title: name + " is here" })),
-        can && el("button", { class: "quiet more", "aria-label": "Actions for " + v.name, onclick: (event) => openMenu(event.clientX, event.clientY, app.viewItems(id)) }, iconSvg.ui("more")))),
+        can && el("button", { class: "quiet more", "aria-label": "Actions for " + v.name, onclick: (event) => openMenu(event.clientX, event.clientY, app.viewItems(id)) }, iconSvg.ui("more"))); }),
       views.length === 0 && el("p", { class: "empty" }, "No views yet."))),
     el("nav", { class: "tabs", "data-key": "tabs" }, [["palette", "Elements"], ["model", "Model"]].map(([key, label]) =>
       el("button", { "aria-pressed": String(ui.left === key), onclick: () => { ui.left = key; app.render(); } }, label))),
-    ui.left === "palette" ? palette(app) : tree(app),
+    ...(ui.left === "palette" ? [palette(app)] : tree(app)),
   ];
 }
 
@@ -127,40 +135,50 @@ function palette(app) {
 }
 
 function tree(app) {
-  const { model } = app.sync, ui = app.ui;
-  const words = ui.search.toLowerCase().split(/\s+/).filter(Boolean);
-  const match = (text) => words.every((word) => text.toLowerCase().includes(word));
+  const { model } = app.sync, { ui, lists } = app;
+  const searching = ui.search.trim() !== "", found = app.found;
   const subject = app.subject();
   const line = (table, id, label, icon, hint) => el("div", { class: "row" + (subject?.id === id ? " on" : ""), "data-key": id },
     el("button", { class: "main", title: hint, ...(table === "element" ? draggable(app, "existing:" + id, label, () => app.focusConcept(table, id)) : { onclick: () => app.focusConcept(table, id) }), ondblclick: () => app.reveal(id) }, icon, el("span", null, label)),
     app.sync.canEdit() && el("button", { class: "quiet more", "aria-label": "Actions for " + label, onclick: (event) => openMenu(event.clientX, event.clientY, app.conceptItems(table, id)) }, iconSvg.ui("more")));
-  const group = (key, label, entries, make) => {
-    if (entries.length === 0) return null;
-    const open = words.length > 0 || ui.open.has(key), limit = ui.more.get(key) ?? PAGE;
-    return el("section", { "data-key": key },
-      el("button", { class: "group", "aria-expanded": String(open), onclick: () => { ui.open.has(key) ? ui.open.delete(key) : ui.open.add(key); app.render(); } }, el("b", null, open ? "▾" : "▸"), el("span", null, label), el("small", null, String(entries.length))),
-      open && entries.slice(0, limit).map(make),
-      open && entries.length > limit && el("button", { class: "link", onclick: () => { ui.more.set(key, limit + PAGE); app.render(); } }, `Show more (${entries.length - limit} left)`));
+  const row = (key, list, i) => {
+    const id = list.at(i);
+    if (key === "relations") { const r = model.relation.get(id); return r ? line("relation", id, titleOf(model, id), iconSvg.relation(r.type, 26), r.type) : el("div", { class: "row" }); }
+    const e = model.element.get(id);
+    return e ? line("element", id, e.name || CONCEPTS.get(e.type).label, iconSvg.element(e.type, 16), CONCEPTS.get(e.type).label + ". Drag onto the diagram to show it there.") : el("div", { class: "row" });
   };
-  const sorted = [...model.element].filter(([, e]) => match(e.name + " " + CONCEPTS.get(e.type).label + " " + e.specialization)).sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { numeric: true }));
-  const relations = [...model.relation].filter(([id, r]) => match(r.type + " " + r.name + " " + titleOf(model, id)));
-  return el("div", { class: "scroll tree", "data-key": "tree" },
-    el("input", { type: "search", placeholder: "Search the model", "aria-label": "Search the model", value: ui.search, oninput: (event) => { ui.search = event.target.value; app.render(); } }),
-    Object.keys(DOMAINS).map((domain) => group(domain, DOMAINS[domain].label, sorted.filter(([, e]) => CONCEPTS.get(e.type).domain === domain),
-      ([id, e]) => line("element", id, e.name || CONCEPTS.get(e.type).label, iconSvg.element(e.type, 16), CONCEPTS.get(e.type).label + ". Drag onto the diagram to show it there."))),
-    group("relations", "Relationships", relations, ([id, r]) => line("relation", id, titleOf(model, id), iconSvg.relation(r.type, 26), r.type)),
-    sorted.length + relations.length === 0 && el("p", { class: "empty" }, words.length ? "Nothing matches." : "The model is empty. Add an element from the Elements tab."));
+  // The groups as one long list: a heading, then its rows if it is open.
+  const groups = [];
+  let count = 0;
+  for (const key of [...Object.keys(DOMAINS), "relations"]) {
+    const list = searching ? found?.[key] : key === "relations" ? lists.relations : lists.elements[key];
+    if (!list?.length) continue;
+    const open = searching || ui.open.has(key);
+    groups.push({ key, list, open, start: count });
+    count += 1 + (open ? list.length : 0);
+  }
+  const make = (i) => {
+    const { key, list, open, start } = groups.findLast((g) => g.start <= i);
+    if (i > start) return row(key, list, i - start - 1);
+    return el("button", { class: "group", "data-key": "group-" + key, "aria-expanded": String(open), onclick: () => { if (searching) return; ui.open.has(key) ? ui.open.delete(key) : ui.open.add(key); app.render(); } },
+      el("b", null, open ? "▾" : "▸"), el("span", null, key === "relations" ? "Relationships" : DOMAINS[key].label), el("small", null, list.length.toLocaleString()));
+  };
+  return [
+    el("div", { class: "find", "data-key": "find" }, el("input", { type: "search", placeholder: "Search the model", "aria-label": "Search the model", value: ui.search, oninput: (event) => app.searchModel(event.target.value) })),
+    el("div", { class: "scroll tree", "data-key": "tree", onscroll: scrolls(app, "tree") },
+      count > 0 && rows(count, ui.scroll.tree, innerHeight, make),
+      count === 0 && el("p", { class: "empty" }, searching ? (app.finding ? "Searching…" : "Nothing matches.") : "The model is empty. Add an element from the Elements tab.")),
+  ];
 }
 
 // ---- Right: properties, problems, history ----
 
 export function rightPanel(app) {
   const ui = app.ui;
-  const problems = ui.right === "problems" ? findProblems(app.sync.model) : null;
   return [
     el("nav", { class: "tabs", "data-key": "tabs" }, [["properties", "Properties"], ["problems", "Check"], ["history", "History"]].map(([key, label]) =>
       el("button", { "aria-pressed": String(ui.right === key), onclick: () => { ui.right = key; if (key === "history") app.sync.requestLog(); app.render(); } }, label))),
-    el("div", { class: "scroll", "data-key": ui.right }, ui.right === "properties" ? properties(app) : ui.right === "problems" ? problemList(app, problems) : history(app)),
+    el("div", { class: "scroll", "data-key": ui.right }, ui.right === "properties" ? properties(app) : ui.right === "problems" ? problemList(app) : history(app)),
   ];
 }
 
@@ -203,9 +221,10 @@ function propertyTable(app, table, id, record) {
 
 function elementForm(app, id) {
   const { model } = app.sync, e = model.element.get(id), concept = CONCEPTS.get(e.type);
-  const related = [...model.relation].filter(([, r]) => r.source === id || r.target === id);
-  const views = [...model.view].filter(([vid]) => [...model.node.values()].some((n) => n.element === id && n.view === vid));
-  const known = [...new Set([...model.element.values()].filter((o) => o.type === e.type && o.specialization).map((o) => o.specialization))];
+  const related = [...new Set([...model.linked("relation", "source", id), ...model.linked("relation", "target", id)])].map((rid) => [rid, model.relation.get(rid)]);
+  const views = [...new Set([...model.linked("node", "element", id)].map((node) => model.node.get(node).view))];
+  const known = new Set();
+  for (const o of model.element.values()) if (o.specialization && o.type === e.type && known.size < 200) known.add(o.specialization);
   return el("section", { "data-key": id },
     el("h2", { class: "kind" }, iconSvg.element(e.type, 20), concept.label),
     commonFields(app, "element", id, e),
@@ -214,7 +233,7 @@ function elementForm(app, id) {
       const bad = related.filter(([, r]) => { const kind = (end) => model.element.get(end)?.type ?? "Relationship"; return !permitted(r.source === id ? type : kind(r.source), r.target === id ? type : kind(r.target)).includes(r.type); });
       if (bad.length) toast(`${bad.length} relationship${bad.length > 1 ? "s are" : " is"} not permitted for this type.`, { label: "Show", run: () => { app.ui.right = "problems"; app.render(); } });
     })),
-    !isJunction(e.type) && row("Specialization", field(app, { value: e.specialization, maxlength: 200, list: "specials", placeholder: "For example Contract or Constraint", save: (specialization, merge) => app.commit("Edit specialization", [["set", "element", id, { specialization }]], merge) }), el("datalist", { id: "specials" }, known.map((name) => el("option", { value: name })))),
+    !isJunction(e.type) && row("Specialization", field(app, { value: e.specialization, maxlength: 200, list: "specials", placeholder: "For example Contract or Constraint", save: (specialization, merge) => app.commit("Edit specialization", [["set", "element", id, { specialization }]], merge) }), el("datalist", { id: "specials" }, [...known].map((name) => el("option", { value: name })))),
     propertyTable(app, "element", id, e),
     el("div", { class: "field" }, el("span", null, `Relationships (${related.length})`),
       related.slice(0, 100).map(([rid, r]) => {
@@ -222,26 +241,27 @@ function elementForm(app, id) {
         return el("button", { class: "related", "data-key": rid, onclick: () => app.focusConcept("relation", rid) }, iconSvg.relation(r.type, 28), el("span", null, el("small", null, out ? RELATIONS.get(r.type).verb : `from, ${r.type.toLowerCase()}`), " ", titleOf(model, other)));
       }),
       app.sync.canEdit() && el("button", { class: "link", onclick: (event) => addRelation(app, id, event) }, "Add relationship")),
-    el("div", { class: "field" }, el("span", null, "Shown in"), views.length === 0 ? el("small", null, "No view") : views.map(([vid, v]) => el("button", { class: "link", "data-key": vid, onclick: () => app.reveal(id, vid) }, v.name || "Untitled view"))));
+    el("div", { class: "field" }, el("span", null, "Shown in"), views.length === 0 ? el("small", null, "No view") : views.slice(0, 100).map((vid) => el("button", { class: "link", "data-key": vid, onclick: () => app.reveal(id, vid) }, model.view.get(vid).name || "Untitled view")),
+      views.length > 100 && el("small", null, `and ${views.length - 100} more views`)));
 }
 
 function addRelation(app, id, event) {
   const { model } = app.sync, from = model.element.get(id).type;
   const at = [event.clientX, event.clientY];
-  const items = [...model.element].filter(([other, e]) => other !== id && permitted(from, e.type).length > 0)
-    .map(([other, e]) => ({ label: e.name || CONCEPTS.get(e.type).label, hint: CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () =>
+  const item = (other) => { const e = model.element.get(other); return { label: e.name || CONCEPTS.get(e.type).label, hint: CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () =>
       openMenu(...at, permitted(from, e.type).map((type) => ({ label: type, hint: RELATIONS.get(type).verb, icon: () => iconSvg.relation(type), run: () => {
         const relation = newId(), record = blankRelation(type, id, other);
         const ops = [["add", "relation", relation, record]];
         // Draw it where both ends are already visible.
-        for (const viewId of model.view.keys()) {
-          const figure = (element) => [...model.node].find(([, n]) => n.view === viewId && n.element === element)?.[0];
-          const a = figure(id), b = figure(other);
-          if (a && b) ops.push(["add", "edge", newId(), { view: viewId, relation, source: a, target: b, bends: [], line: "", width: 1, showLabel: true }]);
+        for (const viewId of new Set([...model.linked("node", "element", id)].map((node) => model.node.get(node).view))) {
+          const a = figureOf(model, viewId, id), b = figureOf(model, viewId, other);
+          if (a && b) ops.push(["add", "edge", newId(), blankEdge(viewId, relation, a, b)]);
         }
         app.commit("Add " + type.toLowerCase(), ops);
-      } })), { title: "Relationship" }) }));
-  openMenu(...at, items, { search: () => [], title: "Relate to" });
+      } })), { title: "Relationship" }) }; };
+  const search = (query, show) => app.lists.search(query, (groups) => show(Object.values(groups).flatMap((list) => Array.from({ length: Math.min(200, list.length) }, (_, i) => list.at(i)))
+    .filter((other) => other !== id && model.element.has(other) && permitted(from, model.element.get(other).type).length > 0).slice(0, 200).map(item)), { limit: 400, only: ["elements"] });
+  openMenu(...at, [], { search, title: "Relate to" });
 }
 
 function relationForm(app, id) {
@@ -260,7 +280,7 @@ function relationForm(app, id) {
       if (!permitted(typeOf(r.target), typeOf(r.source)).includes(r.type)) return toast(`${r.type} is not permitted in the other direction.`);
       app.commit("Reverse", [
         ["set", "relation", id, { source: r.target, target: r.source, sourceMultiplicity: r.targetMultiplicity, targetMultiplicity: r.sourceMultiplicity }],
-        ...[...model.edge].filter(([, e]) => e.relation === id).map(([eid, e]) => ["set", "edge", eid, { source: e.target, target: e.source, bends: e.bends.toReversed() }]),
+        ...[...model.linked("edge", "relation", id)].map((eid) => { const e = model.edge.get(eid); return ["set", "edge", eid, { source: e.target, target: e.source, bends: e.bends.toReversed() }]; }),
       ]);
     } }, "Reverse direction"),
     row("Type", select(app, r.type, (allowed ? types : [r.type, ...types]).map((type) => [type, type]), (type) => set({ type }, "Change type"))),
@@ -276,16 +296,19 @@ function relationForm(app, id) {
 
 function viewForm(app) {
   const { model } = app.sync, v = model.view.get(app.viewId), info = model.info.get("model");
-  const hidden = v && app.sync.canEdit() ? missingEdges(model, app.viewId).length : 0;
+  // Counted only where that is quick. In a larger view the button says less.
+  const figures = v ? model.linked("node", "view", app.viewId) : [], large = figures.size > 2000;
+  const hidden = v && app.sync.canEdit() && !large ? missingEdges(model, app.viewId).length : 0;
   return [
     v && el("section", { "data-key": app.viewId }, el("h2", { class: "kind" }, iconSvg.ui("view", 18), "View"),
       commonFields(app, "view", app.viewId, v),
       row("Viewpoint", select(app, v.viewpoint, [...VIEWPOINTS].map(([key, { label }]) => [key, label]), (viewpoint) => app.commit("Change viewpoint", [["set", "view", app.viewId, { viewpoint }]]))),
       hidden > 0 && el("p", { class: "note" }, `${hidden} relationship${hidden > 1 ? "s" : ""} between these elements ${hidden > 1 ? "are" : "is"} not drawn here. `, el("button", { class: "link", onclick: () => app.commit("Draw relationships", missingEdges(model, app.viewId)) }, "Draw them")),
+      large && app.sync.canEdit() && el("button", { class: "link", onclick: () => { if (!app.commit("Draw relationships", missingEdges(model, app.viewId))) toast("Every relationship between these elements is already drawn."); } }, "Draw missing relationships"),
       propertyTable(app, "view", app.viewId, v)),
     el("section", { "data-key": "model-info" }, el("h2", { class: "kind" }, iconSvg.ui("file", 18), "Model"),
       row("Documentation", field(app, { tag: "textarea", rows: 4, value: info.documentation, save: (documentation, merge) => app.commit("Edit model documentation", [["set", "info", "model", { documentation }]], merge) })),
-      el("p", { class: "count" }, `${model.element.size} elements, ${model.relation.size} relationships, ${model.view.size} views`)),
+      el("p", { class: "count" }, `${model.element.size.toLocaleString()} elements, ${model.relation.size.toLocaleString()} relationships, ${model.view.size.toLocaleString()} views`)),
   ];
 }
 
@@ -318,7 +341,9 @@ function appearance(app, figures) {
     can && edges.some((id) => model.edge.get(id).bends.length) && el("button", { class: "link", onclick: () => setAll("edge", edges, { bends: [] }, "Straighten") }, "Remove bends"));
 }
 
-function problemList(app, problems) {
+function problemList(app) {
+  const problems = app.checkedProblems();
+  if (!problems) return el("p", { class: "empty" }, "Checking…");
   if (problems.length === 0) return el("p", { class: "empty" }, "No problems found. Every relationship is permitted by ArchiMate 4.");
   const label = { error: "Not valid", warning: "Worth a look", info: "Unused" };
   return ["error", "warning", "info"].map((level) => {

@@ -1,4 +1,4 @@
-// Two people in two real browsers. Start `npx wrangler dev` first, then: node tests/browser.cjs
+// Two people in two real browsers. Start `node server/main.js` first, then: node tests/browser.cjs
 // SHOTS=dir also saves pictures.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
@@ -119,14 +119,14 @@ const SHOTS = process.env.SHOTS;
   });
   await step("multiplicity is checked", async () => {
     await ann.locator(".tabs button", { hasText: "Model" }).click();
-    await ann.fill(".tree input", "serving");
+    await ann.fill(".find input", "serving");
     await ann.locator(".tree .main", { hasText: "Support" }).last().click();
     const box = ann.locator("label.field", { hasText: "Target multiplicity" }).locator("input");
     await box.fill("5..2"); await box.blur();
     assert.equal(await box.inputValue(), "");
     await box.fill("0..*"); await box.blur();
     await until(bob, (a) => [...a.sync.model.relation.values()].some((r) => r.targetMultiplicity === "0..*"));
-    await ann.fill(".tree input", "");
+    await ann.fill(".find input", "");
   });
   await step("edits made offline arrive after reconnecting", async () => {
     await bob.context().setOffline(true);

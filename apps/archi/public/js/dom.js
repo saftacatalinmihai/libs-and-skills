@@ -60,10 +60,13 @@ export const closeMenu = () => closeOpenMenu?.();
 export function openMenu(x, y, items, { search = null, onClose = null, title = "" } = {}) {
   closeMenu();
   const before = document.activeElement;
-  let query = "", active = 0, shown = [];
+  let query = "", active = 0, shown = [], found = [], searching = null;
+  // search(query, show) may call show(items) once or several times, and may return { stop }.
+  const look = () => { searching?.stop?.(); found = []; searching = search?.(query, (list) => { found = list; if (box.isConnected) render(); }); };
   const box = el("div", { class: "menu", role: "menu" });
   const close = () => {
     closeOpenMenu = null;
+    searching?.stop?.();
     box.remove();
     removeEventListener("pointerdown", outside, true);
     onClose?.();
@@ -74,12 +77,12 @@ export function openMenu(x, y, items, { search = null, onClose = null, title = "
   const render = () => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const matches = (item) => words.every((word) => (item.label + " " + (item.hint ?? "")).toLowerCase().includes(word));
-    let list = (words.length ? items.filter((item) => item?.label && matches(item)) : items).concat(search?.(query) ?? []);
+    let list = (words.length ? items.filter((item) => item?.label && matches(item)) : items).concat(found);
     list = list.slice(0, 200);
     shown = list.filter((item) => item?.label && !item.disabled);
     active = Math.max(0, Math.min(active, shown.length - 1));
     patch(box, title && el("div", { class: "menu-title" }, title),
-      search && el("input", { class: "menu-search", placeholder: "Type to search", "aria-label": "Search", oninput: (e) => { query = e.target.value; active = 0; render(); } }),
+      search && el("input", { class: "menu-search", placeholder: "Type to search", "aria-label": "Search", oninput: (e) => { query = e.target.value; active = 0; look(); render(); } }),
       el("div", { class: "menu-list" }, list.map((item) => {
         if (!item) return el("hr");
         if (item.heading) return el("div", { class: "menu-heading" }, item.heading);
@@ -101,6 +104,7 @@ export function openMenu(x, y, items, { search = null, onClose = null, title = "
   };
   box.tabIndex = -1;
   document.body.append(box);
+  look();
   render();
   const { width, height } = box.getBoundingClientRect();
   box.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";

@@ -3,25 +3,67 @@
 // Edits show at once: commit() applies them locally, queues them and sends them. The room
 // puts all edits in one order. When someone else's edit arrives first, the queued ones are
 // undone, theirs is applied, and the queued ones are applied again on top.
-import { apply, cleanRecord, compactOps, createModel, splitOps } from "./model.js";
+//
+// A large model is loaded as one compressed snapshot over HTTP, in slices short enough that
+// the page keeps responding. Edits made since then follow over the WebSocket.
+import { apply, compactOps, createModel, splitOps, withDefaults } from "./model.js";
+import { nextTurn } from "./slices.js";
 
 const UNDO_MAX = 300;
 const PING_MS = 25000;
+const IN_FLIGHT = 32;     // edits sent but not yet confirmed; the rest of an import waits here
+const SLICE_MS = 8;
 
 // Messages leave default values out; put them back.
-const expand = (ops) => ops.map((op) => (op[0] === "add" ? ["add", op[1], op[2], cleanRecord(op[1], op[3])] : op));
+const expand = (ops) => ops.map((op) => (op[0] === "add" ? ["add", op[1], op[2], withDefaults(op[1], op[3])] : op));
 
-export function createSync({ url, key, person, onChange, onStatus, onPeers, onNotice, onLog, onPresence, onPresenceReset }) {
+export function createSync({ url, key, person, onChange, onStatus, onPeers, onNotice, onLog, onPresence, onPresenceReset, onProgress = () => {} }) {
   const sync = {
     model: createModel(), version: -1, status: "connecting", role: "view", peer: 0, viewKey: "", editKey: "",
     undoStack: [], redoStack: [], pending: [], person,
   };
-  let socket = null, retry = 0, retryTimer = 0, pingTimer = 0, lastHeard = 0, loading = null, stopped = false, counter = 0;
+  let socket = null, retry = 0, retryTimer = 0, pingTimer = 0, lastHeard = 0, loading = null, inFlight = 0, stopped = false, counter = 0;
   const session = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("");
 
   const setStatus = (status) => { if (sync.status !== status) { sync.status = status; onStatus(status); } };
   const send = (message) => { if (socket?.readyState === 1) socket.send(typeof message === "string" ? message : JSON.stringify(message)); };
-  const sendTxn = (txn) => send({ t: "txn", id: txn.id, label: txn.label, ops: compactOps(txn.ops) });
+  const sendPending = () => {
+    while (inFlight < IN_FLIGHT && inFlight < sync.pending.length) {
+      const txn = sync.pending[inFlight++];
+      send({ t: "txn", id: txn.id, label: txn.label, ops: compactOps(txn.ops) });
+    }
+  };
+  const confirmed = () => { sync.pending.shift(); inFlight = Math.max(0, inFlight - 1); };
+
+  async function loadSnapshot(mine) {
+    const model = createModel();
+    const response = await fetch(url.replace(/^ws/, "http").replace(/socket$/, "snapshot"), { headers: { authorization: "Bearer " + key } });
+    if (!response.ok) throw new Error("snapshot " + response.status);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "", header = null, done = 0, sliceEnd = performance.now() + SLICE_MS;
+    for (let chunk; !(chunk = await reader.read()).done;) {
+      const lines = (rest + chunk.value).split("\n");
+      rest = lines.pop();
+      for (const line of lines) {
+        const row = JSON.parse(line);
+        if (!header) { header = row; continue; }
+        const table = row[0];
+        for (let i = 1; i < row.length; i += 2) model.put(table, row[i], withDefaults(table, row[i + 1]));
+        done += (row.length - 1) / 2;
+        if (performance.now() > sliceEnd) {
+          onProgress(done / header.records);
+          await nextTurn();
+          if (mine !== socket) return void reader.cancel();
+          sliceEnd = performance.now() + SLICE_MS;
+        }
+      }
+    }
+    if (rest || !header || done < header.records) throw new Error("the model arrived incomplete");
+    if (mine !== socket) return;
+    lastHeard = Date.now();
+    loading = model;
+    send({ t: "loaded", version: header.version });
+  }
 
   function rebase(change) {
     const changed = new Set();
@@ -36,10 +78,8 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     switch (message.t) {
       case "welcome":
         Object.assign(sync, { role: message.role, peer: message.peer, viewKey: message.viewKey, editKey: message.editKey });
-        loading = message.resume ? null : createModel();
-        break;
-      case "load":
-        apply(loading, expand(message.ops));
+        loading = message.fresh ? createModel() : loading;
+        if (message.load) { const mine = socket; loading = null; loadSnapshot(mine).catch((error) => { console.warn("loading failed:", error.message); if (mine === socket) mine.close(); }); }
         break;
       case "ready":
         if (loading) {
@@ -50,19 +90,23 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
           onChange(null);
         }
         retry = 0;
-        for (const txn of sync.pending) sendTxn(txn);
+        inFlight = 0;
+        sendPending();
         setStatus(sync.pending.length ? "saving" : "saved");
         break;
       case "txn":
+        if (loading) { apply(loading, expand(message.ops)); break; }
         if (message.version <= sync.version) break;
         sync.version = message.version;
-        if (sync.pending[0]?.id === message.id) { sync.pending.shift(); break; } // mine, sent before a disconnect
+        if (sync.pending[0]?.id === message.id) { confirmed(); break; } // mine, sent before a disconnect
         rebase((note) => note(apply(sync.model, expand(message.ops))));
         break;
       case "ack":
         sync.version = Math.max(sync.version, message.version);
-        if (sync.pending[0]?.id === message.id) sync.pending.shift();
+        if (sync.pending[0]?.id === message.id) confirmed();
+        sendPending();
         if (sync.pending.length === 0) setStatus("saved");
+        onProgress(-1);
         break;
       case "reject": {
         const bad = sync.pending.findIndex((txn) => txn.id === message.id);
@@ -70,10 +114,12 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
           const txn = sync.pending[bad];
           for (const p of sync.pending.toReversed()) apply(sync.model, p.inverse);
           sync.pending.splice(bad, 1);
+          inFlight = Math.max(0, inFlight - 1);
           for (const p of sync.pending) p.inverse = apply(sync.model, p.ops).inverse;
           sync.undoStack = sync.undoStack.filter((entry) => !entry.ids.includes(txn.id));
           onChange(null);
         }
+        sendPending();
         if (sync.pending.length === 0) setStatus("saved");
         onNotice(message.reason);
         break;
@@ -92,6 +138,7 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     const mine = (socket = new WebSocket(url));
     mine.binaryType = "arraybuffer";
     lastHeard = Date.now();
+    loading = null;
     mine.onopen = () => send({ t: "join", key, since: sync.version, ...sync.person });
     mine.onmessage = ({ data }) => {
       if (mine !== socket) return;
@@ -111,18 +158,19 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
   }
 
   function commitOps(label, ops) {
-    const inverses = [], ids = [], changed = new Set();
+    const parts = [], ids = [], changed = new Set();
     for (const part of splitOps(ops)) {
       const result = apply(sync.model, part);
       if (result.changed.size === 0) continue;
       const txn = { id: session + "-" + counter++, label, ops: part, inverse: result.inverse };
-      inverses.unshift(...result.inverse);
+      parts.push(result.inverse);
       ids.push(txn.id);
       for (const entry of result.changed) changed.add(entry);
       sync.pending.push(txn);
-      if (sync.status === "saved" || sync.status === "saving") { sendTxn(txn); setStatus("saving"); }
     }
     if (changed.size === 0) return null;
+    if (sync.status === "saved" || sync.status === "saving") { sendPending(); setStatus("saving"); }
+    const inverses = parts.reverse().flat();
     return { entry: { label, ops: inverses, ids }, changed };
   }
 

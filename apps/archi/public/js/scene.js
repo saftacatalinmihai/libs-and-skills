@@ -1,6 +1,11 @@
 // Turns a view into geometry and draws it. No state and no DOM: the same code paints the
 // screen, the minimap, PNG and SVG exports. A painter has path(), text(), push() and pop().
-import { CONCEPTS, DOMAINS, RELATIONS, STRUCTURAL, isJunction } from "./metamodel.js";
+//
+// A view may hold 100,000 figures, so a scene is built once, then update() changes only what
+// an edit touched, and a line gets its route when it is first looked at.
+import { CONCEPTS, DOMAINS, STRUCTURAL, isJunction } from "./metamodel.js";
+import { createBoxes } from "./boxes.js";
+import { hashId } from "./presence.js";
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 export const INK = "#1d2430";
@@ -191,8 +196,10 @@ function exitPoint(box, [px, py]) {
 }
 
 // A route without bends. Tries a handful of simple shapes and keeps the one that crosses the
-// fewest other figures, then the shortest. blockers: the boxes a line should not run through.
-function autoRoute(a, b, shift, blockers) {
+// fewest other figures, then the shortest. crossed(x0, y0, x1, y1) counts the figures there.
+// Returns { points, clear }: clear means the first choice crossed nothing.
+const MANY = 60; // counting further would not change the choice much
+function autoRoute(a, b, shift, crossed) {
   const left = Math.max(a.x, b.x), right = Math.min(a.x + a.w, b.x + b.w);
   const top = Math.max(a.y, b.y), bottom = Math.min(a.y + a.h, b.y + b.h);
   const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -221,14 +228,13 @@ function autoRoute(a, b, shift, blockers) {
   }
   const crossings = (route) => {
     let count = 0;
-    for (let i = 1; i < route.length; i++) {
+    for (let i = 1; i < route.length && count < MANY; i++) {
       const [px, py] = route[i - 1], [qx, qy] = route[i];
-      const x0 = Math.min(px, qx), x1 = Math.max(px, qx), y0 = Math.min(py, qy), y1 = Math.max(py, qy);
-      for (const n of blockers) if (n !== a && n !== b && x0 < n.x + n.w - 1 && x1 > n.x + 1 && y0 < n.y + n.h - 1 && y1 > n.y + 1) count++;
+      count += crossed(Math.min(px, qx), Math.min(py, qy), Math.max(px, qx), Math.max(py, qy), MANY - count);
     }
     return count;
   };
-  if (routes.length && crossings(routes[0]) === 0) return routes[0];
+  if (routes.length && crossings(routes[0]) === 0) return { points: routes[0], clear: true };
   // Ways around: out of the same side of both boxes.
   const under = Math.max(a.y + a.h, b.y + b.h) + 22 + shift, over = Math.min(a.y, b.y) - 22 + shift;
   const beside = Math.max(a.x + a.w, b.x + b.w) + 22 + shift, before = Math.min(a.x, b.x) - 22 + shift;
@@ -240,7 +246,7 @@ function autoRoute(a, b, shift, blockers) {
     for (let i = 1; i < route.length; i++) cost += Math.abs(route[i][0] - route[i - 1][0]) + Math.abs(route[i][1] - route[i - 1][1]);
     if (cost < lowest) { lowest = cost; best = route; }
   }
-  return best;
+  return { points: best, clear: false };
 }
 
 export function pointAlong(points, fraction) {
@@ -255,79 +261,264 @@ export function pointAlong(points, fraction) {
   return points.at(-1);
 }
 
-// Everything needed to draw and hit-test one view. `moved` holds unsaved positions of
-// figures being dragged: id -> { x, y, w, h }. While dragging, lines between figures that
-// stay put keep their route from `before`, the previous scene.
-export function buildScene(model, viewId, moved = new Map(), before = null) {
-  const nodes = new Map(), children = new Map(), edges = new Map();
-  const list = [];
-  for (const [id, record] of model.node) if (record.view === viewId) list.push([id, record]);
-  list.sort((a, b) => a[1].z - b[1].z || (a[0] < b[0] ? -1 : 1));
-  for (const entry of list) {
-    const parent = entry[1].parent;
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent).push(entry);
-  }
-  const place = (parent) => {
-    for (const [id, record] of children.get(parent) ?? []) {
-      const element = record.kind === "element" ? model.element.get(record.element) : null;
-      const at = moved.get(id) ?? record;
-      nodes.set(id, {
-        id, record, element, concept: element ? CONCEPTS.get(element.type) : null, x: at.x, y: at.y, w: at.w, h: at.h,
-        round: element ? isJunction(element.type) : false, container: (children.get(id)?.length ?? 0) > 0,
-      });
-      place(id);
-    }
-  };
-  place("");
+const REACH = 24;        // how far autoRoute may go outside the two boxes it joins
+const NODE_EDGE = 3;     // outline and rounding around a figure
+const centre = (box) => [box.x + box.w / 2, box.y + box.h / 2];
 
-  const inside = (id, ancestor) => { for (let n = nodes.get(id); n; n = nodes.get(n.record.parent)) if (n.id === ancestor) return true; return false; };
-  const solid = [...nodes.values()].filter((n) => !n.container && n.record.kind !== "group" && n.concept?.type !== "Grouping");
-  const pairs = new Map(), raw = new Map();
-  for (const [id, record] of model.edge) {
-    if (record.view !== viewId) continue;
-    raw.set(id, record);
-    const key = [record.source, record.target].sort().join();
-    if (!pairs.has(key)) pairs.set(key, []);
-    pairs.get(key).push(id);
-  }
-  const route = (id, depth) => {
-    if (edges.has(id)) return edges.get(id);
-    const record = raw.get(id);
-    if (!record || depth > 8) return null;
-    const relation = record.relation ? model.relation.get(record.relation) : null;
-    const end = (ref) => {
-      if (nodes.has(ref)) return nodes.get(ref);
-      const other = route(ref, depth + 1);
-      if (!other) return null;
-      const [x, y] = pointAlong(other.points, 0.5);
-      return { x, y, w: 0, h: 0, round: true };
+// Everything needed to draw and hit-test one view.
+//   nodes, edges       Maps by id. An edge's `points` and `hidden` are worked out on first use.
+//   update(changed)    follow an edit. Returns the areas to redraw, or null for everything.
+//   nodesIn, edgesIn   what touches an area, in no particular order
+//   lifted(moved)      the same figures and their lines, with some of them somewhere else
+export function buildScene(model, viewId) {
+  const nodes = new Map(), edges = new Map(), pairs = new Map();
+  const nodeBoxes = createBoxes(), edgeBoxes = createBoxes();
+  let bounds = null, hashes = null, dirty = [];
+
+  const touch = (item) => { dirty.push([item.x0, item.y0, item.x1, item.y1]); };
+  const isContainer = (id) => { const inside = model.linked("node", "parent", id); return (inside.length ?? inside.size) > 0; };
+  const solid = (n) => !n.container && n.record.kind !== "group" && n.concept?.type !== "Grouping";
+  const pairKey = (record) => (record.source < record.target ? record.source + " " + record.target : record.target + " " + record.source);
+
+  // ---- Figures ----
+
+  function addNode(id, record) {
+    const element = record.kind === "element" ? model.element.get(record.element) : null;
+    const parent = record.parent ? nodes.get(record.parent) ?? (model.node.has(record.parent) ? addNode(record.parent, model.node.get(record.parent)) : null) : null;
+    if (nodes.has(id)) return nodes.get(id);
+    const node = {
+      id, record, element, concept: element ? CONCEPTS.get(element.type) : null, x: record.x, y: record.y, w: record.w, h: record.h,
+      round: element ? isJunction(element.type) : false, container: isContainer(id), parent, depth: parent ? parent.depth + 1 : 0,
+      x0: 0, y0: 0, x1: 0, y1: 0, cellSize: 0, cellKey: 0,
     };
-    const a = end(record.source), b = end(record.target);
-    if (!a || !b) return null;
-    const old = before?.edges.get(id);
-    if (old && old.record === record && old.relation === relation && !moved.has(record.source) && !moved.has(record.target) && nodes.has(record.source) && nodes.has(record.target)) {
-      edges.set(id, old);
-      return old;
-    }
-    // Nesting already shows a structural relationship, so its line would be noise.
-    const nested = relation && STRUCTURAL.has(relation.type) && (inside(record.target, record.source) || inside(record.source, record.target));
-    const together = pairs.get([record.source, record.target].sort().join());
-    const flip = record.source > record.target ? -1 : 1;
-    const shift = (together.indexOf(id) - (together.length - 1) / 2) * 14 * (together.length > 1 ? flip : 1);
-    let points = record.bends.length === 0 && a.w > 0 && b.w > 0 ? autoRoute(a, b, shift, solid) : null;
-    if (!points) {
-      const centre = (box) => [box.x + box.w / 2, box.y + box.h / 2];
-      points = [exitPoint(a, record.bends[0] ?? centre(b)), ...record.bends, exitPoint(b, record.bends.at(-1) ?? centre(a))];
-    }
+    nodes.set(id, node);
+    nodeBoxes.add(node, node.x - NODE_EDGE, node.y - NODE_EDGE, node.x + node.w + NODE_EDGE, node.y + node.h + NODE_EDGE);
+    return node;
+  }
+
+  // ---- Lines ----
+
+  const boxOf = (ref) => {
+    const node = nodes.get(ref);
+    if (node) return node;
+    const edge = edges.get(ref);
+    return edge ? { x: edge.x0, y: edge.y0, w: edge.x1 - edge.x0, h: edge.y1 - edge.y0 } : null;
+  };
+
+  function placeEdge(edge) {
+    const { record, relation } = edge, a = boxOf(record.source), b = boxOf(record.target);
+    if (!a || !b) return false;
+    // Every route autoRoute can choose stays within this box, so a change elsewhere cannot matter.
+    const siblings = pairs.get(pairKey(record)), wide = siblings.length > 1 ? siblings.length * 7 : 0;
+    const label = relation ? (relation.name.length + relation.specialization.length) * 3.5 : 0;
+    const margin = REACH + wide + Math.max(20, label);
+    let x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), x1 = Math.max(a.x + a.w, b.x + b.w), y1 = Math.max(a.y + a.h, b.y + b.h);
+    for (const [x, y] of record.bends) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    edgeBoxes.add(edge, x0 - margin, y0 - margin, x1 + margin, y1 + margin);
+    return true;
+  }
+
+  function addEdge(id, record, trail = 0) {
+    if (edges.has(id)) return edges.get(id);
+    if (trail > 8) return null;
+    for (const ref of [record.source, record.target]) if (!nodes.has(ref) && model.edge.has(ref)) addEdge(ref, model.edge.get(ref), trail + 1);
+    const edge = new Edge(id, record, record.relation ? model.relation.get(record.relation) ?? null : null);
+    const key = pairKey(record), siblings = pairs.get(key);
+    if (siblings) { siblings.push(id); siblings.sort(); } else pairs.set(key, [id]);
+    edges.set(id, edge);
+    if (!placeEdge(edge)) { edges.delete(id); dropFromPair(edge); return null; }
+    return edge;
+  }
+  function dropFromPair(edge) {
+    const key = pairKey(edge.record), left = pairs.get(key).filter((id) => id !== edge.id);
+    if (left.length) pairs.set(key, left); else pairs.delete(key);
+    return left;
+  }
+
+  // How many solid figures a level or upright piece of line runs through.
+  const crossedBy = (a, b) => (x0, y0, x1, y1, most) => {
+    let count = 0;
+    nodeBoxes.each(x0, y0, x1, y1, (n) => {
+      if (n !== a && n !== b && n.id !== a.id && n.id !== b.id && x0 < n.x + n.w - 1 && x1 > n.x + 1 && y0 < n.y + n.h - 1 && y1 > n.y + 1 && solid(n)) count++;
+      return count >= most;
+    });
+    return count;
+  };
+
+  // place(ref) gives the box a line starts from, which during a drag is not the saved one.
+  function routeOf(edge, place) {
+    const { record } = edge, a = place(record.source), b = place(record.target);
+    if (!a || !b) return { points: [[0, 0], [1, 0]], clear: false };
+    const together = pairs.get(pairKey(record)), flip = record.source > record.target ? -1 : 1;
+    const shift = together && together.length > 1 ? (together.indexOf(edge.id) - (together.length - 1) / 2) * 14 * flip : 0;
+    const route = record.bends.length === 0 && a.w > 0 && b.w > 0 ? autoRoute(a, b, shift, crossedBy(a, b)) : null;
+    let points = route?.points ?? [exitPoint(a, record.bends[0] ?? centre(b)), ...record.bends, exitPoint(b, record.bends.at(-1) ?? centre(a))];
     points = points.filter((p, i) => i === 0 || Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) > 0.5);
     if (points.length === 1) points.push([points[0][0] + 1, points[0][1]]);
-    const edge = { id, record, relation, points, hidden: nested };
-    edges.set(id, edge);
-    return edge;
+    return { points, clear: route?.clear ?? false };
+  }
+  const onLine = (points) => { const [x, y] = pointAlong(points, 0.5); return { x, y, w: 0, h: 0, round: true }; };
+  const place = (ref) => nodes.get(ref) ?? (edges.has(ref) ? onLine(edges.get(ref).points) : null);
+  const isInside = (id, ancestor) => { for (let n = nodes.get(id); n; n = n.parent) if (n.id === ancestor) return true; return false; };
+
+  class Edge {
+    constructor(id, record, relation) {
+      this.id = id; this.record = record; this.relation = relation;
+      this.route = null; this.nested = null;
+      this.x0 = 0; this.y0 = 0; this.x1 = 0; this.y1 = 0; this.cellSize = 0; this.cellKey = 0;
+    }
+    get points() { return (this.route ??= routeOf(this, place)).points; }
+    // Nesting already shows a structural relationship, so its line would be noise.
+    get hidden() {
+      return (this.nested ??= this.relation !== null && STRUCTURAL.has(this.relation.type) &&
+        (isInside(this.record.target, this.record.source) || isInside(this.record.source, this.record.target)));
+    }
+  }
+
+  // ---- Building ----
+
+  for (const id of model.linked("node", "view", viewId)) addNode(id, model.node.get(id));
+  for (const id of model.linked("edge", "view", viewId)) addEdge(id, model.edge.get(id));
+
+  // ---- Following edits ----
+
+  // A figure came, went or changed between two boxes: lines that avoided it, or now should, move.
+  function reroute(x0, y0, x1, y1, end) {
+    const near = [];
+    edgeBoxes.each(x0, y0, x1, y1, (edge) => { if (edge.route) near.push(edge); });
+    for (const edge of near) {
+      const { points, clear } = edge.route;
+      if (edge.record.bends.length) continue;
+      const hit = points.some(([x, y], i) => i > 0 && Math.min(x, points[i - 1][0]) < x1 && Math.max(x, points[i - 1][0]) > x0 && Math.min(y, points[i - 1][1]) < y1 && Math.max(y, points[i - 1][1]) > y0);
+      if (clear && !hit) continue; // took its first choice and still can
+      edge.route = null;
+      if (performance.now() < end) {
+        const now = edge.points;
+        if (now.length === points.length && now.every((p, i) => p[0] === points[i][0] && p[1] === points[i][1])) continue;
+      }
+      touch(edge);
+      for (const other of attached(edge.id)) other.route = null;
+    }
+  }
+  const attached = (id, out = new Set(), depth = 0) => {
+    for (const field of ["source", "target"]) for (const other of model.linked("edge", field, id)) {
+      const edge = edges.get(other);
+      if (edge && !out.has(edge)) { out.add(edge); if (depth < 8) attached(other, out, depth + 1); }
+    }
+    return out;
   };
-  for (const id of raw.keys()) route(id, 0);
-  return { nodes, edges };
+
+  function update(changed) {
+    if (changed.size > 5000 && changed.size > nodes.size / 10) return null;
+    dirty = [];
+    const loose = new Set(), boxes = [], containers = new Set();
+    const removeEdge = (edge) => {
+      if (!edges.has(edge.id)) return;
+      touch(edge);
+      edgeBoxes.remove(edge);
+      edges.delete(edge.id);
+      for (const other of dropFromPair(edge)) loose.add(edges.get(other));
+    };
+    const replaceNode = (id) => {
+      const old = nodes.get(id), record = model.node.get(id);
+      if (old) {
+        touch(old);
+        boxes.push([old.x, old.y, old.x + old.w, old.y + old.h]);
+        nodeBoxes.remove(old);
+        nodes.delete(id);
+        containers.add(old.record.parent);
+      }
+      for (const edge of attached(id)) loose.add(edge);
+      if (record?.view !== viewId) return;
+      const node = addNode(id, record);
+      touch(node);
+      boxes.push([node.x, node.y, node.x + node.w, node.y + node.h]);
+      containers.add(record.parent);
+      hashes?.set(hashId(id), id);
+      if (old) { // figures inside hold on to their container
+        const adopt = (parent) => { for (const child of model.linked("node", "parent", parent.id)) { const n = nodes.get(child); if (n) { n.parent = parent; n.depth = parent.depth + 1; adopt(n); for (const edge of attached(child)) edge.nested = null; } } };
+        adopt(node);
+      }
+    };
+    for (const entry of changed) {
+      const slash = entry.indexOf("/"), table = entry.slice(0, slash), id = entry.slice(slash + 1);
+      if (table === "node") { if (nodes.has(id) || model.node.get(id)?.view === viewId) replaceNode(id); }
+      else if (table === "element") { for (const node of model.linked("node", "element", id)) if (nodes.has(node)) replaceNode(node); }
+      else if (table === "relation") { for (const edge of model.linked("edge", "relation", id)) if (edges.has(edge)) loose.add(edges.get(edge)); }
+      else if (table === "edge") {
+        const old = edges.get(id);
+        if (old) { for (const edge of attached(id)) loose.add(edge); removeEdge(old); }
+        if (model.edge.get(id)?.view === viewId) loose.add({ id });
+      }
+    }
+    for (const id of containers) {
+      const node = nodes.get(id);
+      if (node && node.container !== isContainer(id)) { node.container = !node.container; touch(node); boxes.push([node.x, node.y, node.x + node.w, node.y + node.h]); }
+    }
+    // Lines whose ends, relationship or neighbours changed start again.
+    const again = [...loose].filter(Boolean);
+    for (const { id } of again) if (edges.has(id)) removeEdge(edges.get(id));
+    for (const { id } of again) {
+      const record = model.edge.get(id), edge = record && record.view === viewId ? addEdge(id, record) : null;
+      if (edge) { touch(edge); hashes?.set(hashId(id), id); for (const other of pairs.get(pairKey(record))) { const sibling = edges.get(other); if (sibling !== edge) { sibling.route = null; touch(sibling); } } }
+    }
+    const end = performance.now() + 4;
+    for (const box of boxes) reroute(...box, end);
+    bounds = null;
+    return dirty;
+  }
+
+  // Figures at other places, with the lines that follow them. bends: new bends for one line.
+  function lifted(moved, bends = null) {
+    const copies = new Map(), lines = new Map();
+    for (const [id, at] of moved) { const n = nodes.get(id); if (n) copies.set(id, { ...n, x: at.x, y: at.y, w: at.w, h: at.h }); }
+    const follow = new Set();
+    for (const id of copies.keys()) attached(id, follow);
+    if (bends && edges.has(bends.id)) { follow.add(edges.get(bends.id)); attached(bends.id, follow); }
+    const shift = (id) => { const n = nodes.get(id), copy = copies.get(id); return copy && copy.w === n.w && copy.h === n.h ? [copy.x - n.x, copy.y - n.y] : null; };
+    const where = (ref) => copies.get(ref) ?? nodes.get(ref) ?? (edges.has(ref) ? onLine((follow.has(edges.get(ref)) ? lineOf(edges.get(ref)) : edges.get(ref)).points) : null);
+    const lineOf = (edge) => {
+      let line = lines.get(edge.id);
+      if (line) return line;
+      const record = bends?.id === edge.id ? { ...edge.record, bends: bends.bends } : edge.record;
+      const from = shift(record.source), to = shift(record.target);
+      const together = from && to && from[0] === to[0] && from[1] === to[1] && record === edge.record;
+      line = { id: edge.id, x0: edge.x0, y0: edge.y0, x1: edge.x1, y1: edge.y1, record, relation: edge.relation, hidden: edge.hidden, points: together ? edge.points.map(([x, y]) => [x + from[0], y + from[1]]) : null };
+      lines.set(edge.id, line);
+      line.points ??= routeOf(line, where).points;
+      return line;
+    };
+    for (const edge of follow) lineOf(edge);
+    return { nodes: [...copies.values()].sort(inFront), edges: [...lines.values()] };
+  }
+
+  const collect = (index) => (x0, y0, x1, y1) => { const out = []; index.each(x0, y0, x1, y1, (item) => { out.push(item); }); return out; };
+  return {
+    nodes, edges, update, lifted, nodesIn: collect(nodeBoxes), edgesIn: collect(edgeBoxes), eachEdge: edgeBoxes.each,
+    // Room for everything, without working out any route.
+    bounds() {
+      if (bounds || nodes.size === 0) return bounds;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of nodes.values()) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h); }
+      for (const e of edges.values()) for (const [x, y] of e.record.bends) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      return (bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    },
+    // Presence names figures by a 32-bit hash.
+    withHash(hash) {
+      if (!hashes) { hashes = new Map(); for (const map of [nodes, edges]) for (const id of map.keys()) hashes.set(hashId(id), id); }
+      return hashes.get(hash);
+    },
+  };
+}
+
+// Drawing order: a container before its contents, otherwise by z, then id.
+export function inFront(a, b) {
+  let p = a, q = b;
+  while (p.depth > q.depth) p = p.parent;
+  while (q.depth > p.depth) q = q.parent;
+  if (p.id === q.id) return a.depth - b.depth;
+  while (p.parent !== q.parent && p.parent && q.parent && p.parent.id !== q.parent.id) { p = p.parent; q = q.parent; }
+  return p.record.z - q.record.z || (p.id < q.id ? -1 : 1);
 }
 
 export function sceneBounds(scene, ids = null) {
@@ -427,17 +618,48 @@ export function relationStyle(relation) {
 
 export const polyline = (points) => points.map(([x, y], i) => `${i ? "L" : "M"}${+x.toFixed(2)} ${+y.toFixed(2)}`).join("");
 
-export function drawEdge(painter, edge, detail = true, paper = "#ffffff") {
+// The parts of a line that touch an area. Browsers work through a dashed line dash by dash even
+// where it is off the canvas, and in a large view a line can be a hundred screens long.
+function partsWithin(points, [x0, y0, x1, y1], period) {
+  let d = "", walked = 0, joined = false;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1], dx = points[i][0] - ax, dy = points[i][1] - ay, length = Math.hypot(dx, dy);
+    let from = 0, to = 1;
+    for (const [step, low, high] of [[dx, x0 - ax, x1 - ax], [dy, y0 - ay, y1 - ay]]) {
+      if (step === 0) { if (low > 0 || high < 0) to = -1; continue; }
+      from = Math.max(from, Math.min(low / step, high / step));
+      to = Math.min(to, Math.max(low / step, high / step));
+    }
+    if (from < to) {
+      // Start on a whole dash, so that the pattern is the same in every part.
+      if (from > 0) from = Math.max(0, (Math.floor((walked + from * length) / period) * period - walked) / length);
+      if (from > 0 || !joined) d += `M${(ax + dx * from).toFixed(2)} ${(ay + dy * from).toFixed(2)}`;
+      d += `L${(ax + dx * to).toFixed(2)} ${(ay + dy * to).toFixed(2)}`;
+    }
+    joined = from < to && to === 1;
+    walked += length;
+  }
+  return d;
+}
+
+// area: what will be seen of a long line, to leave the rest out.
+export function drawEdge(painter, edge, detail = true, area = null) {
   if (edge.hidden) return;
-  const { points, relation, record } = edge;
+  const { points, relation, record } = edge, paper = "#ffffff";
   const color = record.line || EDGE;
   const style = relation ? relationStyle(relation) : { start: "", end: "", dash: [2, 3] };
-  painter.path(polyline(points), { stroke: color, width: 1.2 * record.width, dash: detail ? style.dash : null });
+  const label = relation ? [relation.specialization && `«${relation.specialization}»`, relation.name, relation.type === "Influence" && relation.strength].filter(Boolean).join(" ") : "";
+  let line = "";
+  if (area && (edge.x1 - edge.x0 > 3000 || edge.y1 - edge.y0 > 3000)) {
+    const margin = 40 + label.length * 4;
+    line = partsWithin(points, [area[0] - margin, area[1] - margin, area[2] + margin, area[3] + margin], style.dash ? style.dash[0] + style.dash[1] : 1);
+    if (!line) return;
+  } else line = polyline(points);
+  painter.path(line, { stroke: color, width: 1.2 * record.width, dash: detail ? style.dash : null });
   if (!detail) return;
   if (style.start) head(painter, style.start, points[0], points[1], color, paper);
   if (style.end) head(painter, style.end, points.at(-1), points.at(-2), color, paper);
   if (!relation) return;
-  const label = [relation.specialization && `«${relation.specialization}»`, relation.name, relation.type === "Influence" && relation.strength].filter(Boolean).join(" ");
   if (label && record.showLabel) {
     const [x, y] = pointAlong(points, 0.5);
     painter.text(label, x, y - 5, { size: 11, color, halo: paper });
@@ -455,8 +677,8 @@ export function drawEdge(painter, edge, detail = true, paper = "#ffffff") {
   multiplicity(relation.targetMultiplicity, points.at(-1), points.at(-2), tight);
 }
 
-export function drawScene(painter, scene, visible = () => true) {
-  for (const node of scene.nodes.values()) if (visible(node)) drawNode(painter, node);
+export function drawScene(painter, scene) {
+  for (const node of [...scene.nodes.values()].sort(inFront)) drawNode(painter, node);
   for (const edge of scene.edges.values()) drawEdge(painter, edge);
 }
 
@@ -472,8 +694,8 @@ export function sceneToSvg(scene, title) {
 
 export function nodeAt(scene, x, y, skip = null) {
   let found = null;
-  for (const node of scene.nodes.values()) {
-    if (x >= node.x && x <= node.x + node.w && y >= node.y && y <= node.y + node.h && !skip?.has(node.id)) found = node; // later is on top
+  for (const node of scene.nodesIn(x, y, x, y)) {
+    if (x >= node.x && x <= node.x + node.w && y >= node.y && y <= node.y + node.h && !skip?.has(node.id) && (!found || inFront(node, found) > 0)) found = node;
   }
   return found;
 }
@@ -486,7 +708,7 @@ export function segmentDistance(x, y, [ax, ay], [bx, by]) {
 
 export function edgeAt(scene, x, y, reach) {
   let best = null, distance = reach;
-  for (const edge of scene.edges.values()) {
+  for (const edge of scene.edgesIn(x - reach, y - reach, x + reach, y + reach)) {
     if (edge.hidden) continue;
     for (let i = 1; i < edge.points.length; i++) {
       const d = segmentDistance(x, y, edge.points[i - 1], edge.points[i]);

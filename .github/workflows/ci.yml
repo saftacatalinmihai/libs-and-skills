@@ -64,8 +64,6 @@ jobs:
     defaults:
       run:
         working-directory: apps/archi
-    env:
-      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +75,6 @@ jobs:
       - run: make check
       - name: Test against a local room
         run: |
-          npx wrangler dev --port 8787 > /tmp/dev.log 2>&1 &
+          node server/main.js > /tmp/server.log 2>&1 &
           timeout 60 sh -c 'until curl -sf http://localhost:8787/api/health; do sleep 1; done'
           node --test --test-timeout=60000 tests/*.test.js

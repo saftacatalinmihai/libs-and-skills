@@ -38,7 +38,7 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 
 ### Apps (`apps/`)
 
-- [apps/archi](apps/archi/README.md) — a shared, real-time ArchiMate 4 editor on Cloudflare Workers. Live cursors run on `marshal_stream.h` compiled to WebAssembly.
+- [apps/archi](apps/archi/README.md) — a shared, real-time ArchiMate 4 editor for a small server of your own. Live cursors run on `marshal_stream.h` compiled to WebAssembly.
 
 ### Vendored runtime (`vendor/`)
 

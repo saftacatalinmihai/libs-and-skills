@@ -3,7 +3,7 @@
 import { CONCEPTS, STRUCTURAL, isJunction } from "./metamodel.js";
 import { newId } from "./model.js";
 import { permitted } from "./relations.js";
-import { buildScene, sceneBounds } from "./scene.js";
+import { sceneBounds } from "./scene.js";
 
 export const GRID = 10;
 export const snap = (v) => Math.round(v / GRID) * GRID;
@@ -16,8 +16,13 @@ export const blankRelation = (type, source, target) => ({
 const blankNode = (view, kind) => ({ view, kind, element: "", parent: "", x: 0, y: 0, w: 140, h: 60, z: 0, text: "", fill: "", line: "", ink: "", fontSize: 12, figure: "box" });
 export const blankEdge = (view, relation, source, target) => ({ view, relation, source, target, bends: [], line: "", width: 1, showLabel: true });
 
-export const viewNodes = (model, viewId) => [...model.node].filter(([, n]) => n.view === viewId);
-const topZ = (model, viewId) => viewNodes(model, viewId).reduce((z, [, n]) => Math.max(z, n.z), 0) + 1;
+const topZ = (model, viewId) => { let z = 0; for (const id of model.linked("node", "view", viewId)) z = Math.max(z, model.node.get(id).z); return z + 1; };
+
+// The figure or line that shows a concept in a view, or undefined.
+export function figureOf(model, viewId, concept) {
+  for (const id of model.linked("node", "element", concept)) if (model.node.get(id).view === viewId) return id;
+  for (const id of model.linked("edge", "relation", concept)) if (model.edge.get(id).view === viewId) return id;
+}
 
 export function defaultSize(type) {
   if (isJunction(type)) return [16, 16];
@@ -27,25 +32,22 @@ export function defaultSize(type) {
 }
 
 // Lines for relationships that already exist in the model between shown elements.
+// nodeOps: figures about to be added; then only lines to those are made.
 export function missingEdges(model, viewId, nodeOps = []) {
-  const shown = new Map(); // element -> node
-  for (const [id, n] of viewNodes(model, viewId)) if (n.element && !shown.has(n.element)) shown.set(n.element, id);
-  const added = new Set();
-  for (const [, , id, n] of nodeOps) if (n?.element) { shown.set(n.element, id); added.add(n.element); }
-  const drawn = new Map();
-  for (const [id, e] of model.edge) if (e.view === viewId && e.relation) drawn.set(e.relation, id);
-  const ops = [];
-  let again = true;
-  while (again) { // a relationship to a relationship appears once its target has
-    again = false;
-    for (const [id, r] of model.relation) {
-      if (drawn.has(id)) continue;
-      const source = shown.get(r.source) ?? drawn.get(r.source), target = shown.get(r.target) ?? drawn.get(r.target);
-      if (!source || !target || (nodeOps.length && !added.has(r.source) && !added.has(r.target) && !drawn.has(r.target) && !drawn.has(r.source))) continue;
+  const added = new Map(nodeOps.filter(([, , , n]) => n?.element).map(([, , id, n]) => [n.element, id]));
+  const drawn = new Map(), ops = [];
+  const show = (concept) => added.get(concept) ?? drawn.get(concept) ?? figureOf(model, viewId, concept);
+  const queue = nodeOps.length ? [...added.keys()] : [...model.linked("node", "view", viewId)].map((id) => model.node.get(id).element).filter(Boolean);
+  if (!nodeOps.length) for (const id of model.linked("edge", "view", viewId)) queue.push(model.edge.get(id).relation);
+  for (let i = 0; i < queue.length; i++) {
+    for (const end of ["source", "target"]) for (const id of queue[i] ? model.linked("relation", end, queue[i]) : []) {
+      if (drawn.has(id) || figureOf(model, viewId, id)) continue;
+      const r = model.relation.get(id), source = show(r.source), target = show(r.target);
+      if (!source || !target) continue;
       const edge = newId();
       drawn.set(id, edge);
       ops.push(["add", "edge", edge, blankEdge(viewId, id, source, target)]);
-      again = true;
+      queue.push(id); // a relationship to this relationship can appear now
     }
   }
   return ops;
@@ -70,7 +72,8 @@ export function placeFigure(app, kind, x, y, { parent = "", element = "", center
 }
 
 function uniqueName(model, base) {
-  const names = new Set([...model.element.values()].map((e) => e.name));
+  const names = new Set();
+  for (const e of model.element.values()) if (e.name.startsWith(base)) names.add(e.name);
   if (!names.has(base)) return base;
   for (let n = 2; ; n++) if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
 }
@@ -89,9 +92,11 @@ export function connect(app, relationType, source, target) {
   if (!relationType || !a || !b) app.commit("Connect note", [["add", "edge", edge, blankEdge(app.viewId, "", source, target)]]);
   else {
     // Reuse the relationship if the model has it and this view does not show it yet.
-    const drawn = new Set([...model.edge.values()].filter((e) => e.view === app.viewId).map((e) => e.relation));
-    const existing = [...model.relation].find(([id, r]) => r.type === relationType && r.source === a.id && r.target === b.id && !drawn.has(id));
-    const relation = existing ? existing[0] : newId();
+    const existing = [...model.linked("relation", "source", a.id)].find((id) => {
+      const r = model.relation.get(id);
+      return r.type === relationType && r.target === b.id && !figureOf(model, app.viewId, id);
+    });
+    const relation = existing ?? newId();
     const ops = existing ? [] : [["add", "relation", relation, blankRelation(relationType, a.id, b.id)]];
     app.commit("Add " + relationType.toLowerCase(), [...ops, ["add", "edge", edge, blankEdge(app.viewId, relation, source, target)]]);
   }
@@ -112,7 +117,7 @@ export function reconnect(app, edgeId, end, figure) {
     if (!permitted(a.type, b.type).includes(relation.type)) return `${relation.type} is not permitted between these elements.`;
     ops.unshift(["set", "relation", edge.relation, { source: a.id, target: b.id }]);
     // Other views would now draw the line between the wrong figures.
-    for (const [id, e] of model.edge) if (id !== edgeId && e.relation === edge.relation) ops.push(["del", "edge", id]);
+    for (const id of model.linked("edge", "relation", edge.relation)) if (id !== edgeId) ops.push(["del", "edge", id]);
   }
   app.commit("Reconnect", ops);
   return "";
@@ -146,10 +151,7 @@ export function deleteSelectionFromModel(app) {
 
 export function withDescendants(model, ids) {
   const out = new Set(ids);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [id, n] of model.node) if (n.parent && out.has(n.parent) && !out.has(id)) { out.add(id); grew = true; }
-  }
+  for (const id of out) for (const child of model.linked("node", "parent", id)) out.add(child); // a Set also visits what is added on the way
   return out;
 }
 
@@ -161,7 +163,7 @@ export function copySelection(app) {
   const ids = withDescendants(model, [...app.selection].filter((id) => model.node.has(id)));
   if (ids.size === 0) return null;
   const nodes = [...ids].map((id) => [id, model.node.get(id)]);
-  const edges = [...model.edge].filter(([, e]) => ids.has(e.source) && ids.has(e.target));
+  const edges = nodes.flatMap(([id]) => [...model.linked("edge", "source", id)]).map((id) => [id, model.edge.get(id)]).filter(([, e]) => ids.has(e.target));
   const pick = (table, keys) => [...new Set(keys)].filter((k) => k && model[table].has(k)).map((k) => [k, model[table].get(k)]);
   return { archi: 1, nodes, edges, elements: pick("element", nodes.map(([, n]) => n.element)), relations: pick("relation", edges.map(([, e]) => e.relation)) };
 }
@@ -181,12 +183,13 @@ export function paste(app, clip, { fresh = false, at = null } = {}) {
     map.set(id, newId());
     ops.push(["add", "relation", map.get(id), { ...r, source: remap(r.source), target: remap(r.target) }]);
   }
-  const left = Math.min(...clip.nodes.map(([, n]) => n.x)), top = Math.min(...clip.nodes.map(([, n]) => n.y));
+  let left = Infinity, top = Infinity;
+  for (const [, n] of clip.nodes) { left = Math.min(left, n.x); top = Math.min(top, n.y); }
   const dx = at ? snap(at[0]) - left : 20, dy = at ? snap(at[1]) - top : 20;
   for (const [id] of clip.nodes) map.set(id, newId());
-  const copied = new Set(clip.nodes.map(([id]) => id));
+  const copied = new Map(clip.nodes);
   const z = topZ(model, app.viewId);
-  const depth = (n) => { let d = 0; for (let p = n.parent; copied.has(p); p = clip.nodes.find(([id]) => id === p)[1].parent) d++; return d; };
+  const depth = (n) => { let d = 0; for (let p = n.parent; copied.has(p); p = copied.get(p).parent) d++; return d; };
   const nodes = clip.nodes.toSorted((a, b) => depth(a[1]) - depth(b[1]) || a[1].z - b[1].z);
   nodes.forEach(([id, n], i) => {
     ops.push(["add", "node", map.get(id), { ...n, view: app.viewId, element: remap(n.element), parent: copied.has(n.parent) ? map.get(n.parent) : "", x: n.x + dx, y: n.y + dy, z: z + i }]);
@@ -213,7 +216,10 @@ export function moveOps(model, moves) {
   }
   // Bends travel along when both ends moved by the same amount.
   const shift = new Map(ops.map(([, , id, to]) => [id, [to.x - model.node.get(id).x, to.y - model.node.get(id).y]]));
-  for (const [id, e] of model.edge) {
+  const lines = new Set();
+  for (const id of shift.keys()) for (const line of model.linked("edge", "source", id)) lines.add(line);
+  for (const id of lines) {
+    const e = model.edge.get(id);
     const a = shift.get(e.source), b = shift.get(e.target);
     if (e.bends.length && a && b && a[0] === b[0] && a[1] === b[1]) ops.push(["set", "edge", id, { bends: e.bends.map(([x, y]) => [x + a[0], y + a[1]]) }]);
   }
@@ -224,8 +230,8 @@ export function align(app, how) {
   const { model } = app.sync;
   const picked = [...app.selection].filter((id) => model.node.has(id)).map((id) => [id, model.node.get(id)]);
   if (picked.length < 2) return;
-  const left = Math.min(...picked.map(([, n]) => n.x)), right = Math.max(...picked.map(([, n]) => n.x + n.w));
-  const top = Math.min(...picked.map(([, n]) => n.y)), bottom = Math.max(...picked.map(([, n]) => n.y + n.h));
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const [, n] of picked) { left = Math.min(left, n.x); top = Math.min(top, n.y); right = Math.max(right, n.x + n.w); bottom = Math.max(bottom, n.y + n.h); }
   const moves = new Map();
   if (how === "across" || how === "down") {
     const [pos, size] = how === "across" ? ["x", "w"] : ["y", "h"];
@@ -250,8 +256,9 @@ export function align(app, how) {
 
 export function restack(app, toFront) {
   const { model } = app.sync;
-  const all = viewNodes(model, app.viewId).map(([, n]) => n.z);
-  let z = toFront ? Math.max(0, ...all) + 1 : Math.min(0, ...all) - app.selection.size;
+  let lowest = 0;
+  for (const id of model.linked("node", "view", app.viewId)) lowest = Math.min(lowest, model.node.get(id).z);
+  let z = toFront ? topZ(model, app.viewId) : lowest - app.selection.size;
   app.commit(toFront ? "Bring to front" : "Send to back", [...app.selection].filter((id) => model.node.has(id)).map((id) => ["set", "node", id, { z: z++ }]));
 }
 
@@ -259,7 +266,7 @@ export function restack(app, toFront) {
 // band rows follow the relationships. Works on the top-level figures; contents move along.
 export function autoLayout(app) {
   const { model } = app.sync;
-  const scene = buildScene(model, app.viewId);
+  const scene = app.canvas.currentScene();
   const chosen = [...app.selection].filter((id) => scene.nodes.has(id));
   const tops = [...scene.nodes.values()].filter((n) => (chosen.length > 1 ? app.selection.has(n.id) && !app.selection.has(n.record.parent) : !n.record.parent));
   if (tops.length < 2) return;
@@ -278,17 +285,22 @@ export function autoLayout(app) {
     else if (type === "Composition" || type === "Aggregation" || type === "Access") links.get(t).above.add(s);
   }
   const level = new Map();
-  const levelOf = (id, trail) => {
-    if (level.has(id)) return level.get(id);
-    if (trail.has(id)) return 0;
-    trail.add(id);
-    let depth = 0;
-    for (const up of links.get(id).above) depth = Math.max(depth, levelOf(up, trail) + 1);
-    trail.delete(id);
-    level.set(id, depth);
-    return depth;
-  };
-  for (const n of tops) levelOf(n.id, new Set());
+  // Depth first without recursion: a chain can be as long as the view is large.
+  const open = new Set();
+  for (const n of tops) {
+    const stack = [n.id];
+    while (stack.length) {
+      const id = stack.at(-1), above = links.get(id).above;
+      if (level.has(id)) { stack.pop(); continue; }
+      if (!open.has(id)) { open.add(id); for (const up of above) if (!level.has(up) && !open.has(up)) stack.push(up); }
+      else { // everything above is known, except in a loop, where it counts as the top
+        let depth = 0;
+        for (const up of above) if (level.has(up)) depth = Math.max(depth, level.get(up) + 1);
+        level.set(id, depth);
+        stack.pop();
+      }
+    }
+  }
   const rows = [];
   for (const n of tops) (rows[level.get(n.id)] ??= []).push(n);
   const order = new Map();
@@ -306,7 +318,7 @@ export function autoLayout(app) {
     }
   }
   const box = sceneBounds(scene, ids);
-  const width = Math.max(...used.map((row) => row.reduce((sum, n) => sum + n.w + 50, -50)));
+  const width = used.reduce((most, row) => Math.max(most, row.reduce((sum, n) => sum + n.w + 50, -50)), 0);
   const moves = new Map();
   let y = snap(box.y);
   for (const row of used) {
@@ -316,54 +328,70 @@ export function autoLayout(app) {
     y += tall + 70;
   }
   const ops = moveOps(model, moves);
-  for (const [id, e] of model.edge) if (e.view === app.viewId && e.bends.length) ops.push(["set", "edge", id, { bends: [] }]);
+  for (const id of model.linked("edge", "view", app.viewId)) if (model.edge.get(id).bends.length) ops.push(["set", "edge", id, { bends: [] }]);
   app.commit("Arrange", ops);
 }
 
 // ---- Checking the model against the language ----
 
-export function findProblems(model) {
+// Yields now and then, so that a large model can be checked in slices.
+export function* problemSteps(model) {
   const out = [];
+  let count = 0;
+  const pause = () => ++count % 200 === 0;
   const nameOf = (id) => { const e = model.element.get(id); return e ? e.name || CONCEPTS.get(e.type).label : (model.relation.get(id)?.type ?? "?") + " relationship"; };
   const typeOf = (id) => model.element.get(id)?.type ?? "Relationship";
-  const connected = new Set(), atJunction = new Map(), seen = new Map(), structure = new Map();
+  const atJunction = new Map(), seen = new Set();
   for (const [id, r] of model.relation) {
-    connected.add(r.source).add(r.target);
+    if (pause()) yield;
     if (!permitted(typeOf(r.source), typeOf(r.target)).includes(r.type)) {
       out.push({ level: "error", table: "relation", id, text: `${r.type} is not permitted from “${nameOf(r.source)}” to “${nameOf(r.target)}”.` });
     }
     for (const end of [r.source, r.target]) if (isJunction(typeOf(end))) atJunction.set(end, (atJunction.get(end) ?? new Set()).add(r.type));
     const key = [r.type, r.source, r.target, r.name, r.specialization].join("|");
     if (seen.has(key)) out.push({ level: "warning", table: "relation", id, text: `Duplicate ${r.type.toLowerCase()} from “${nameOf(r.source)}” to “${nameOf(r.target)}”.` });
-    seen.set(key, id);
-    if (STRUCTURAL.has(r.type) || r.type === "Specialization") {
-      const near = structure.get(r.type + r.source) ?? [];
-      near.push(r.target);
-      structure.set(r.type + r.source, near);
-    }
+    seen.add(key);
   }
   for (const [id, types] of atJunction) if (types.size > 1) out.push({ level: "error", table: "element", id, text: `A junction joins different relationship types: ${[...types].join(", ")}.` });
-  const names = new Map();
-  for (const [id, e] of model.element) {
-    if (isJunction(e.type)) continue;
-    if (!e.name.trim()) out.push({ level: "warning", table: "element", id, text: `A ${CONCEPTS.get(e.type).label} has no name.` });
-    else {
-      const key = e.type + "|" + e.name.trim().toLowerCase();
-      if (names.has(key)) out.push({ level: "warning", table: "element", id, text: `Two elements of type ${CONCEPTS.get(e.type).label} are named “${e.name}”.` });
-      names.set(key, id);
-    }
-    for (const type of [...STRUCTURAL, "Specialization"]) {
-      const visited = new Set(), queue = [...(structure.get(type + id) ?? [])];
-      while (queue.length) {
-        const at = queue.pop();
-        if (at === id) { out.push({ level: "error", table: "element", id, text: `“${nameOf(id)}” is, through a loop, in a ${type.toLowerCase()} with itself.` }); break; }
-        if (!visited.has(at)) { visited.add(at); queue.push(...(structure.get(type + at) ?? [])); }
+
+  // Something that is, step by step, part of itself. Each element is walked through once per
+  // type: 1 = on the current path, 2 = done.
+  for (const type of [...STRUCTURAL, "Specialization"]) {
+    const next = function* (id) { for (const r of model.linked("relation", "source", id)) { const { type: t, target } = model.relation.get(r); if (t === type) yield target; } };
+    const state = new Map();
+    for (const start of model.element.keys()) {
+      if (pause()) yield;
+      if (state.has(start)) continue;
+      const path = [[start, next(start)]];
+      state.set(start, 1);
+      while (path.length) {
+        if (pause()) yield;
+        const [id, targets] = path.at(-1), step = targets.next();
+        if (step.done) { state.set(id, 2); path.pop(); continue; }
+        if (!state.has(step.value)) { state.set(step.value, 1); path.push([step.value, next(step.value)]); }
+        else if (state.get(step.value) === 1 && model.element.has(step.value)) out.push({ level: "error", table: "element", id: step.value, text: `“${nameOf(step.value)}” is, through a loop, in a ${type.toLowerCase()} with itself.` });
       }
     }
   }
-  const shown = new Set([...model.node.values()].map((n) => n.element));
+
+  const names = new Set();
+  const any = (ids) => (ids.length ?? ids.size) > 0;
   for (const [id, e] of model.element) {
-    if (!connected.has(id) && !shown.has(id)) out.push({ level: "info", table: "element", id, text: `“${nameOf(id)}” is not in any view and has no relationships.` });
+    if (pause()) yield;
+    if (!isJunction(e.type)) {
+      const key = e.type + "|" + e.name.trim().toLowerCase();
+      if (!e.name.trim()) out.push({ level: "warning", table: "element", id, text: `A ${CONCEPTS.get(e.type).label} has no name.` });
+      else if (names.has(key)) out.push({ level: "warning", table: "element", id, text: `Two elements of type ${CONCEPTS.get(e.type).label} are named “${e.name}”.` });
+      names.add(key);
+    }
+    if (!any(model.linked("node", "element", id)) && !any(model.linked("relation", "source", id)) && !any(model.linked("relation", "target", id))) {
+      out.push({ level: "info", table: "element", id, text: `“${nameOf(id)}” is not in any view and has no relationships.` });
+    }
   }
   return out;
+}
+
+export function findProblems(model) {
+  const steps = problemSteps(model);
+  for (;;) { const step = steps.next(); if (step.done) return step.value; }
 }

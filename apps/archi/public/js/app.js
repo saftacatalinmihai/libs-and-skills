@@ -6,8 +6,10 @@ import { createPresence, hashId } from "./presence.js";
 import { createCanvas, inkOn } from "./canvas.js";
 import { buildScene, canvasPainter, drawScene, sceneBounds, sceneToSvg } from "./scene.js";
 import {
-  autoLayout, copySelection, deleteConcepts, deleteSelectionFromModel, moveOps, paste, removeFromView, restack,
+  autoLayout, copySelection, deleteConcepts, deleteSelectionFromModel, figureOf, moveOps, paste, problemSteps, removeFromView, restack,
 } from "./commands.js";
+import { createLists } from "./lists.js";
+import { runSliced } from "./slices.js";
 import { exportCsv, exportExchange, exportJson, importFile } from "./exchange.js";
 import { flushField, leftPanel, rightPanel } from "./panels.js";
 import { download, el, openDialog, openMenu, patch, toast } from "./dom.js";
@@ -29,18 +31,21 @@ const fileName = (name) => (name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "m
 
 // ---- Home ----
 
-async function createModelWith(ops, name) {
+async function createModelWith(ops, name, progress) {
   const response = await fetch("/api/models", { method: "POST" });
   const made = await response.json();
   if (!response.ok) throw new Error(made.error ?? "The server could not create a model.");
   if (ops) {
     await new Promise((resolve, reject) => {
       const done = (error) => { clearTimeout(timer); sync.stop(); error ? reject(error) : resolve(); };
-      const timer = setTimeout(() => done(new Error("The server did not answer in time.")), 60000);
+      let timer = 0, total = 0;
+      const waitMore = () => { clearTimeout(timer); timer = setTimeout(() => done(new Error("The server did not answer in time.")), 60000); };
+      waitMore();
       const sync = createSync({
+        onProgress: () => { waitMore(); total = Math.max(total, sync.pending.length); if (total > 20) progress(1 - sync.pending.length / total); },
         url: socketUrl(made.id), key: made.edit, person: me(), onChange() {}, onPeers() {}, onLog() {}, onPresence() {}, onPresenceReset() {},
         onNotice: (text) => done(new Error(text)),
-        onStatus: (status) => { if (status === "saved") { if (sync.sent) done(); else { sync.sent = true; if (!sync.commit(name, ops)) done(new Error("The file has nothing to import.")); } } },
+        onStatus: (status) => { if (status === "saved") { if (sync.sent) done(); else { sync.sent = true; progress(0); if (!sync.commit(name, ops)) done(new Error("The file has nothing to import.")); } } },
       });
     });
   }
@@ -50,11 +55,12 @@ const socketUrl = (id) => `${location.protocol === "https:" ? "wss" : "ws"}://${
 
 function home() {
   document.title = "Shared ArchiMate 4 editor";
-  let busy = "";
+  let busy = "", percent = "";
+  const progress = (part) => { const now = part > 0 ? ` ${Math.floor(part * 100)}%` : ""; if (now !== percent) { percent = now; render(); } };
   const start = async (label, make) => {
     if (busy) return;
     busy = label; render();
-    try { const { ops = null, name = "" } = (await make()) ?? {}; location.href = await createModelWith(ops, name); }
+    try { const { ops = null, name = "" } = (await make()) ?? {}; location.href = await createModelWith(ops, name, progress); }
     catch (error) { busy = ""; render(); toast(error.message); }
   };
   const importInto = async (file) => {
@@ -65,7 +71,7 @@ function home() {
   const chooser = el("input", { type: "file", accept: ".xml,.archimate,.json", hidden: true, onchange: (event) => { const file = event.target.files[0]; event.target.value = ""; if (file) start("import", () => importInto(file)); } });
   const sampleModel = createModel();
   const example = sampleOps();
-  for (const [verb, table, id, record] of example) if (verb === "add") sampleModel[table].set(id, record);
+  for (const [verb, table, id, record] of example) if (verb === "add") sampleModel.put(table, id, record);
   const picture = sceneToSvg(buildScene(sampleModel, sampleModel.view.keys().next().value), "Example model");
   const render = () => {
     const recent = store.get("recent", []);
@@ -76,7 +82,7 @@ function home() {
       el("div", { class: "actions" },
         el("button", { class: "primary", disabled: busy !== "", onclick: () => start("new", async () => null) }, busy === "new" ? "Creating…" : "New model"),
         el("button", { disabled: busy !== "", onclick: () => start("example", async () => ({ ops: sampleOps(), name: "Example model" })) }, busy === "example" ? "Creating…" : "Open the example"),
-        el("button", { disabled: busy !== "", onclick: () => chooser.click() }, busy === "import" ? "Importing…" : "Import a file")),
+        el("button", { disabled: busy !== "", onclick: () => chooser.click() }, busy === "import" ? "Importing…" + percent : "Import a file")),
       el("p", { class: "hint" }, "Imports ArchiMate exchange files (.xml), Archi models (.archimate) and this editor's own .json."),
       recent.length > 0 && el("section", { class: "recent" }, el("h2", null, "Recent on this device"), recent.map((r) => el("div", { class: "row", "data-key": r.id },
         el("a", { class: "main", href: `/m/${r.id}#${r.key}` }, iconSvg.ui("file"), el("span", null, r.name || "Untitled model"), el("small", null, new Date(r.at).toLocaleDateString(undefined, { dateStyle: "medium" }))),
@@ -93,14 +99,14 @@ function editor(id, key, wantedView) {
   const status = { connecting: "Connecting…", saving: "Saving…", saved: "Saved", offline: "Offline. Changes are kept and sent when you are back." };
   const app = {
     viewId: "", viewHash: 0, selection: new Set(), tool: { kind: "select" }, people: [], peers: [], revision: 0, log: null, focus: null,
-    ui: { left: "palette", right: "properties", search: "", open: new Set(["common", "business", "application", "technology"]), more: new Map(), drawer: "" },
+    lists: createLists(), found: null, finding: null, loaded: 0,
+    ui: { left: "palette", right: "properties", search: "", open: new Set(["common", "business", "application", "technology"]), scroll: { views: 0, tree: 0 }, drawer: "" },
   };
-  let presence = null, renderWanted = false, logTimer = 0, opened = false;
+  let presence = null, renderWanted = false, logTimer = 0, findTimer = 0, opened = false;
 
   // ---- State changes ----
 
-  const hashes = new Map();
-  app.hashOf = (text) => { let hash = hashes.get(text); if (!hash) hashes.set(text, (hash = hashId(text))); return hash; };
+  app.hashOf = hashId;
   app.commit = (label, ops, merge = "") => { if (!merge) flushField(); return app.sync.commit(label, ops, merge); };
   app.select = (ids) => { flushField(); app.selection = new Set(ids); app.focus = null; app.renderSoon(); app.canvas.wake(); };
   app.setTool = (tool) => { app.tool = tool; if (tool.kind !== "select") app.ui.drawer = ""; app.renderSoon(); app.canvas.wake(); };
@@ -116,11 +122,11 @@ function editor(id, key, wantedView) {
   };
   app.focusConcept = (table, conceptId) => {
     const { model } = app.sync;
-    const figure = table === "element" ? [...model.node].find(([, n]) => n.view === app.viewId && n.element === conceptId) : [...model.edge].find(([, e]) => e.view === app.viewId && e.relation === conceptId);
-    app.select(figure ? [figure[0]] : []);
+    const figure = figureOf(model, app.viewId, conceptId);
+    app.select(figure ? [figure] : []);
     app.focus = { table, id: conceptId };
     app.ui.right = "properties";
-    if (figure && !onScreen(figure[0])) app.canvas.fit(new Set([figure[0]]));
+    if (figure && !onScreen(figure)) app.canvas.fit(new Set([figure]));
     app.render();
   };
   const onScreen = (figure) => {
@@ -132,8 +138,9 @@ function editor(id, key, wantedView) {
   // Open a view that shows this element or relationship. Returns false if none does.
   app.reveal = (conceptId, viewId = "") => {
     const { model } = app.sync;
-    const figures = [...model.node, ...model.edge].filter(([, f]) => (f.element === conceptId || f.relation === conceptId) && (!viewId || f.view === viewId));
-    const [figure, record] = figures.find(([, f]) => f.view === app.viewId) ?? figures[0] ?? [];
+    const where = viewId || app.viewId, first = (ids) => { for (const id of ids) return id; };
+    const figure = figureOf(model, where, conceptId) ?? (viewId ? undefined : first(model.linked("node", "element", conceptId)) ?? first(model.linked("edge", "relation", conceptId)));
+    const record = model.node.get(figure) ?? model.edge.get(figure);
     if (!figure) return false;
     app.openView(record.view);
     app.select([figure]);
@@ -187,8 +194,8 @@ function editor(id, key, wantedView) {
       for (const name of ["parent", "source", "target"]) if (record[name]) record[name] = map.get(record[name]);
       ops.push(["add", table, map.get(figure), record]);
     };
-    for (const n of model.node.keys()) visit("node", n);
-    for (const e of model.edge.keys()) visit("edge", e);
+    for (const n of model.linked("node", "view", viewId)) visit("node", n);
+    for (const e of model.linked("edge", "view", viewId)) visit("edge", e);
     app.commit("Duplicate view", ops);
     app.openView(copy);
   }
@@ -203,7 +210,7 @@ function editor(id, key, wantedView) {
     return [
       some && subject && { label: "Properties", run: app.focusName },
       nodes && { label: "Copy", hint: keys("C"), run: copy },
-      can && { label: "Paste", hint: keys("V"), disabled: !store.get("clipboard", null), run: () => paste(app, store.get("clipboard", null), { at: world }) },
+      can && { label: "Paste", hint: keys("V"), disabled: !clipNow(), run: () => paste(app, clipNow(), { at: world }) },
       can && nodes && { label: "Duplicate as new elements", hint: keys("D"), run: duplicate },
       can && nodes && null,
       can && nodes && { label: "Bring to front", run: () => restack(app, true) },
@@ -226,16 +233,19 @@ function editor(id, key, wantedView) {
 
   const undo = () => { flushField(); const label = app.sync.undo(); if (!label) toast("Nothing to undo."); };
   const redo = () => { const label = app.sync.redo(); if (!label) toast("Nothing to redo."); };
-  const copy = () => { const clip = copySelection(app); if (clip) { store.set("clipboard", clip); toast("Copied. Paste shows the same elements; in another model it copies them."); } };
+  // Shared with other tabs through storage, which refuses very large selections.
+  let clipboard = null;
+  const clipNow = () => store.get("clipboard", null) ?? clipboard;
+  const copy = () => { const clip = copySelection(app); if (clip) { clipboard = clip; store.set("clipboard", clip); toast("Copied. Paste shows the same elements; in another model it copies them."); } };
   const duplicate = () => paste(app, copySelection(app), { fresh: true });
-  const selectAll = () => app.select([...app.sync.model.node, ...app.sync.model.edge].filter(([, f]) => f.view === app.viewId).map(([figure]) => figure));
+  const selectAll = () => app.select([...app.sync.model.linked("node", "view", app.viewId), ...app.sync.model.linked("edge", "view", app.viewId)]);
   const arrange = () => { autoLayout(app); app.canvas.fit(); };
   function remove() {
     const gone = removeFromView(app);
     if (!gone) return;
     const { model } = app.sync;
-    const shown = new Set([...model.node.values()].map((n) => n.element)), drawn = new Set([...model.edge.values()].map((e) => e.relation));
-    const left = { elements: gone.elements.filter((e) => !shown.has(e)), relations: gone.relations.filter((r) => !drawn.has(r)) };
+    const unused = (table, field) => (id) => { const ids = model.linked(table, field, id); return (ids.length ?? ids.size) === 0; };
+    const left = { elements: gone.elements.filter(unused("node", "element")), relations: gone.relations.filter(unused("edge", "relation")) };
     const count = left.elements.length + left.relations.length;
     if (count) toast(`Removed from this view. ${count === 1 ? "It is" : "They are"} still in the model.`, { label: "Delete from model", run: () => deleteConcepts(app, left) });
   }
@@ -333,16 +343,39 @@ function editor(id, key, wantedView) {
       ["New view", app.newView, true], ["Arrange automatically", arrange, true], ["Fit to screen", () => app.canvas.fit()], ["Share", shareDialog], ["Check the model", () => { app.ui.right = "problems"; app.render(); }],
       ["Show history", () => { app.ui.right = "history"; app.sync.requestLog(); app.render(); }], ["Export exchange file", () => download(modelName() + ".xml", exportExchange(model), "application/xml")], ["Export view as PNG", exportPng], ["Help", helpDialog],
     ].filter(([, , edits]) => !edits || app.sync.canEdit()).map(([label, run]) => ({ label, hint: "Command", run }));
-    const search = (query) => {
-      const text = query.trim().toLowerCase();
-      const has = (name) => name.toLowerCase().includes(text);
-      return [
-        ...[...model.view].filter(([, v]) => has(v.name)).map(([view, v]) => ({ label: v.name, hint: "View", icon: () => iconSvg.ui("view"), run: () => app.openView(view) })),
-        ...(text ? [...model.element].filter(([, e]) => has(e.name)).slice(0, 60).map(([element, e]) => ({ label: e.name || CONCEPTS.get(e.type).label, hint: CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () => app.reveal(element) || app.focusConcept("element", element) })) : []),
-      ];
-    };
+    const search = (query, show) => app.lists.search(query, (groups) => {
+      const pick = (list, make) => Array.from({ length: list?.length ?? 0 }, (_, i) => make(list.at(i)));
+      const { views, ...elements } = groups;
+      show([
+        ...pick(views, (view) => ({ label: model.view.get(view).name, hint: "View", icon: () => iconSvg.ui("view"), run: () => app.openView(view) })),
+        ...Object.values(elements).flatMap((list) => pick(list, (id) => { const e = model.element.get(id); return { label: e.name || CONCEPTS.get(e.type).label, hint: CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () => app.reveal(id) || app.focusConcept("element", id) }; })),
+      ]);
+    }, { limit: 100, only: query.trim() ? ["views", "elements"] : ["views"] });
     openMenu(innerWidth / 2 - 170, 90, actions, { search, title: "Search views, elements and commands" });
   }
+
+  // Searching the tree. Results arrive while it is still looking.
+  app.searchModel = (query) => {
+    app.finding?.stop();
+    app.finding = null;
+    app.ui.search = query;
+    app.ui.scroll.tree = 0;
+    if (query.trim()) {
+      const run = app.lists.search(query, (groups, finished) => { app.found = groups; if (finished && app.finding === run) app.finding = null; app.renderLeft(); }, { only: ["elements", "relations"] });
+      app.finding = run;
+    } else app.found = null;
+    app.renderLeft();
+  };
+
+  // The check runs in slices beside everything else. Shows the last result until a new one is in.
+  let checked = null, checkedAt = -1, checking = null;
+  app.checkedProblems = () => {
+    if (checkedAt !== app.revision && !checking) {
+      const revision = app.revision;
+      checking = runSliced(problemSteps(app.sync.model), (list) => { checking = null; checked = list; checkedAt = revision; app.renderSoon(); });
+    }
+    return checked;
+  };
 
   // ---- Presence ----
 
@@ -388,17 +421,22 @@ function editor(id, key, wantedView) {
     top: el("div", { class: "top" }), left: el("aside", { class: "left", "aria-label": "Views, elements and model" }),
     middle: el("main", { class: "middle" }), right: el("aside", { class: "right", "aria-label": "Properties" }), corner: el("div", { class: "corner" }), hint: el("div", { class: "canvas-hint" }),
   };
+  app.renderLeft = () => patch(shell.left, ...leftPanel(app));
+  app.renderZoom = () => patch(shell.corner, el("button", { "aria-label": "Zoom out", onclick: () => app.canvas.zoomAt(1 / 1.25) }, "−"), el("button", { title: "Fit to screen (F)", onclick: () => app.canvas.fit() }, Math.round(app.canvas.zoom * 100) + "%"), el("button", { "aria-label": "Zoom in", onclick: () => app.canvas.zoomAt(1.25) }, "+"));
   app.render = () => {
     const { sync } = app;
-    if (sync.version < 0) return patch(shell.top, toolbar());
+    if (sync.version < 0) {
+      patch(shell.hint, el("div", { class: "blank" }, el("p", null, app.loaded > 0 ? `Loading the model, ${Math.floor(app.loaded * 100)}%` : "Loading the model…")));
+      return patch(shell.top, toolbar());
+    }
     document.title = sync.model.info.get("model").name + " · ArchiMate 4 editor";
     root.dataset.drawer = app.ui.drawer;
     patch(shell.top, toolbar());
-    patch(shell.left, ...leftPanel(app));
+    app.renderLeft();
     patch(shell.right, ...rightPanel(app));
     const following = app.canvas.following ? app.peerInfo(app.canvas.following) : null;
-    patch(shell.corner, el("button", { "aria-label": "Zoom out", onclick: () => app.canvas.zoomAt(1 / 1.25) }, "−"), el("button", { title: "Fit to screen (F)", onclick: () => app.canvas.fit() }, Math.round(app.canvas.zoom * 100) + "%"), el("button", { "aria-label": "Zoom in", onclick: () => app.canvas.zoomAt(1.25) }, "+"));
-    const empty = app.viewId && ![...sync.model.node.values()].some((n) => n.view === app.viewId);
+    app.renderZoom();
+    const figures = sync.model.linked("node", "view", app.viewId), empty = app.viewId && (figures.length ?? figures.size) === 0;
     patch(shell.hint, following ? el("div", { class: "pill", style: `background:${following.color};color:${inkOn(following.color)}` }, `Following ${following.name}. Move the diagram to stop.`)
       : app.tool.kind === "place" ? el("div", { class: "pill" }, "Click where it goes. Esc cancels.")
       : app.tool.kind === "connect" ? el("div", { class: "pill" }, `Drag from one figure to another to add ${app.tool.relation.toLowerCase()}. Esc cancels.`)
@@ -413,7 +451,9 @@ function editor(id, key, wantedView) {
     url: socketUrl(id), key, person: me(),
     onChange(changed) {
       app.revision++;
+      app.lists.update(app.sync.model, changed);
       if (!app.canvas) return;
+      if (!changed || app.viewId) app.canvas.modelChanged(changed);
       const { model } = app.sync;
       const alive = [...app.selection].filter((figure) => model.node.has(figure) || model.edge.has(figure));
       if (alive.length !== app.selection.size) app.selection = new Set(alive);
@@ -425,15 +465,17 @@ function editor(id, key, wantedView) {
           const view = newId();
           // A brand-new model starts with a view to draw in.
           queueMicrotask(() => { if (app.sync.model.view.size === 0) { app.sync.commit("Add view", [["add", "view", view, { name: "Main view", documentation: "", viewpoint: "", properties: [] }]]); app.sync.undoStack.length = 0; app.openView(view); app.render(); } });
-        } else app.openView(first && model.view.has(wantedView) ? wantedView : [...model.view].sort((a, b) => a[1].name.localeCompare(b[1].name))[0]?.[0] ?? "");
+        } else app.openView(first && model.view.has(wantedView) ? wantedView : (app.lists.views.length ? app.lists.views.at(0) : ""));
         if (first && app.sync.canEdit() === false) app.ui.left = "model";
         remember();
       }
-      if (!changed || [...changed].some((entry) => entry.startsWith("info/"))) remember();
+      if (!changed || changed.has("info/model")) remember();
+      if (app.ui.search && app.ui.left === "model") { clearTimeout(findTimer); findTimer = setTimeout(() => { const at = app.ui.scroll.tree; app.searchModel(app.ui.search); app.ui.scroll.tree = at; }, 400); }
       if (app.ui.right === "history") { clearTimeout(logTimer); logTimer = setTimeout(() => app.sync.requestLog(), 600); }
       app.renderSoon();
       app.canvas.wake();
     },
+    onProgress(part) { if (part >= 0 && app.canvas) { app.loaded = part; app.renderSoon(); } },
     onStatus(next) {
       if (next === "missing" || next === "denied") {
         removeEventListener("beforeunload", warn);
@@ -481,7 +523,7 @@ function editor(id, key, wantedView) {
       if (letter === "a") return run(selectAll);
       if (letter === "c" && app.selection.size) return run(copy);
       if (letter === "x" && app.selection.size && can) return run(() => { copy(); remove(); });
-      if (letter === "v" && can && app.viewId) return run(() => paste(app, store.get("clipboard", null), { at: app.canvas.mouseWorld() }));
+      if (letter === "v" && can && app.viewId) return run(() => paste(app, clipNow(), { at: app.canvas.mouseWorld() }));
       if (letter === "d" && app.selection.size && can) return run(duplicate);
       return;
     }

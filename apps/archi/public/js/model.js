@@ -12,12 +12,57 @@
 import { ACCESS_TYPES, CONCEPTS, RELATIONS, VIEWPOINTS, multiplicityOk } from "./metamodel.js";
 
 export const TABLES = ["info", "element", "relation", "view", "node", "edge"];
-export const LIMITS = { records: 40000, ops: 400, bytes: 900000 };
+export const LIMITS = { records: 2_000_000, ops: 500, bytes: 900_000 };
 
+// The fields that point at another record. Every store keeps an index on them, so that
+// "which figures show this element" never means reading the whole model.
+export const LINKS = {
+  info: [], element: [], view: [],
+  relation: ["source", "target"],
+  node: ["view", "element", "parent"],
+  edge: ["view", "relation", "source", "target"],
+};
+
+// The model in memory. Read a table as a Map; change it only through put(). The server has
+// another store with the same get, has, put and linked, in server/store.js.
+const NONE = [];
 export function createModel() {
   const model = {};
   for (const table of TABLES) model[table] = new Map();
-  model.info.set("model", { name: "Untitled model", documentation: "" });
+  const index = {};
+  for (const table of TABLES) index[table] = Object.fromEntries(LINKS[table].map((field) => [field, new Map()]));
+
+  // Most records are pointed at once or twice, so one id is kept bare and more in a Set.
+  const link = (map, to, id) => {
+    const ids = map.get(to);
+    if (ids === undefined) map.set(to, id);
+    else if (typeof ids === "string") map.set(to, new Set([ids, id]));
+    else ids.add(id);
+  };
+  const unlink = (map, to, id) => {
+    const ids = map.get(to);
+    if (typeof ids === "string" || ids.size === 1) map.delete(to);
+    else ids.delete(id);
+  };
+  // record null removes.
+  const put = (table, id, record) => {
+    const before = model[table].get(id);
+    for (const field of LINKS[table]) {
+      const old = before ? before[field] : "", now = record ? record[field] : "";
+      if (old === now) continue;
+      if (old) unlink(index[table][field], old, id);
+      if (now) link(index[table][field], now, id);
+    }
+    if (record) model[table].set(id, record);
+    else model[table].delete(id);
+  };
+  // The ids of the records whose `field` is `to`.
+  const linked = (table, field, to) => {
+    const ids = index[table][field].get(to);
+    return ids === undefined ? NONE : typeof ids === "string" ? [ids] : ids;
+  };
+  Object.defineProperties(model, { put: { value: put }, linked: { value: linked } }); // not tables, so not enumerable
+  model.put("info", "model", { name: "Untitled model", documentation: "" });
   return model;
 }
 
@@ -89,6 +134,11 @@ export function cleanRecord(table, raw) {
   return out;
 }
 
+// A stored record was checked when it was saved, so this only puts the defaults back.
+const BLANK = Object.fromEntries(Object.entries(FIELDS).map(([table, fields]) =>
+  [table, Object.fromEntries(Object.entries(fields).map(([name, [, fallback]]) => [name, fallback]))]));
+export const withDefaults = (table, compact) => ({ ...BLANK[table], ...compact });
+
 function cleanFields(table, raw) {
   const out = {};
   for (const [name, [check]] of Object.entries(FIELDS[table])) {
@@ -140,18 +190,15 @@ function consistent(model, table, key, r) {
   return true;
 }
 
-// Everything that cannot exist without this record.
-function dependents(model, table, key) {
-  const out = [];
-  const collect = (other, test) => { for (const [k, r] of model[other]) if (test(r)) out.push([other, k]); };
-  if (table === "element" || table === "relation") collect("relation", (r) => r.source === key || r.target === key);
-  if (table === "element") collect("node", (r) => r.element === key);
-  if (table === "relation") collect("edge", (r) => r.relation === key);
-  if (table === "view") { collect("edge", (r) => r.view === key); collect("node", (r) => r.view === key); }
-  if (table === "node") collect("node", (r) => r.parent === key);
-  if (table === "node" || table === "edge") collect("edge", (r) => r.source === key || r.target === key);
-  return out;
-}
+// Everything that cannot exist without this record, as [table, field] pairs that may point at it.
+const NEEDED_BY = {
+  info: [],
+  element: [["relation", "source"], ["relation", "target"], ["node", "element"]],
+  relation: [["relation", "source"], ["relation", "target"], ["edge", "relation"]],
+  view: [["edge", "view"], ["node", "view"]],
+  node: [["node", "parent"], ["edge", "source"], ["edge", "target"]],
+  edge: [["edge", "source"], ["edge", "target"]],
+};
 
 // Apply operations in place. Returns { inverse, changed }: the operations that undo exactly
 // what happened, and the records touched, as "table/id" strings.
@@ -160,9 +207,9 @@ export function apply(model, ops) {
   const changed = new Set();
   const remove = (table, key) => {
     if (!model[table].has(key)) return;
-    for (const [t, k] of dependents(model, table, key)) remove(t, k);
+    for (const [t, field] of NEEDED_BY[table]) for (const k of [...model.linked(t, field, key)]) remove(t, k);
     inverse.push(["add", table, key, model[table].get(key)]);
-    model[table].delete(key);
+    model.put(table, key, null);
     changed.add(table + "/" + key);
   };
   for (const [verb, table, key, body] of ops) {
@@ -171,7 +218,7 @@ export function apply(model, ops) {
     if (verb === "del") { if (table !== "info") remove(table, key); continue; }
     if (verb === "add") {
       if (before || !consistent(model, table, key, body)) continue;
-      records.set(key, body);
+      model.put(table, key, body);
       inverse.push(["del", table, key]);
     } else {
       if (!before) continue;
@@ -183,7 +230,7 @@ export function apply(model, ops) {
         if (JSON.stringify(before[name]) !== JSON.stringify(body[name])) { old[name] = before[name]; differs = true; }
       }
       if (!differs) continue;
-      records.set(key, after);
+      model.put(table, key, after);
       inverse.push(["set", table, key, old]);
     }
     changed.add(table + "/" + key);
@@ -220,11 +267,12 @@ export function modelToOps(model) {
 
 // Drop default values: smaller files, messages and rows. cleanRecord() puts them back.
 export function compactOps(ops) {
-  return ops.map((op) => {
-    if (op[0] !== "add") return op;
-    const fields = FIELDS[op[1]];
-    return [op[0], op[1], op[2], Object.fromEntries(Object.entries(op[3]).filter(([k, v]) => !isDefault(v, fields[k][1])))];
-  });
+  return ops.map((op) => (op[0] === "add" ? ["add", op[1], op[2], compactRecord(op[1], op[3])] : op));
+}
+export function compactRecord(table, record) {
+  const out = {}, fields = FIELDS[table];
+  for (const name in record) if (!isDefault(record[name], fields[name][1])) out[name] = record[name];
+  return out;
 }
 
 // Split a long list so each part fits one message.
@@ -240,5 +288,3 @@ export function splitOps(ops) {
   if (part.length > 0) parts.push(part);
   return parts;
 }
-
-export const recordCount = (model) => TABLES.reduce((sum, table) => sum + model[table].size, 0);

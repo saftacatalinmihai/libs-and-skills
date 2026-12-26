@@ -273,7 +273,7 @@ static void island_wild_props(Island *is)
         else switch (zone)
         {
         case ZONE_MOOR:    if (clump > 0.15f && r < 0.42f) kind = r < 0.26f ? PROP_PINE : PROP_BIRCH; else if (r > 0.80f) kind = PROP_BUSH; else if (r > 0.77f) kind = PROP_ROCK; break;
-        case ZONE_THISTLE: if (r < 0.27f + 0.15f * clump) kind = PROP_THISTLE; else if (r < 0.52f) kind = PROP_THISTLE_SMALL; else if (r < 0.62f) kind = PROP_MUSHROOM; else if (r < 0.65f) kind = PROP_ROCK; break;
+        case ZONE_THISTLE: if (r < 0.18f + 0.15f * clump) kind = PROP_THISTLE; else if (r < 0.45f) kind = PROP_THISTLE_SMALL; else if (r < 0.56f) kind = PROP_MUSHROOM; else if (r < 0.59f) kind = PROP_ROCK; break;
         case ZONE_SALT:    if (clump > 0.1f && r < 0.18f) kind = PROP_CRYSTAL; else if (r < 0.26f) kind = PROP_CRYSTAL_SMALL; else if (r < 0.275f) kind = PROP_RIB; else if (r < 0.30f) kind = PROP_ROCK; break;
         case ZONE_BELFRY:  if (r < 0.14f) kind = PROP_REED; else if (r < 0.20f) kind = PROP_DEADTREE; else if (r < 0.235f) kind = PROP_COLUMN; else if (r < 0.243f) kind = PROP_BELLTOWER; else if (r < 0.32f) kind = PROP_BUSH; break;
         default:           if (r < 0.07f) kind = PROP_DEADTREE; else if (r < 0.16f) kind = PROP_SLAG; else if (r < 0.19f) kind = PROP_VENT; else if (r < 0.25f) kind = PROP_ROCK; break;

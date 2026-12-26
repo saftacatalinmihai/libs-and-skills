@@ -96,7 +96,7 @@ typedef struct {
     int tips_done; U32 hint; F32 hint_time; U32 hint_seen;
     Tune tuner; int tuning; U32 reloads; double save_due;
     Bot bot; int bot_plays; F32 title_time; int edit_server; char status[64];
-    U32 frame_count; F32 frame_ms; int quit, save_settings;
+    U32 frame_count; F32 frame_ms, ease, ease_wait; int quit, save_settings;
     /* pictures on demand, for tests */
     int shot; char shot_name[128];
 } App;

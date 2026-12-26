@@ -30,7 +30,7 @@ typedef struct {
     PropInstance *grass; U32 grass_count; F32 grass_x, grass_z, grass_reach;
     Lamp *lights; U32 light_count;                  /* offered this frame; the nearest sixteen shine */
     /* a descent */
-    Dig dig; Buffer dig_mesh; U32 dig_seed, dig_theme; int inside; Prop dig_props[1400]; U32 dig_prop_count; Lamp dig_lamps[80]; U32 dig_lamp_count;
+    Dig dig; Buffer dig_mesh; U32 dig_seed, dig_theme; int inside, see_through; Prop dig_props[1400]; U32 dig_prop_count; Lamp dig_lamps[80]; U32 dig_lamp_count;
     F32 mood[ZONE_COUNT], hush, wet;                /* smoothed */
     F32 zone_flames[ZONE_COUNT];
     U32 seen_chunks, seen_props;
@@ -284,7 +284,7 @@ static const Hour HOURS[] = {
 };
 static const F32 ZONE_TINT[ZONE_COUNT][3] = { { 1.02f, 0.97f, 1.03f }, { 0.76f, 1.05f, 1.02f }, { 1.12f, 1.05f, 0.98f }, { 0.82f, 0.98f, 0.92f }, { 1.18f, 0.84f, 0.70f } };
 static const F32 ZONE_FOG[ZONE_COUNT] = { 1.0f, 1.5f, 0.8f, 1.7f, 1.55f };
-static const F32 ZONE_DIM[ZONE_COUNT] = { 1.0f, 0.74f, 1.08f, 0.80f, 0.78f };
+static const F32 ZONE_DIM[ZONE_COUNT] = { 1.0f, 0.90f, 1.08f, 0.88f, 0.85f };
 
 /* day 0..1 with dawn at 0.25; hush 0..1 while the grey tide is in */
 static void scene_light(Scene *s, View *v, F32 x, F32 z, F32 day, F32 hush, F32 dt)
@@ -506,7 +506,7 @@ static void scene_draw(Scene *s, Gfx *g, const Stage *st, F32 px, F32 py, F32 pz
     rlEnableDepthTest(); rlEnableDepthMask(); rlDisableColorBlend(); rlEnableBackfaceCulling();
     if (s->inside) { shade_use(g, SH_TERRAIN); { static const F32 mason[DESCENT_COUNT] = { 1.0f, 0.0f, 0.9f, 0.75f }; shade_vec4(g, SH_TERRAIN, UN_A, 1, mason[s->dig_theme], 0, 0); } rlEnableVertexArray(s->dig_mesh.vao); rlDrawVertexArray(0, (int)s->dig_mesh.count); rlDisableVertexArray(); g->draws++; g->triangles += s->dig_mesh.count / 3u; }
     draw_parts(s, g, st, SH_PART);
-    rlDisableBackfaceCulling(); draw_props(s, g, SH_PROP, 0, 0, 0);
+    rlDisableBackfaceCulling(); shade_use(g, SH_PROP); shade_vec4(g, SH_PROP, UN_A, px, py + 1.1f, pz, s->see_through ? 1.0f : 0.0f); draw_props(s, g, SH_PROP, 0, 0, 0);
     if (s->grass_count)
     {
         shade_use(g, SH_GRASS); shade_vec4(g, SH_GRASS, UN_A, px, py, pz, s->grass_reach); rlEnableVertexArray(s->shapes.vao); instances_put(g, s->grass, s->grass_count * (U32)sizeof(PropInstance)); prop_attributes(0); draw_instances(g, &s->shapes, MORE_GRASS, s->grass_count); rlDisableVertexArray();

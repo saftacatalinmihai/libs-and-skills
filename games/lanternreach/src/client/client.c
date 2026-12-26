@@ -32,7 +32,7 @@ static void app_sizes(App *a)
 {
     static const F32 PIXELS[3] = { 1.0e6f, 2.1e6f, 5.0e6f }; Ui *u = &a->ui; F32 w = (F32)maxu(320, (U32)GetScreenWidth()), h = (F32)maxu(200, (U32)GetScreenHeight()), scale = h / (a->touch ? 452.0f : 720.0f) * a->tune.ui_scale * a->settings.scale, part; U32 q = minu(a->settings.flags & 3u, 2);
     scale = minf(scale, w / 868); scale = minf(scale, h / 452); scale = maxf(scale, 0.3f); u->scale = scale; u->w = w / scale; u->h = h / scale; ui_fonts(u);
-    part = a->tune.render_scale * (q == 0 ? 0.62f : 1); if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
+    part = a->tune.render_scale * (q == 0 ? 0.62f : 1) * (1 - a->ease); if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
 }
 
 static void app_begin(App *a)
@@ -79,7 +79,7 @@ static void app_time(App *a, F32 dt)
 static void app_picture(App *a, F32 dt)
 {
     Gfx *g = &a->gfx; Scene *s = &a->scene; F32 w = (F32)GetScreenWidth(), h = (F32)GetScreenHeight(), fade[4] = { 0.04f, 0.03f, 0.07f, 0 }, cx, cz, sight = a->tune.sight * ((a->settings.flags & 3u) == 0 ? 0.7f : 1), reach = a->tune.shadow, hush = 0; U32 i; int play = a->mode == MODE_PLAY && a->has_frame;
-    g->v.time = a->time; g->draws = g->triangles = 0; s->near_count = 0; s->light_count = 0; s->inside = play && a->space != 0; for (i = 0; i < ZONE_COUNT; i++) s->zone_flames[i] = a->zone_flames[i];
+    g->v.time = a->time; g->draws = g->triangles = 0; s->near_count = 0; s->light_count = 0; s->inside = play && a->space != 0; s->see_through = play; for (i = 0; i < ZONE_COUNT; i++) s->zone_flames[i] = a->zone_flames[i];
     if (play) { cx = a->px; cz = a->pz; hush = a->frame.tide == TIDE_HIGH && !a->space ? 1.0f : a->frame.tide == TIDE_WARNING ? 0.25f : 0; } else { F32 sx, sz, turn = 0.35f + 0.1f * sinf(a->title_time * 0.11f), back = a->mode == MODE_CREATE ? 4.2f : 6.0f, side = a->mode == MODE_CREATE ? 0.12f : 0.75f; Vector3 at; title_stage(a, &sx, &sz); cx = sx; cz = sz; at = v3(sx, island_height(a->island, sx, sz) + 1.25f, sz); a->eye = v3(at.x - sinf(turn) * back, at.y + 0.45f, at.z - cosf(turn) * back); a->eye.y = maxf(a->eye.y, island_height(a->island, a->eye.x, a->eye.z) + 0.6f); at.x += cosf(turn) * side; at.z -= sinf(turn) * side; at.y += 0.15f; a->look_at = at; a->day = 0.292f + 0.01f * sinf(a->title_time * 0.05f); a->px = cx; a->py = at.y - 1.4f; a->pz = cz; }
     scene_light(s, &g->v, cx, cz, a->day, hush, a->frame_count < 3u ? 100 : dt); scene_camera(&g->v, a->eye, a->look_at, a->tune.fov * (play && a->frame.self_state & ES_RIDE ? 1.08f : 1), w / h, reach, g->shadow_size);
     fx_step(a, dt); if (play) play_stage(a, dt); fx_places(a, dt); stage_sort(&a->stage);
@@ -105,9 +105,18 @@ static void app_listen(App *a, F32 dt)
     for (i = 0; i < ZONE_COUNT; i++) if (a->scene.mood[i] > best) { best = a->scene.mood[i]; zone = i; } s->zone = zone; sound_update(s, dt);
 }
 
+/* A slow machine gets a coarser picture before it gets a slower game: the 3D is drawn smaller, the letters stay sharp. */
+static void app_ease(App *a, F32 dt)
+{
+    a->ease_wait += dt; if (a->ease_wait < 2.0f) return;
+    a->ease_wait = 0;
+    if (a->frame_ms > 25 && a->ease < 0.45f) a->ease = minf(0.45f, a->ease + (a->frame_ms > 40 ? 0.2f : 0.1f));
+    else if (a->frame_ms < 13 && a->ease > 0) a->ease = maxf(0, a->ease - 0.05f);
+}
+
 static void app_step(App *a)
 {
-    F32 dt = clampf(GetFrameTime(), 0.0005f, 0.1f); a->frame_count++; a->frame_ms = mixf(a->frame_ms, dt * 1000, 0.05f);
+    F32 dt = clampf(GetFrameTime(), 0.0005f, 0.1f); a->frame_count++; a->frame_ms = mixf(a->frame_ms, dt * 1000, 0.05f); app_ease(a, dt);
     tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a);
     if (IsKeyPressed(KEY_F10)) a->tuning = !a->tuning; if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
     if (a->mode == MODE_PLAY && a->has_frame) { play_fingers(a); play_keys(a); }

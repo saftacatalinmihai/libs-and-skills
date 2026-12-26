@@ -68,6 +68,7 @@ static const char *FS_TERRAIN = GLSL_TOP
     "  float road = smoothstep(0.42, 0.62, c.a + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.12);\n"
     "  vec2 cell = p.xz * vec2(0.95, 1.5) + vec2(noise(p.xz * 0.9), noise(p.zx * 0.9)) * 0.45; cell.x += floor(cell.y) * 0.47 + 0.25 * hash21(vec2(floor(cell.y), 3.0)); vec2 k = abs(fract(cell) - 0.5); k = max(k - 0.34, 0.0) / vec2(1.0, 0.72); float tone = hash21(floor(cell)); float stone = (1.0 - smoothstep(0.075, 0.155, length(k) + (fine - 0.5) * 0.03)) * (0.72 + 0.5 * tone);\n"
     "  vec3 path = mix(vec3(0.27, 0.24, 0.20), mix(vec3(0.60, 0.54, 0.47), vec3(0.52, 0.53, 0.57), fract(tone * 7.0)), stone) * (0.82 + 0.3 * fine) * mix(vec3(1.0), c.rgb * 2.2, ua.x); a = mix(a, path, road);\n"
+    "  float salt = smoothstep(0.60, 0.72, min(c.r, min(c.g, c.b))) * (1.0 - road) * (1.0 - ua.x) * clamp(1.2 - d / 110.0, 0.0, 1.0); if (salt > 0.01) { vec2 w = p.xz * 0.34 + (vec2(mid, broad) - 0.5) * 0.5, i = floor(w), near = vec2(9.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = i + vec2(x, y); float e = length(g + 0.15 + 0.7 * vec2(hash21(g), hash21(g + 31.7)) - w); if (e < near.x) near = vec2(e, near.x); else near.y = min(near.y, e); } float ridge = 1.0 - smoothstep(0.0, 0.09, near.y - near.x); a *= 1.0 - 0.10 * salt * smoothstep(0.05, 0.5, near.x) ; a = mix(a, a * vec3(0.62, 0.72, 0.78), 0.75 * salt * ridge); }\n"
     "  float steep = 1.0 - smoothstep(0.66, 0.82, m.y + (mid - 0.5) * 0.12); float strata = noise(vec2(p.y * 1.6 + broad * 3.0, (p.x + p.z) * 0.06));\n"
     "  vec3 rock = mix(vec3(0.34, 0.32, 0.34), vec3(0.52, 0.48, 0.45), strata) * mix(vec3(0.55 + 0.75 * dot(c.rgb, vec3(0.5)) + 0.25 * fine), c.rgb * (2.2 + 0.5 * fine), ua.x); a = mix(a, rock, steep);\n"
     "  if (ua.y > 0.0 && steep > 0.5) { vec2 w = vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y) / vec2(1.05, 0.5) + (vec2(fine, mid) - 0.5) * 0.10; w.x += floor(w.y) * 0.5 + 0.2 * hash21(vec2(floor(w.y), 9.0)); vec2 e = abs(fract(w) - 0.5); float gap = max(smoothstep(0.455, 0.49, e.x), smoothstep(0.41, 0.47, e.y)); float t = hash21(floor(w)); float lip = smoothstep(0.30, 0.45, fract(w.y) - 0.5);\n"
@@ -81,8 +82,10 @@ static const char *VS_PROP = GLSL_TOP
     "void main() { float s = sin(yaw), k = cos(yaw); vec3 q = at * place.w; p = vec3(q.x * k + q.z * s, q.y, -q.x * s + q.z * k) + place.xyz; n = vec3(normal.x * k + normal.z * s, normal.y, -normal.x * s + normal.z * k);\n"
     "  p = sway(p, color.a, time); c = vec4(color.rgb * tint.rgb * 2.0, max(0.502 - color.a, 0.0) * 2.0 * tint.a); gl_Position = view * vec4(p, 1.0); }\n";
 static const char *FS_PROP = GLSL_TOP
-    "in vec3 p; in vec3 n; in vec4 c; out vec4 result;\n" GLSL_WORLD
-    "void main() { vec3 m = normalize(n); if (!gl_FrontFacing) m = -m; float g = c.a; vec3 a = c.rgb * (0.93 + 0.14 * noise(p.xz * 2.0 + p.y * 2.3)); vec3 o = light_up(a, m, p, 0.06) * (1.0 - g) + c.rgb * g * 1.9;\n"
+    "in vec3 p; in vec3 n; in vec4 c; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD
+    /* ua: the hero and 1. What stands between the eye and the hero dissolves in a grain, so that a wood is no wall */
+    "void main() { if (ua.w > 0.5) { vec3 to = ua.xyz - eye, q = p - eye; float t = dot(q, to) / dot(to, to); if (t < 0.93) { vec3 off = q - to * clamp(t, 0.0, 1.0); float r = length(off * vec3(1.0, 0.55, 1.0)), seen = max(smoothstep(0.35 + 0.5 * t, 0.9 + 0.9 * t, r) , 0.0) * smoothstep(0.7, 2.6, length(q)); vec2 d = floor(mod(gl_FragCoord.xy, 4.0)); float grain = fract((d.x * 5.0 + d.y * 3.0 + d.x * d.y * 7.0 + 0.5) / 16.0); if (seen < 0.06 + 0.93 * grain) discard; } }\n"
+    "  vec3 m = normalize(n); if (!gl_FrontFacing) m = -m; float g = c.a; vec3 a = c.rgb * (0.93 + 0.14 * noise(p.xz * 2.0 + p.y * 2.3)); vec3 o = light_up(a, m, p, 0.06) * (1.0 - g) + c.rgb * g * 1.9;\n"
     "  result = vec4(develop(far_away(o, p)), g * 0.85 * exp(-length(p - eye) * fog.x * 0.8)); }\n";
 
 /* A part: any shape with its own matrix. color.a: glow; other.x: shine, other.y: fade toward white (hurt), other.z: rim of light */
@@ -151,7 +154,7 @@ static const char *FS_SPRITE = GLSL_TOP
     "  else if (s == 4) { a = pow(max(1.0 - abs(q.x), 0.0), 2.2) * smoothstep(1.0, 0.2, q.y) * smoothstep(-1.0, -0.86, q.y); col = mix(col, vec3(1.0), pow(max(1.0 - abs(q.x) * 2.5, 0.0), 2.0) * 0.7); }\n"
     "  else if (s == 5) { vec2 b = abs(q); a = max(1.0 - r, 0.0) * (0.06 / (b.x + 0.05) + 0.06 / (b.y + 0.05)) * 0.7; col = mix(col, vec3(1.0), clamp(a * 0.5, 0.0, 1.0)); }\n"
     "  else { float n = ns(q * 2.2 + k.y * 40.0 + time * 0.12); a = smoothstep(1.0, 0.2, r + (n - 0.5) * 0.8) * 0.55; col *= 0.75 + 0.5 * n; }\n"
-    "  a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x * 0.9) * smoothstep(0.25, 1.1, far); if (a < 0.004) discard; result = vec4(col * a, a * k.z); }\n";
+    "  a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x * 0.9) * smoothstep(0.25, 1.1, far); if (a < 0.004) discard; result = vec4(col * a, s == 6 ? a * 0.92 : a * max(k.z, 0.3)); }\n";
 
 /* Things painted on the ground. ua unused; vertex color carries the tint, normal.xy the place inside the shape (-1..1), alpha strength */
 static const char *VS_DECAL = GLSL_TOP
@@ -173,7 +176,7 @@ static const char *FS_NOTHING = GLSL_TOP "out vec4 result; void main() { result 
 
 static const char *VS_SCREEN = GLSL_TOP "layout(location=0) in vec3 at; out vec2 uv; void main() { uv = at.xy * 0.5 + 0.5; gl_Position = vec4(at.xy, 0.0, 1.0); }\n";
 static const char *FS_BRIGHT = GLSL_TOP
-    "in vec2 uv; out vec4 result; uniform sampler2D texture0; uniform vec4 ua; void main() { vec3 s = vec3(0.0); for (int i = 0; i < 4; i++) { vec4 c = texture(texture0, uv + (vec2(i & 1, i >> 1) - 0.5) * ua.xy); float l = max(c.r, max(c.g, c.b)); s += c.rgb * (c.a + max(l - 0.86, 0.0) * 1.2); } result = vec4(s * 0.25, 1.0); }\n";
+    "in vec2 uv; out vec4 result; uniform sampler2D texture0; uniform vec4 ua; void main() { vec3 s = vec3(0.0); for (int i = 0; i < 4; i++) { vec4 c = texture(texture0, uv + (vec2(i & 1, i >> 1) - 0.5) * ua.xy); float l = max(c.r, max(c.g, c.b)); s += c.rgb * (min(c.a, 0.8) + max(l - 0.90, 0.0) * 1.2); } s *= 0.25; result = vec4(s / (1.0 + 0.35 * max(s.r, max(s.g, s.b))), 1.0); }\n";
 static const char *FS_BLUR = GLSL_TOP
     "in vec2 uv; out vec4 result; uniform sampler2D texture0; uniform vec4 ua; void main() { vec3 s = texture(texture0, uv).rgb * 0.227; s += (texture(texture0, uv + ua.xy * 1.385).rgb + texture(texture0, uv - ua.xy * 1.385).rgb) * 0.316; s += (texture(texture0, uv + ua.xy * 3.23).rgb + texture(texture0, uv - ua.xy * 3.23).rgb) * 0.0703; result = vec4(s, 1.0); }\n";
 /* ua: texel, bloom, saturation. ub: hurt, hush, dark edges, grain */
@@ -183,7 +186,7 @@ static const char *FS_FINAL = GLSL_TOP
     "vec3 smoothed(vec2 u) { vec2 t = ua.xy; vec3 m = texture(texture0, u).rgb; float a = luma(texture(texture0, u + vec2(-t.x, -t.y)).rgb), b = luma(texture(texture0, u + vec2(t.x, -t.y)).rgb), c = luma(texture(texture0, u + vec2(-t.x, t.y)).rgb), d = luma(texture(texture0, u + t).rgb), e = luma(m);\n"
     "  float lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d))); if (hi - lo < max(0.04, hi * 0.11)) return m; vec2 dir = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); float r = max((a + b + c + d) * 0.03, 0.008), k = 1.0 / (min(abs(dir.x), abs(dir.y)) + r); dir = clamp(dir * k, -8.0, 8.0) * t;\n"
     "  vec3 p = 0.5 * (texture(texture0, u + dir * (1.0 / 3.0 - 0.5)).rgb + texture(texture0, u + dir * (2.0 / 3.0 - 0.5)).rgb), q = p * 0.5 + 0.25 * (texture(texture0, u - dir * 0.5).rgb + texture(texture0, u + dir * 0.5).rgb); float l = luma(q); return l < lo || l > hi ? p : q; }\n"
-    "void main() { vec3 c = smoothed(uv); c += texture(texture1, uv).rgb * ua.z; float l = luma(c); c = mix(vec3(l), c, ua.w * (1.0 - ub.y * 0.55)); vec2 q = uv - 0.5; float edge = dot(q, q); c *= 1.0 - edge * ub.z; c = mix(c, vec3(0.7, 0.06, 0.04), clamp(edge * 2.2 - 0.25, 0.0, 1.0) * ub.x); c = mix(c, uc.rgb, uc.w); c += (fract(sin(dot(uv + time * 0.001, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012; result = vec4(c, 1.0); }\n";
+    "void main() { vec3 c = smoothed(uv); vec3 halo = min(texture(texture1, uv).rgb * ua.z, vec3(0.9)); c = c + halo * (1.0 - clamp(c, 0.0, 1.0) * 0.85); float l = luma(c); c = mix(vec3(l), c, ua.w * (1.0 - ub.y * 0.55)); vec2 q = uv - 0.5; float edge = dot(q, q); c *= 1.0 - edge * ub.z; c = mix(c, vec3(0.7, 0.06, 0.04), clamp(edge * 2.2 - 0.25, 0.0, 1.0) * ub.x); c = mix(c, uc.rgb, uc.w); c += (fract(sin(dot(uv + time * 0.001, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012; result = vec4(c, 1.0); }\n";
 
 static void shade_make(Shade *s, const char *vs, const char *fs, const char *name)
 {

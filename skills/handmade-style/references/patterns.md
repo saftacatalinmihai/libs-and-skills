@@ -4,7 +4,7 @@ Working sketches of the techniques the skill refers to. The C follows the skill'
 
 Names in the C follow Steenberg's conventions, the skill's default: functions are `module_noun_verb` (`str8_list_push`, `entity_pool_init`), where the noun is what the function acts on, types are `CamelCase`, macros and constants are `UPPER_CASE`, enum values carry the initials of their type, kind enums end in a `_COUNT` entry and bit-flag enums don't (`EntityKind` gives `EK_PLAYER` ... `EK_COUNT`, `EntityFlag` gives `EF_MOVES`), allocations use `sizeof *p` rather than `sizeof(Type)`, and words are not abbreviated. The short forms the skill allows are module prefixes (`str8_`, `ui_`), Fleury's `String8.str` field, the base types (`U32`, `F32`, after Fleury and Handmade; Steenberg writes `uint32`) and the loop counters `i`, `j`, `k` (unsigned, as Steenberg uses them). Scratch arenas are passed explicitly, as a parameter. The Rust in section 12 follows Rust's naming idiom.
 
-Concatenated in order, with the `path_normalize` block from `../SKILL.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -Wsign-compare -Wsign-conversion -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. The test `main` follows the rule after section 2: its process-lifetime arena lives in a `static` and is never freed, and the arenas a single test creates and drops are destroyed by that test. It runs clean under LeakSanitizer with default options. Section 12's Rust builds with `rustc --edition 2021 -D warnings`. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
+Concatenated in order, with the `path_normalize` block from `rules.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -Wsign-compare -Wsign-conversion -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. The test `main` follows the rule after section 2: its process-lifetime arena lives in a `static` and is never freed, and the arenas a single test creates and drops are destroyed by that test. It runs clean under LeakSanitizer with default options. Section 12's Rust builds with `rustc --edition 2021 -D warnings`. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
 
 Contents:
 1. Base types and the portability header (Steenberg, Handmade)
@@ -291,7 +291,7 @@ internal void scratch_end(ArenaTemporary temporary) { arena_temporary_end(tempor
    Scratch scratch;
    scratch_create(&scratch, 1 << 20);
    ...
-   path = path_normalize(&frame_arena, &scratch, path);   (SKILL.md, "Memory and lifetimes") */
+   path = path_normalize(&frame_arena, &scratch, path);   (rules.md, "Memory and lifetimes") */
 ```
 
 Rules that go with it:
@@ -1018,7 +1018,7 @@ internal IntegerParseResult integer_lines_parse(Arena *arena, String8 text) {
    total = sum(result.values, result.count);   works on partial input too */
 ```
 
-A parser like this reads untrusted input, and the skill writes it by hand rather than pull in a library (SKILL.md, "Dependencies and builds"): every index is checked against a size before it is used, and the function belongs under a fuzzer (libFuzzer or AFL feeding random bytes, with ASan and UBSan on) before it faces real input.
+A parser like this reads untrusted input, and the skill writes it by hand rather than pull in a library (rules.md, "Dependencies and builds"): every index is checked against a size before it is used, and the function belongs under a fuzzer (libFuzzer or AFL feeding random bytes, with ASan and UBSan on) before it faces real input.
 
 ## 10. AoS vs SoA, hot/cold splitting, existential processing
 

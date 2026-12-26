@@ -1,0 +1,25 @@
+# Versioning and compatibility
+
+The libraries, examples and skills share a repository version. Pin a commit for
+unreleased work. Releases use annotated Git tags of the form `vMAJOR.MINOR.PATCH`
+on tested commits from `main`. The first planned tag is `v0.1.0`.
+
+* Patch releases preserve public source APIs and the stream wire format. They can
+  reject invalid inputs or settings that previously failed silently.
+* During 0.x, a minor release can introduce breaking changes. Starting at 1.0,
+  breaking changes require a major release. Document migration steps for callers.
+* Build all translation units with the same headers and feature flags. Rebuild
+  the host and module together after shared layout changes. Recreate sessions
+  after library upgrades. In-memory structs have no cross-version ABI guarantee.
+* Stream peers must agree on the wire version, schema ID, data layout and codec
+  settings. Bump `MS_WIRE_MAGIC` for incompatible protocol changes. Applications
+  must change their schema ID when their own wire layout changes.
+* The core stream library targets strict C89 and C++. Marshal integrations need
+  C99 or later. The included hot-reload host targets Linux and raylib 5.5.
+
+## Release checklist
+
+1. Review the changelog and compatibility impact, including wire and ABI changes.
+2. Run the GCC and Clang suites, coverage, benchmark and UI reload check on the
+   merged commit. Check that the README examples match the release.
+3. Tag that commit with the agreed version and publish the tag with release notes.

@@ -1,0 +1,7 @@
+build/
+*.o
+*.so
+*.a
+*.marshal
+*.tmp
+.DS_Store

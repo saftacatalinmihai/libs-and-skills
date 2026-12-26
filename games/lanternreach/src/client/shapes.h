@@ -397,6 +397,37 @@ static void shape_chest(Build *b, int open)
     b->m = m34_turn_x(m34_move(keep, 0, 0.62f, -0.43f), open ? -1.9f : 0); { U32 k; for (k = 0; k < 5u; k++) { F32 a0 = PI_F * (F32)k / 5.0f, a1 = PI_F * (F32)(k + 1u) / 5.0f, y0 = sinf(a0) * 0.4f, y1 = sinf(a1) * 0.4f, z0 = 0.43f + cosf(a0) * 0.43f, z1 = 0.43f + cosf(a1) * 0.43f; b_color(b, 142, 94, 64); b_quad(b, v3(-0.65f, y0, z0), v3(0.65f, y0, z0), v3(0.65f, y1, z1), v3(-0.65f, y1, z1)); b_quad(b, v3(-0.65f, y1, z1), v3(0.65f, y1, z1), v3(0.65f, y0, z0), v3(-0.65f, y0, z0)); b_tri(b, v3(0.65f, y0, z0), v3(0.65f, 0, 0.43f), v3(0.65f, y1, z1)); b_tri(b, v3(-0.65f, y1, z1), v3(-0.65f, 0, 0.43f), v3(-0.65f, y0, z0)); } } b_color(b, 206, 164, 84); b_box_at(b, 0, -0.12f, 0.88f, 0.26f, 0.3f, 0.08f); b->m = keep; b->vary = 0;
 }
 static void shape_stair(Build *b) { U32 i; b->vary = 0.05f; for (i = 0; i < 8u; i++) { F32 a = 0.45f * (F32)i; M34 keep = b->m; b->m = m34_turn_y(keep, a); b_color(b, 140, 136, 150); b_box_at(b, 0, 0.42f * (F32)i, 1.2f, 1.0f, 0.24f, 1.7f); b->m = keep; } b_glow(b, 255, 224, 160, 0.9f); b_stick(b, v3(0, 0, 0), v3(0, 4.4f, 0), 0.24f, 0.1f, 8); b->vary = 0; }
+/* for the walls of a descent: y 0 is the floor, the wall lies at z 0 and the room along +z */
+static void shape_sconce(Build *b)
+{
+    M34 keep = b->m; b_color(b, 58, 52, 54); b_box_at(b, 0, 2.25f, 0.06f, 0.3f, 0.6f, 0.12f); b_stick(b, v3(0, 2.4f, 0.05f), v3(0, 2.5f, 0.42f), 0.05f, 0.04f, 5); b->m = m34_move(keep, 0, 2.5f, 0.42f);
+    { F32 p[4][2] = { { 0.05f, 0 }, { 0.2f, 0.12f }, { 0.22f, 0.2f }, { 0, 0.2f } }; b_lathe(b, p, 4, 7, 0); } b_glow(b, 255, 190, 100, 1); b->m = m34_move(keep, 0, 2.68f, 0.42f); b_cone(b, 0.1f, 0.24f, 5, 0); b->m = keep;
+}
+static void shape_pilaster(Build *b)
+{
+    b->vary = 0.05f; b_color(b, 150, 146, 156); b_box_at(b, 0, 0, 0.15f, 1.5f, 0.5f, 1.1f); b_box_at(b, 0, 0.5f, 0.12f, 1.25f, 0.25f, 0.9f); b_color(b, 132, 128, 140); b_box_at(b, 0, 0.75f, 0.08f, 0.95f, 5.0f, 0.7f); b_color(b, 150, 146, 156); b_box_at(b, 0, 5.6f, 0.12f, 1.25f, 0.3f, 0.9f); b_box_at(b, 0, 5.9f, 0.15f, 1.6f, 1.15f, 1.2f);
+}
+static void shape_banner(Build *b)
+{
+    U32 i, from; b_color(b, 96, 74, 52); b_stick(b, v3(-0.75f, 5.1f, 0.32f), v3(0.75f, 5.1f, 0.32f), 0.05f, 0.05f, 5); b_stick(b, v3(0, 5.1f, 0), v3(0, 5.1f, 0.32f), 0.04f, 0.04f, 4);
+    from = b->count; for (i = 0; i < 6u; i++) { F32 y1 = 5.1f - 0.45f * (F32)i, y0 = y1 - 0.45f, z0 = 0.33f + 0.05f * sinf((F32)i * 1.3f), z1 = 0.33f + 0.05f * sinf((F32)i * 1.3f + 1.3f); if (i == 1 || i == 4) b_color(b, 220, 178, 104); else b_color(b, 128, 48, 58);
+        if (i < 5u) { b_quad(b, v3(-0.6f, y0, z1), v3(0.6f, y0, z1), v3(0.6f, y1, z0), v3(-0.6f, y1, z0)); b_quad(b, v3(0.6f, y0, z1), v3(-0.6f, y0, z1), v3(-0.6f, y1, z0), v3(0.6f, y1, z0)); }
+        else { b_tri(b, v3(-0.6f, y1, z0), v3(-0.3f, y0, z1), v3(0, y1, z0)); b_tri(b, v3(0, y1, z0), v3(0.3f, y0, z1), v3(0.6f, y1, z0)); } }
+    (void)from;
+}
+static void shape_chandelier(Build *b)
+{   /* hangs at 5.8 */
+    U32 i; M34 keep = b->m; b_color(b, 70, 62, 60); b_stick(b, v3(0, 5.9f, 0), v3(0, 9, 0), 0.04f, 0.04f, 4);
+    for (i = 0; i < 8u; i++) { F32 a = (F32)i * 0.7854f, c = a + 0.7854f; b_color(b, 70, 62, 60); b_stick(b, v3(sinf(a) * 1.3f, 5.8f, cosf(a) * 1.3f), v3(sinf(c) * 1.3f, 5.8f, cosf(c) * 1.3f), 0.07f, 0.07f, 4); if (i & 1u) b_stick(b, v3(sinf(a) * 1.3f, 5.8f, cosf(a) * 1.3f), v3(0, 6.9f, 0), 0.03f, 0.03f, 4); b_color(b, 236, 226, 200); b_box_at(b, sinf(a) * 1.3f, 5.85f, cosf(a) * 1.3f, 0.12f, 0.25f, 0.12f); b_glow(b, 255, 200, 110, 1); b->m = m34_move(keep, sinf(a) * 1.3f, 6.12f, cosf(a) * 1.3f); b_cone(b, 0.06f, 0.2f, 4, 0); b->m = keep; }
+}
+static void shape_candles(Build *b)
+{
+    U32 i; M34 keep = b->m; for (i = 0; i < 6u; i++) { F32 a = (F32)i * 2.4f, r = 0.1f + 0.07f * (F32)i, h = 0.16f + 0.1f * (F32)((i * 5u) % 4u); b_color(b, 232, 222, 196); b_box_at(b, sinf(a) * r, 0, cosf(a) * r, 0.11f, h, 0.11f); b_glow(b, 255, 196, 104, 1); b->m = m34_move(keep, sinf(a) * r, h + 0.02f, cosf(a) * r); b_cone(b, 0.045f, 0.15f, 4, 0); b->m = keep; }
+}
+static void shape_rubble(Build *b)
+{
+    U32 i; b->vary = 0.08f; for (i = 0; i < 7u; i++) { F32 a = (F32)i * 2.4f, r = 0.14f * (F32)i; M34 keep = b->m; b_color(b, 134, 128, 138); b->m = m34_turn_y(m34_move(keep, sinf(a) * r, -0.04f, cosf(a) * r), a * 1.7f); b_taper(b, 0.34f - 0.03f * (F32)i, 0.2f - 0.015f * (F32)i, 0.26f, 0.2f, 0.18f); b->m = keep; }
+}
 static void shape_grass(Build *b)
 {
     U32 i; for (i = 0; i < 7u; i++) { F32 a = (F32)i * 2.4f, r = 0.06f + 0.05f * (F32)i, h = 0.42f + 0.32f * hash01(hash2(i, 77)), w = 0.035f, x = sinf(a) * r, z = cosf(a) * r, lean = 0.16f; Vector3 p = v3(x - cosf(a) * w, 0, z + sinf(a) * w), q = v3(x + cosf(a) * w, 0, z - sinf(a) * w), m0 = v3(x - cosf(a) * w * 0.8f + sinf(a) * lean * 0.35f, h * 0.55f, z + sinf(a) * w * 0.8f + cosf(a) * lean * 0.35f), m1 = v3(x + cosf(a) * w * 0.8f + sinf(a) * lean * 0.35f, h * 0.55f, z - sinf(a) * w * 0.8f + cosf(a) * lean * 0.35f), t = v3(x + sinf(a) * lean, h, z + cosf(a) * lean), up = v3(0, 1, 0); b_color(b, 128, 128, 128); b_vert(b, p, up, 1); b_vert(b, q, up, 1); b_vert(b, m1, up, 1); b_vert(b, p, up, 1); b_vert(b, m1, up, 1); b_vert(b, m0, up, 1); b_vert(b, m0, up, 1); b_vert(b, m1, up, 1); b_vert(b, t, up, 1); }

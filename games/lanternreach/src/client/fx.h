@@ -251,7 +251,10 @@ static void fx_draw(App *a)
     Fx *f = &a->fx; Gfx *g = &a->gfx; const View *v = &g->v;
     rlEnableDepthTest(); rlDisableDepthMask(); rlDisableBackfaceCulling(); rlEnableColorBlend();
     rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM);
+    /* what is painted on the ground covers it, so that many warnings do not add up to white; the alpha kept for glow stays as it was */
+    rlDrawRenderBatchActive(); rlSetBlendFactorsSeparate(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM_SEPARATE);
     if (f->decal_count) { shade_use(g, SH_DECAL); rlEnableVertexArray(f->decal_vao); rlUpdateVertexBuffer(f->decal_vbo, f->decals, (int)(f->decal_count * sizeof(DecalVert)), 0); rlDrawVertexArray(0, (int)f->decal_count); rlDisableVertexArray(); g->draws++; }
+    rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM);
     if (f->sprite_count)
     {
         U32 i; shade_use(g, SH_SPRITE); shade_vec4(g, SH_SPRITE, UN_A, v->right.x, v->right.y, v->right.z, 0); shade_vec4(g, SH_SPRITE, UN_B, v->up.x, v->up.y, v->up.z, 0);

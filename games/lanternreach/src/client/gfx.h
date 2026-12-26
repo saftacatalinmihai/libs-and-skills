@@ -46,7 +46,7 @@ enum { SH_TERRAIN, SH_PROP, SH_PART, SH_GRASS, SH_WATER, SH_SKY, SH_SPRITE, SH_D
     "  float d = dot(n, sun); float shadow = d > -0.1 ? shade_at(p + n * 0.06, d) : 0.0; vec3 v = normalize(eye - p);\n" \
     "  vec3 l = mix(earth_color, sky_color, n.y * 0.5 + 0.5) + sun_color * clamp(d * 0.9 + 0.1, 0.0, 1.0) * shadow;\n" \
     "  vec3 gloss = sun_color * pow(max(dot(n, normalize(sun + v)), 0.0), 40.0) * shadow * shine;\n" \
-    "  for (int i = 0; i < light_count; i++) { vec3 to = lights[i].xyz - p; float r = length(to), f = clamp(1.0 - r / lights[i].w, 0.0, 1.0); l += light_colors[i].rgb * f * f * (0.35 + 0.65 * clamp(dot(n, to / max(r, 0.01)), 0.0, 1.0)); }\n" \
+    "  vec3 lamps = vec3(0.0); for (int i = 0; i < light_count; i++) { vec3 to = lights[i].xyz - p; float r = length(to), f = clamp(1.0 - r / lights[i].w, 0.0, 1.0); lamps += light_colors[i].rgb * f * f * (0.35 + 0.65 * clamp(dot(n, to / max(r, 0.01)), 0.0, 1.0)); } l += lamps / (1.0 + 0.45 * max(lamps.r, max(lamps.g, lamps.b)));\n" \
     "  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0); return albedo * l + gloss + rim * sky_color * 0.18 * (0.4 + albedo); }\n" \
     "vec3 far_away(vec3 c, vec3 p) {\n" \
     "  vec3 to = p - eye; float d = length(to); vec3 dir = to / max(d, 0.001);\n" \
@@ -70,6 +70,8 @@ static const char *FS_TERRAIN = GLSL_TOP
     "  vec3 path = mix(vec3(0.27, 0.24, 0.20), mix(vec3(0.60, 0.54, 0.47), vec3(0.52, 0.53, 0.57), fract(tone * 7.0)), stone) * (0.82 + 0.3 * fine) * mix(vec3(1.0), c.rgb * 2.2, ua.x); a = mix(a, path, road);\n"
     "  float steep = 1.0 - smoothstep(0.66, 0.82, m.y + (mid - 0.5) * 0.12); float strata = noise(vec2(p.y * 1.6 + broad * 3.0, (p.x + p.z) * 0.06));\n"
     "  vec3 rock = mix(vec3(0.34, 0.32, 0.34), vec3(0.52, 0.48, 0.45), strata) * mix(vec3(0.55 + 0.75 * dot(c.rgb, vec3(0.5)) + 0.25 * fine), c.rgb * (2.2 + 0.5 * fine), ua.x); a = mix(a, rock, steep);\n"
+    "  if (ua.y > 0.0 && steep > 0.5) { vec2 w = vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y) / vec2(1.05, 0.5) + (vec2(fine, mid) - 0.5) * 0.10; w.x += floor(w.y) * 0.5 + 0.2 * hash21(vec2(floor(w.y), 9.0)); vec2 e = abs(fract(w) - 0.5); float gap = max(smoothstep(0.455, 0.49, e.x), smoothstep(0.41, 0.47, e.y)); float t = hash21(floor(w)); float lip = smoothstep(0.30, 0.45, fract(w.y) - 0.5);\n"
+    "    a *= mix(1.0, (0.72 + 0.55 * t) * (1.0 - 0.62 * gap) + 0.16 * lip * (1.0 - gap), ua.y); }\n"
     "  float bump = noise(p.xz * 2.2) - noise(p.xz * 2.2 + vec2(0.35, 0.2)); m = normalize(m + vec3(bump, 0.0, bump) * 0.28 * clamp(1.0 - d / 70.0, 0.0, 1.0));\n"
     "  vec3 o = light_up(a, m, p, 0.02); result = vec4(develop(far_away(o, p)), 0.0); }\n";
 
@@ -157,9 +159,9 @@ static const char *VS_DECAL = GLSL_TOP
 /* inside: x across (-1..1 or angle), y 0 at the start to 1 at the rim, z how full (0..1), w kind (0 warning, 0.5 ring, 1 soft) */
 static const char *FS_DECAL = GLSL_TOP
     "in vec4 q; in vec4 c; in float far; out vec4 result; uniform float time; uniform vec4 fog;\n"
-    "void main() { float a = 0.0, g = 0.0; vec3 col = c.rgb; if (q.w < 0.25) { float rim = max(smoothstep(0.90, 0.985, q.y), smoothstep(0.90, 0.985, abs(q.x))); float full = step(q.y, q.z); float front = smoothstep(0.10, 0.0, abs(q.y - q.z)); a = 0.17 + full * 0.25 + rim * 0.75 + front * 0.5; float strip = step(0.5, fract((q.y * 5.0 - time * 1.1))); a += strip * 0.05; col = mix(col, vec3(1.0, 0.93, 0.75), front * 0.6 + rim * 0.25); g = 0.35 + front * 0.4 + rim * 0.3; }\n"
+    "void main() { float a = 0.0, g = 0.0; vec3 col = c.rgb; if (q.w < 0.25) { float rim = max(smoothstep(0.90, 0.985, q.y), smoothstep(0.90, 0.985, abs(q.x))); float full = step(q.y, q.z); float front = smoothstep(0.10, 0.0, abs(q.y - q.z)); a = 0.20 + full * 0.28 + rim * 0.6 + front * 0.4; float strip = step(0.5, fract((q.y * 5.0 - time * 1.1))); a += strip * 0.05; col = mix(col, vec3(1.0, 0.93, 0.75), front * 0.6 + rim * 0.25); g = 0.35 + front * 0.4 + rim * 0.3; }\n"
     "  else if (q.w < 0.75) { a = smoothstep(0.0, 0.25, q.y) * smoothstep(1.0, 0.75, q.y); float dash = 0.75 + 0.25 * step(0.35, fract(q.x * 6.0 + time * 0.25)); a *= dash; g = 0.45; }\n"
-    "  else { a = (1.0 - q.y) * (1.0 - q.y); g = q.z; } a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x); result = vec4(col * a, a * g); }\n";
+    "  else { a = (1.0 - q.y) * (1.0 - q.y); g = q.z; } a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x); result = vec4(col * a, a * 0.8); }\n";
 
 static const char *VS_SHADOW_TERRAIN = GLSL_TOP "layout(location=0) in vec3 at; uniform mat4 view; void main() { gl_Position = view * vec4(at, 1.0); }\n";
 static const char *VS_SHADOW_PROP = GLSL_TOP

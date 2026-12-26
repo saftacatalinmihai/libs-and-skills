@@ -197,12 +197,11 @@ static void quest_advance(World *w, Player *p, U32 goal, U32 target, U32 amount)
 }
 
 /* ---- the bounty board: small errands made for whoever asks ---- */
-static void bounty_new(World *w, Player *p, U32 slot)
+static void bounty_roll(World *w, Player *p, Bounty *b)
 {
-    Bounty *b = &p->hero.bounties[slot];
     U32 tries, roll = rng_below(&w->rng, 10), level = p->hero.level;
     b->count = 0;
-    if (roll < 6u || level < 4u)
+    if (roll < 6u)
     {
         U32 pick = MOB_BOAR;
         for (tries = 0; tries < 60u; tries++)
@@ -212,9 +211,21 @@ static void bounty_new(World *w, Player *p, U32 slot)
         }
         b->kind = GOAL_KILL; b->target = (U8)pick; b->need = (U8)(6u + rng_below(&w->rng, 5));
     }
-    else if (roll < 8u) { b->kind = GOAL_GATHER; b->target = (U8)(roll == 6u ? ITEM_BLOOM : ITEM_ORE); b->need = 5; }
+    else if (roll < 8u || level < 4u) { b->kind = GOAL_GATHER; b->target = (U8)(roll & 1u ? ITEM_BLOOM : ITEM_ORE); b->need = 5; }
     else if (roll < 9u || level < 5u) { b->kind = GOAL_BEACON; b->target = 0; b->need = 1; }
     else { b->kind = GOAL_DESCEND; b->target = 0; b->need = 1; }
+}
+static void bounty_new(World *w, Player *p, U32 slot)
+{   /* never the errand just done, and never the same one twice on the board */
+    U32 tries, i; Bounty *b = &p->hero.bounties[slot], old = *b;
+    for (tries = 0; tries < 24u; tries++)
+    {
+        int same = 0;
+        bounty_roll(w, p, b);
+        if (old.need && old.kind == b->kind && old.target == b->target) same = 1;
+        for (i = 0; i < BOUNTY_SLOTS; i++) if (i != slot && p->hero.bounties[i].need && p->hero.bounties[i].kind == b->kind && p->hero.bounties[i].target == b->target) same = 1;
+        if (!same) break;
+    }
 }
 static void bounty_advance(World *w, Player *p, U32 goal, U32 target, U32 amount)
 {

@@ -2,6 +2,16 @@
      lanternreach new 2 Rowan  play 300  bot 1 play 900  panel 4 shot /tmp/map.png
    Time is counted, not measured, so a slow machine sees the same game. */
 static void script_time(App *a, U32 ticks) { U32 i; for (i = 0; i < ticks; i++) { tune_read(&a->tuner, &a->tune); app_time(a, TICK_DT); if (a->mode == MODE_PLAY && a->has_frame) { a->scene.light_count = a->scene.near_count = 0; a->gfx.v.time = a->time; fx_step(a, TICK_DT); play_stage(a, TICK_DT); fx_places(a, TICK_DT); } } }
+#if defined(LR_CHEATS)
+int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b);
+/* cheat WORD a b */
+static int script_cheat(App *a, int count, char **w, int *i)
+{
+    if (strcmp(w[*i], "cheat") || *i + 3 >= count) return 0;
+    if (!solo_cheat(a->hall, a->guest, w[*i + 1], (F32)atof(w[*i + 2]), (F32)atof(w[*i + 3]))) printf("no cheat %s\n", w[*i + 1]);
+    *i += 4; return 1;
+}
+#endif
 static int script_run(App *a, int count, char **w)
 {
     int i = 1; F32 v;

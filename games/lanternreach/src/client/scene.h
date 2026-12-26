@@ -9,7 +9,7 @@
 typedef struct { Buffer land, water; F32 lo, hi; } Chunk;
 
 /* what is drawn besides the props the simulation knows */
-enum { MORE_BLOOM = PROP_COUNT, MORE_ORE, MORE_CHEST, MORE_CHEST_OPEN, MORE_STAIR, MORE_PINE_FAR, MORE_BIRCH_FAR, MORE_THISTLE_FAR, MORE_GRASS, MORE_LEAN_LAMP, MORE_COUNT };
+enum { MORE_BLOOM = PROP_COUNT, MORE_ORE, MORE_CHEST, MORE_CHEST_OPEN, MORE_STAIR, MORE_SCONCE, MORE_PILASTER, MORE_BANNER, MORE_CHANDELIER, MORE_CANDLES, MORE_RUBBLE, MORE_PINE_FAR, MORE_BIRCH_FAR, MORE_THISTLE_FAR, MORE_GRASS, MORE_LEAN_LAMP, MORE_COUNT };
 CHECK_SIZE(shapes_have_room, MORE_COUNT <= 96);
 /* how far away a thing is still worth drawing, at scale 1 */
 static const F32 PROP_SIGHT[PROP_COUNT] = {
@@ -30,7 +30,7 @@ typedef struct {
     PropInstance *grass; U32 grass_count; F32 grass_x, grass_z, grass_reach;
     Lamp *lights; U32 light_count;                  /* offered this frame; the nearest sixteen shine */
     /* a descent */
-    Dig dig; Buffer dig_mesh; U32 dig_seed, dig_theme; int inside; Prop dig_props[600]; U32 dig_prop_count; Lamp dig_lamps[80]; U32 dig_lamp_count;
+    Dig dig; Buffer dig_mesh; U32 dig_seed, dig_theme; int inside; Prop dig_props[1400]; U32 dig_prop_count; Lamp dig_lamps[80]; U32 dig_lamp_count;
     F32 mood[ZONE_COUNT], hush, wet;                /* smoothed */
     F32 zone_flames[ZONE_COUNT];
     U32 seen_chunks, seen_props;
@@ -133,6 +133,7 @@ static void shape_of(Build *b, U32 kind)
     case PROP_STALL: shape_stall(b); break; case PROP_BEACON: shape_beacon(b); break; case PROP_GATE: shape_gate(b); break; case PROP_TOWER: shape_tower(b); break; case PROP_GREATLAMP: shape_greatlamp(b); break; case PROP_STONE: shape_stone(b); break;
     case PROP_WRECK: shape_wreck(b); break; case PROP_BELLTOWER: shape_belltower(b); break; case PROP_FORGE: shape_forge(b); break; case PROP_FENCE: shape_fence(b); break; case PROP_CRATE: shape_crate(b); break; case PROP_CAMPFIRE: shape_campfire(b); break;
     case MORE_BLOOM: shape_bloom(b); break; case MORE_ORE: shape_ore(b); break; case MORE_CHEST: shape_chest(b, 0); break; case MORE_CHEST_OPEN: shape_chest(b, 1); break; case MORE_STAIR: shape_stair(b); break;
+    case MORE_SCONCE: shape_sconce(b); break; case MORE_PILASTER: shape_pilaster(b); break; case MORE_BANNER: shape_banner(b); break; case MORE_CHANDELIER: shape_chandelier(b); break; case MORE_CANDLES: shape_candles(b); break; case MORE_RUBBLE: shape_rubble(b); break;
     case MORE_PINE_FAR: shape_pine(b, 1); break; case MORE_BIRCH_FAR: shape_birch(b, 1); break; case MORE_THISTLE_FAR: shape_thistle(b, 1, 13); break; case MORE_GRASS: shape_grass(b); break;
     default: break;
     }
@@ -186,6 +187,11 @@ static const ThemeLook THEMES[DESCENT_COUNT] = {
 static Vector3 dig_bend(F32 x, F32 y, F32 z, F32 rough) { F32 k = rough * (0.35f + 0.65f * y / WALL_HIGH); return v3(x + noise2((x + y * 0.7f) / 1.9f, (z - y * 0.4f) / 1.9f, 811u) * k, y, z + noise2((x - y * 0.5f) / 1.9f, (z + y * 0.8f) / 1.9f, 812u) * k); }
 static void dig_vert(Build *b, Vector3 p, Vector3 n, F32 shade) { b_vert(b, p, n, shade); }
 
+static void dig_put(Scene *s, U32 kind, F32 x, F32 z, F32 yaw, F32 scale, U32 h)
+{
+    Prop *p; if (s->dig_prop_count == COUNT_OF(s->dig_props)) return;
+    p = &s->dig_props[s->dig_prop_count++]; p->kind = (U8)kind; p->x = x; p->z = z; p->y = 0; p->yaw = yaw; p->scale = scale; p->zone = 0; p->tint = (U8)h; p->big = 0;
+}
 static void scene_dig(Scene *s, U32 seed, U32 descent, U32 depth)
 {
     Build b; U32 x, z, i, k, side; const ThemeLook *t = &THEMES[descent]; Dig *d = &s->dig;
@@ -244,14 +250,21 @@ static void scene_dig(Scene *s, U32 seed, U32 descent, U32 depth)
             F32 r = hash01(hash2(h, side)), px, pz; Prop *p; U32 kind; static const U8 kinds[DESCENT_COUNT][6] = { { PROP_COLUMN, PROP_CRATE, PROP_STONE, PROP_CRATE, PROP_MUSHROOM, PROP_ROCK }, { PROP_CRYSTAL_SMALL, PROP_CRYSTAL_SMALL, PROP_CRYSTAL, PROP_ROCK, PROP_CRATE, PROP_RIB }, { PROP_REED, PROP_COLUMN, PROP_STONE, PROP_REED, PROP_CRATE, PROP_DEADTREE }, { PROP_SLAG, PROP_ROCK, PROP_SLAG, PROP_COLUMN, PROP_VENT, PROP_CRYSTAL_SMALL } };
             if (d->open[(S32)z + sz[side]][(S32)x + sx[side]]) continue;
             px = ((F32)x + 0.5f) * DIG_CELL; pz = ((F32)z + 0.5f) * DIG_CELL;
+            if (((x + z) & 1u) && s->dig_theme != DESCENT_VAULT) dig_put(s, MORE_PILASTER, px + (F32)sx[side] * 1.95f + (F32)sz[side] * 2, pz + (F32)sz[side] * 1.95f - (F32)sx[side] * 2, atan2f(-(F32)sx[side], -(F32)sz[side]), 1, h);
             if (((x + z) % 3u) == 0 && s->dig_lamp_count < 80u)       /* a light on the wall */
             {
-                Lamp *l = &s->dig_lamps[s->dig_lamp_count++]; F32 w = 0.7f + 0.3f * hash01(h); l->x = px + (F32)sx[side] * 1.72f; l->z = pz + (F32)sz[side] * 1.72f; l->y = 2.9f; l->radius = 12; l->r = t->lamp[0] / 255.0f * w; l->g = t->lamp[1] / 255.0f * w; l->b = t->lamp[2] / 255.0f * w; continue;
+                dig_put(s, MORE_SCONCE, px + (F32)sx[side] * 2.0f, pz + (F32)sz[side] * 2.0f, atan2f(-(F32)sx[side], -(F32)sz[side]), 1, h);
+                Lamp *l = &s->dig_lamps[s->dig_lamp_count++]; F32 w = 0.7f + 0.3f * hash01(h); l->x = px + (F32)sx[side] * 1.5f; l->z = pz + (F32)sz[side] * 1.5f; l->y = 2.95f; l->radius = 12; l->r = t->lamp[0] / 255.0f * w; l->g = t->lamp[1] / 255.0f * w; l->b = t->lamp[2] / 255.0f * w; continue;
             }
+            if (r > 0.86f) { dig_put(s, s->dig_theme == DESCENT_VAULT ? MORE_CANDLES : MORE_BANNER, px + (F32)sx[side] * (s->dig_theme == DESCENT_VAULT ? 1.6f : 2.0f), pz + (F32)sz[side] * (s->dig_theme == DESCENT_VAULT ? 1.6f : 2.0f), atan2f(-(F32)sx[side], -(F32)sz[side]), 1, h); continue; }
+            if (r > 0.76f) { dig_put(s, MORE_CANDLES, px + (F32)sx[side] * 1.65f, pz + (F32)sz[side] * 1.65f, (F32)h, 1, h); continue; }
+            if (r > 0.62f) { dig_put(s, MORE_RUBBLE, px + (F32)sx[side] * 1.4f, pz + (F32)sz[side] * 1.4f, (F32)(h % 7u), 0.8f + r * 0.5f, h); continue; }
             if (r > 0.30f || s->dig_prop_count == COUNT_OF(s->dig_props)) continue;
             kind = kinds[descent][(U32)(r * 20.0f) % 6u]; p = &s->dig_props[s->dig_prop_count++]; p->kind = (U8)kind; p->x = px + (F32)sx[side] * 1.9f + (sz[side] ? (hash01(h + 9u) - 0.5f) * 3.0f : 0); p->z = pz + (F32)sz[side] * 1.9f + (sx[side] ? (hash01(h + 9u) - 0.5f) * 3.0f : 0); p->y = 0; p->yaw = 6.28f * hash01(h + 2u); p->scale = (kind == PROP_COLUMN ? 0.6f : kind == PROP_CRYSTAL || kind == PROP_SLAG || kind == PROP_ROCK ? 0.45f : kind == PROP_DEADTREE ? 0.5f : 0.7f) * (0.8f + 0.5f * hash01(h + 3u)); p->zone = 0; p->tint = (U8)h; p->big = 0;
         }
     }
+    for (i = 0; i < d->room_count; i++) dig_put(s, MORE_CHANDELIER, room_x(&d->rooms[i]), room_z(&d->rooms[i]), (F32)i, d->rooms[i].kind == ROOM_END || d->rooms[i].kind == ROOM_LEADER ? 1.15f : 1.0f, i);
+    for (i = 0; i < d->room_count && s->dig_lamp_count < 80u; i++) { const Room *r = &d->rooms[i]; Lamp *l = &s->dig_lamps[s->dig_lamp_count++]; l->x = room_x(r); l->z = room_z(r); l->y = 4.4f; l->radius = 15; l->r = t->lamp[0] / 230.0f; l->g = t->lamp[1] / 230.0f; l->b = t->lamp[2] / 230.0f; }
     for (i = 0; i < d->room_count; i++) if (d->rooms[i].kind == ROOM_END || d->rooms[i].kind == ROOM_LEADER) { const Room *r = &d->rooms[i]; for (k = 0; k < 4u && s->dig_lamp_count < 80u; k++) { Lamp *l = &s->dig_lamps[s->dig_lamp_count++]; F32 a = 0.785f + 1.5708f * (F32)k; l->x = room_x(r) + sinf(a) * 6; l->z = room_z(r) + cosf(a) * 6; l->y = 4.6f; l->radius = 16; l->r = t->lamp[0] / 255.0f; l->g = t->lamp[1] / 255.0f; l->b = t->lamp[2] / 255.0f; } }
 }
 
@@ -371,7 +384,7 @@ static void scene_collect(Scene *s, const View *v, F32 x, F32 z, F32 sight)
     const Island *is = s->island; U32 i, cx, cz, at[MORE_COUNT + 1u]; F32 flicker = 0.9f + 0.1f * sinf(v->time * 11.0f) * sinf(v->time * 7.3f);
     if (s->inside)
     {
-        for (i = 0; i < s->dig_prop_count; i++) { const Prop *p = &s->dig_props[i]; if (dist2(p->x, p->z, v->eye.x, v->eye.z) < 90 * 90 && view_sees(v, p->x, p->y + 2, p->z, 5)) scene_put(s, p->kind, prop_instance(p)); }
+        for (i = 0; i < s->dig_prop_count; i++) { const Prop *p = &s->dig_props[i]; if ((p->kind == MORE_PILASTER || p->kind == MORE_BANNER) && dist2(p->x, p->z, v->eye.x, v->eye.z) < 3.0f * 3.0f) continue; if (dist2(p->x, p->z, v->eye.x, v->eye.z) < 90 * 90 && view_sees(v, p->x, p->y + 2, p->z, 5)) scene_put(s, p->kind, prop_instance(p)); }
         for (i = 0; i < s->dig_lamp_count; i++) { const Lamp *l = &s->dig_lamps[i]; scene_lamp(s, l->x, l->y, l->z, l->radius, l->r * 1.7f * flicker, l->g * 1.7f * flicker, l->b * 1.7f * flicker); }
         return;
     }
@@ -385,6 +398,8 @@ static void scene_collect(Scene *s, const View *v, F32 x, F32 z, F32 sight)
         for (i = from; i < to; i++)
         {
             const Prop *p = &is->props[i]; U32 kind = p->kind;
+            /* the eye may back into a tree or a rock; then it is better not there */
+            if (d < 40 && PROP_RADIUS[kind] > 0 && kind != PROP_HOUSE && kind != PROP_TOWER && kind != PROP_BELLTOWER && dist2(p->x, p->z, v->eye.x, v->eye.z) < powf(PROP_RADIUS[kind] * p->scale + 1.0f, 2)) continue;
             if (d > PROP_SIGHT[kind] * sight * (0.7f + 0.3f * p->scale)) continue;
             if (d > 62.0f * sight) kind = kind == PROP_PINE ? MORE_PINE_FAR : kind == PROP_BIRCH ? MORE_BIRCH_FAR : kind == PROP_THISTLE ? MORE_THISTLE_FAR : kind;
             scene_put(s, kind, prop_instance(p));
@@ -489,7 +504,7 @@ static void scene_draw(Scene *s, Gfx *g, const Stage *st, F32 px, F32 py, F32 pz
     const View *v = &g->v;
     s->seen_chunks = 0;
     rlEnableDepthTest(); rlEnableDepthMask(); rlDisableColorBlend(); rlEnableBackfaceCulling();
-    if (s->inside) { shade_use(g, SH_TERRAIN); shade_vec4(g, SH_TERRAIN, UN_A, 1, 0, 0, 0); rlEnableVertexArray(s->dig_mesh.vao); rlDrawVertexArray(0, (int)s->dig_mesh.count); rlDisableVertexArray(); g->draws++; g->triangles += s->dig_mesh.count / 3u; }
+    if (s->inside) { shade_use(g, SH_TERRAIN); { static const F32 mason[DESCENT_COUNT] = { 1.0f, 0.0f, 0.9f, 0.75f }; shade_vec4(g, SH_TERRAIN, UN_A, 1, mason[s->dig_theme], 0, 0); } rlEnableVertexArray(s->dig_mesh.vao); rlDrawVertexArray(0, (int)s->dig_mesh.count); rlDisableVertexArray(); g->draws++; g->triangles += s->dig_mesh.count / 3u; }
     draw_parts(s, g, st, SH_PART);
     rlDisableBackfaceCulling(); draw_props(s, g, SH_PROP, 0, 0, 0);
     if (s->grass_count)

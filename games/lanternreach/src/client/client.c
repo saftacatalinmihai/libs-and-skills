@@ -41,6 +41,10 @@ static void app_begin(App *a)
     a->socket = -1; a->bag_pick = -1; if (store_settings_read(save_path("settings.marshal"), &a->settings) != 1) { memset(&a->settings, 0, sizeof a->settings); a->settings.sound = 0.7f; a->settings.music = 0.5f; a->settings.turn = 0.5f; a->settings.scale = 1; a->settings.flags = 1; }
     if (a->settings.scale < 0.5f) a->settings.scale = 1;
 #if defined(PLATFORM_WEB)
+    /* a page that a server handed out knows its server */
+    if (!a->settings.server[0] || !strcmp(a->settings.server, "localhost")) EM_ASM({ if (Module.server) stringToUTF8(Module.server, $0, $1); }, a->settings.server, (int)sizeof a->settings.server);
+#endif
+#if defined(PLATFORM_WEB)
     tune_open(&a->tuner, "/save/view.marshal");
 #else
     { char path[600]; snprintf(path, sizeof path, "%sview.marshal", GetApplicationDirectory()); tune_open(&a->tuner, path); }
@@ -118,7 +122,7 @@ static void app_end(App *a) { net_close(a); settings_save(a); }
 /* ---- for host.c ---- */
 size_t app_size(void) { return sizeof(App); }
 void app_open(void *state) { app_begin(state); }
-void app_frame(void *state, U32 reloads, const char *status) { App *a = state; if (reloads != a->reloads) { a->reloads = reloads; tune_refresh(&a->tuner); a->ui.built_scale = 0; } if (status) text_copy(a->status, sizeof a->status, status); app_step(a); }
+void app_frame(void *state, U32 reloads, const char *status) { App *a = state; if (reloads != a->reloads) { a->reloads = reloads; tune_refresh(&a->tuner); gfx_shades(&a->gfx); a->ui.built_scale = 0; } if (status) text_copy(a->status, sizeof a->status, status); app_step(a); }
 void app_close(void *state) { app_end(state); }
 
 #if !defined(LR_LIBRARY)

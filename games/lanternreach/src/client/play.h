@@ -35,7 +35,7 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_SEALED: t = "Sealed until the leaders here fall"; break; case NOTE_NO_STAG: t = "You have no stag yet. A quest at level 6 leads to one"; break; case NOTE_FACING: t = "Face your target"; break;
     case NOTE_INVITED: s = S_READY; t = a->frame.invite_kind ? TextFormat("%s challenges you", a->frame.invite) : "Somebody invites you to a company"; c = C_BLUE; break;
     case NOTE_JOINED: s = S_READY; t = "The company grows"; c = C_BLUE; break; case NOTE_LEFT: s = S_CLOSE; t = "Somebody left the company"; c = C_BLUE; break;
-    case NOTE_LEARNED: s = S_DONE; t = "Learned"; c = C_GREEN; break; case NOTE_LAMP: s = S_CHIME; t = TextFormat("Your candle now leads to %s", PLACES[(U32)v % PLACE_COUNT].name); c = C_GOLD; break;
+    case NOTE_LEARNED: s = S_DONE; t = "Talent chosen"; c = C_GREEN; break; case NOTE_LAMP: s = S_CHIME; t = TextFormat("Your candle now leads to %s", PLACES[(U32)v % PLACE_COUNT].name); c = C_GOLD; break;
     case NOTE_STRONGER: s = S_RARE; t = v ? TextFormat("Strengthened to +%d", v) : "Reforged"; c = C_GREEN; break;
     case NOTE_DUEL: s = S_WARN; big_show(a, C_RED, "Duel!", "First to fall loses. Nobody dies"); sound_play(&a->sound, s, 0.7f, 0); return;
     case NOTE_DUEL_WON: s = v ? S_LOST : S_DONE; big_show(a, v ? C_RED : C_GOLD, v ? "You yield" : "You win the duel", ""); sound_play(&a->sound, s, 0.7f, 0); return;

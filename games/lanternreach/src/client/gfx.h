@@ -286,14 +286,19 @@ static void part_attributes(U32 offset)
     for (i = 0; i < 2u; i++) { rlSetVertexAttribute(6 + i, 4, RL_UNSIGNED_BYTE, 1, sizeof(Part), (int)(offset + 48u + i * 4u)); rlEnableVertexAttribute(6 + i); rlSetVertexAttributeDivisor(6 + i, 1); }
 }
 
-static void gfx_init(Gfx *g)
+static void gfx_shades(Gfx *g)      /* also after the code was swapped, so that a changed shader shows */
 {
-    static const Vert corners[6] = { { -1, -1, 0, { 0 }, { 0 } }, { 1, -1, 0, { 0 }, { 0 } }, { 1, 1, 0, { 0 }, { 0 } }, { -1, -1, 0, { 0 }, { 0 } }, { 1, 1, 0, { 0 }, { 0 } }, { -1, 1, 0, { 0 }, { 0 } } };
+    U32 i; for (i = 0; i < SH_COUNT; i++) if (g->shades[i].id) { rlUnloadShaderProgram(g->shades[i].id); g->shades[i].id = 0; }
     shade_make(&g->shades[SH_TERRAIN], VS_TERRAIN, FS_TERRAIN, "terrain"); shade_make(&g->shades[SH_PROP], VS_PROP, FS_PROP, "prop"); shade_make(&g->shades[SH_PART], VS_PART, FS_PART, "part");
     shade_make(&g->shades[SH_GRASS], VS_GRASS, FS_GRASS, "grass"); shade_make(&g->shades[SH_WATER], VS_WATER, FS_WATER, "water"); shade_make(&g->shades[SH_SKY], VS_SKY, FS_SKY, "sky");
     shade_make(&g->shades[SH_SPRITE], VS_SPRITE, FS_SPRITE, "sprite"); shade_make(&g->shades[SH_DECAL], VS_DECAL, FS_DECAL, "decal");
     shade_make(&g->shades[SH_SHADOW_TERRAIN], VS_SHADOW_TERRAIN, FS_NOTHING, "terrain shadow"); shade_make(&g->shades[SH_SHADOW_PROP], VS_SHADOW_PROP, FS_NOTHING, "prop shadow"); shade_make(&g->shades[SH_SHADOW_PART], VS_SHADOW_PART, FS_NOTHING, "part shadow");
     shade_make(&g->shades[SH_BRIGHT], VS_SCREEN, FS_BRIGHT, "bright"); shade_make(&g->shades[SH_BLUR], VS_SCREEN, FS_BLUR, "blur"); shade_make(&g->shades[SH_FINAL], VS_SCREEN, FS_FINAL, "final");
+}
+static void gfx_init(Gfx *g)
+{
+    static const Vert corners[6] = { { -1, -1, 0, { 0 }, { 0 } }, { 1, -1, 0, { 0 }, { 0 } }, { 1, 1, 0, { 0 }, { 0 } }, { -1, -1, 0, { 0 }, { 0 } }, { 1, 1, 0, { 0 }, { 0 } }, { -1, 1, 0, { 0 }, { 0 } } };
+    gfx_shades(g);
     g->screen = buffer_make(corners, 6);
 }
 static void gfx_shadow_size(Gfx *g, U32 size)

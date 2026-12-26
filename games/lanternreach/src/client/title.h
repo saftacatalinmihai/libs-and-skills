@@ -41,7 +41,11 @@ static void title_pick(App *a)
     if (n && s->characters[a->slot % CHARACTER_MAX].name[0])
     {
         F32 cx = u->w * 0.62f; if (button(u, cx - 130, u->h - 74, 260, 48, "Light the lamp", 1) || (IsKeyPressed(KEY_ENTER) && !a->edit_server)) title_enter(a, a->slot, 0); text_mid(u, FONT_SMALL, cx, u->h - 22, FAINT, "Your own island, with a few fellow travellers");
-        cx = u->w - 170; if (u->w > 1000) { F32 by = u->h - 150; board(u, cx - 140, by, 290, 124, NULL); text_shadow(u, FONT_BOLD, cx - 124, by + 10, PAPER, "Play with others"); if (text_field(a, cx - 124, by + 34, 258, s->server, sizeof s->server, a->edit_server)) a->edit_server = 1; else if (u->pressed) a->edit_server = 0; if (!s->server[0] && !a->edit_server) text_shadow(u, FONT_TEXT, cx - 112, by + 41, FAINT, "server address"); if (button(u, cx - 124, by + 78, 258, 32, "Join", s->server[0] != 0)) { a->save_settings = 1; title_enter(a, a->slot, 1); } }
+        cx = u->w - 170; { F32 by = u->w > 1000 ? u->h - 150 : 112; board(u, cx - 140, by, 290, 124, NULL); text_shadow(u, FONT_BOLD, cx - 124, by + 10, PAPER, "Play with others"); if (text_field(a, cx - 124, by + 34, 258, s->server, sizeof s->server, a->edit_server)) {
+#if defined(PLATFORM_WEB)
+            if (a->touch) web_ask("Server address", s->server, sizeof s->server); else
+#endif
+            a->edit_server = 1; } else if (u->pressed) a->edit_server = 0; if (!s->server[0] && !a->edit_server) text_shadow(u, FONT_TEXT, cx - 112, by + 41, FAINT, "server address"); if (button(u, cx - 124, by + 78, 258, 32, "Join", s->server[0] != 0)) { a->save_settings = 1; title_enter(a, a->slot, 1); } }
     }
     if (a->net_text[0]) text_mid(u, FONT_LARGE, u->w * 0.62f, u->h - 112, BAD, a->net_text);
 }
@@ -68,5 +72,5 @@ static void title_create(App *a)
 static void title_stage(App *a, F32 *sx, F32 *sz)
 {
     Stage *s = &a->stage; const Character *c = &a->settings.characters[a->slot % CHARACTER_MAX]; F32 x = PLACES[AT_TALLOWMERE].x + 6, z = PLACES[AT_TALLOWMERE].z + 9, y = island_height(a->island, x, z); Moves m; int create = a->mode == MODE_CREATE; U32 class_id = create ? a->create_class : c->class_id; Outfit o;
-    s->count = 0; *sx = x; *sz = z; if (!create && !c->name[0]) return; o = outfit_player(class_id % CLASS_COUNT, create ? a->create_look : c->look, create ? 0 : c->level > 14u ? 3u : c->level > 6u ? 2u : 0, create ? 0 : c->level > 14u ? 3u : c->level > 6u ? 2u : 0); memset(&m, 0, sizeof m); m.time = a->time; m.seed = 2; a->create_turn += a->dt * (create ? 0.35f : 0); biped_draw(s, m34_turn_y(m34_move(m34_one(), x, y, z), PI_F + (create && class_id == CLASS_BULWARK ? 1.0f : -0.35f) + (create ? 0.5f * sinf(a->create_turn) : 0.3f * sinf(a->time * 0.2f))), &o, &m); scene_lamp(&a->scene, x + 1, y + 2, z - 1.6f, 9, 1.0f, 0.68f, 0.38f);
+    s->count = 0; *sx = x; *sz = z; if (!create && !c->name[0]) return; o = outfit_player(class_id % CLASS_COUNT, create ? a->create_look : c->look, create ? 0 : c->level > 14u ? 3u : c->level > 6u ? 2u : 0, create ? 0 : c->level > 14u ? 3u : c->level > 6u ? 2u : 0); memset(&m, 0, sizeof m); m.time = a->time; m.seed = 2; a->create_turn += a->dt * (create ? 0.35f : 0); biped_draw(s, m34_turn_y(m34_move(m34_one(), x, y, z), PI_F + (class_id == CLASS_BULWARK ? 1.15f : -0.35f) + (create ? 0.4f * sinf(a->create_turn) : 0.3f * sinf(a->time * 0.2f))), &o, &m); scene_lamp(&a->scene, x + 1, y + 2, z - 1.6f, 9, 1.0f, 0.68f, 0.38f);
 }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lanternreach</title>
+<meta name="description" content="A small online role-playing world: an island whose lamps went out, four callings, five lands, and stairs that lead somewhere else every time.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14101c">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; position: fixed; overflow: hidden; background: #14101c; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; outline: none; }
+  #wait { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: radial-gradient(circle at 50% 42%, #3a2832 0, #14101c 46%); color: #f3e6cc; font: 17px/1.5 Georgia, serif; text-align: center; transition: opacity .7s; }
+  #wait.gone { opacity: 0; pointer-events: none; }
+  #wait b { font-size: 40px; font-weight: 400; letter-spacing: .04em; color: #ffc06a; }
+  #flame { width: 18px; height: 30px; border-radius: 50% 50% 46% 46% / 68% 68% 32% 32%; background: radial-gradient(circle at 50% 75%, #fff4cf, #ffb648 55%, #e8662a); box-shadow: 0 0 46px 16px #ff9a3c66; animation: burn 1.3s ease-in-out infinite alternate; }
+  @keyframes burn { from { transform: scale(1, .92) rotate(-2deg); } to { transform: scale(.93, 1.08) rotate(2deg); } }
+  @media (prefers-reduced-motion: reduce) { #flame { animation: none; } #wait { transition: none; } }
+  #wait p { margin: 0; max-width: 34em; padding: 0 20px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<div id="wait" role="status"><div id="flame"></div><b>Lanternreach</b><p id="words">Lighting the lamps</p></div>
+<script>
+  var words = document.getElementById('words'), wait = document.getElementById('wait');
+  function sorry(text) { wait.classList.remove('gone'); document.getElementById('flame').style.display = 'none'; words.textContent = text; }
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    server: /^https?:$/.test(location.protocol) && !/claude/.test(location.hostname) ? location.host : '',
+    onAbort: function () { sorry('The game stopped. Loading the page again brings it back, and your hero with it.'); },
+    /* called by the page's program before it reads anything: saves live in the browser's own store,
+       and where a page may not have one the game still plays, it just forgets */
+    openSaves: function () {
+      var begun = false, begin = function (kept) { if (begun) return; begun = true; Module.saveKept = kept; _web_ready(); };
+      try { FS.mkdir('/save'); } catch (e) { }
+      try {
+        if (!window.indexedDB) throw 0;
+        FS.mount(IDBFS, {}, '/save');
+        setTimeout(function () { begin(false); }, 4000);
+        FS.syncfs(true, function (e) { begin(!e); });
+      } catch (e) { begin(false); }
+    },
+    shown: function () { wait.classList.add('gone'); Module.canvas.focus(); }
+  };
+  (function () {
+    var c = document.createElement('canvas');
+    if (!c.getContext('webgl2')) { sorry('This game needs WebGL 2, which this browser does not offer.'); Module.canvas = null; Module.noInitialRun = true; }
+  })();
+  function leaving() { if (typeof _web_leaving === 'function' && Module.calledRun) try { _web_leaving(); } catch (e) { } }
+  addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) leaving(); });
+  /* the page must not scroll or change tab focus under the game's keys */
+  addEventListener('keydown', function (e) { if (['Tab', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F5', 'F10', '/', "'"].indexOf(e.key) >= 0 && !e.ctrlKey && !e.metaKey) e.preventDefault(); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

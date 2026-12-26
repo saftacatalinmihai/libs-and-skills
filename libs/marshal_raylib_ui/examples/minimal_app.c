@@ -1,8 +1,8 @@
 /*
  * minimal_app.c - Minimal hot-reloadable Marshal + marshal_raylib_ui.h starter
  *
- * Build into build/libmarshal_app.so with:
- *   gcc -g -O0 -w -I. -fPIC -shared minimal_app.c -o build/libmarshal_app.so -lm
+ * From the libs-and-skills root, run make ui, then ./build/marshal_raylib_ui.
+ * Edit libs/marshal_raylib_ui/examples/minimal_app.c and press F6 to reload.
  */
 
 #include <math.h>
@@ -104,9 +104,7 @@ static bool autosave_config(MarshalHandleHeader *h, const MarshalUiState *ui)
     snprintf(cfg_path, sizeof(cfg_path), "%s%s", GetApplicationDirectory(), ui->config_filename);
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", cfg_path);
     bool ok = marshal_handle_write_to_file(h, tmp_path) ? true : false;
-    if (ok && rename(tmp_path, cfg_path) != 0)
-        ok = marshal_handle_write_to_file(h, cfg_path) ? true : false;
-    return ok;
+    return ok && rename(tmp_path, cfg_path) == 0;
 }
 
 /* ---------- 4. Hot-Reload Entrypoints ---------- */
@@ -125,6 +123,14 @@ void app_frame(AppState *state)
     int sw = GetScreenWidth();
     int sh = GetScreenHeight();
     float dt = fminf(GetFrameTime(), 0.05f);
+
+    /* Module statics reset on dlopen. Migrate the live config once per reload. */
+    static int applied_reload = 0;
+    if (applied_reload != state->reload_count)
+    {
+        ensure_config_members(h);
+        applied_reload = state->reload_count;
+    }
 
     /* Periodic auto-save every 5s */
     g_save_timer += dt;

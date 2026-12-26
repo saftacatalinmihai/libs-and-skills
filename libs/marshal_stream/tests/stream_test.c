@@ -431,6 +431,77 @@ static void test_transport_agnostic_session(void)
     free(c3_mem);
 }
 
+/* A key must reach the client before it is refreshed, even with a short history.
+   Then disconnect after the host has grouped the peer for the next delta. */
+static void test_publish_progress(MsU32 history, MsU32 datagram)
+{
+    static MsU8 frame[32768];
+    MsU8 input[64], got[64], packet[MS_DATAGRAM];
+    MsSessionConfig cfg;
+    MsSession *host, *client;
+    MsAddress ha = ms_address_opaque_make(1u);
+    MsAddress ca = ms_address_opaque_make(2u);
+    MsAddress to;
+    MsU32 t, length;
+    MsU64 size;
+
+    ms_session_config_init(&cfg);
+    cfg.frame_size = (MsU32)sizeof frame;
+    cfg.history_count = history;
+    cfg.use_zstd = 0;
+    cfg.slot_count = 2u;
+
+    cfg.datagram_max = MS_HEADER_BYTES + 64u;
+    cfg.input_size = 65u;
+    assert(ms_session_memory_size(&cfg) == 0u);
+    cfg.role = MS_ROLE_CLIENT;
+    cfg.input_size = MS_INPUT_MAX;
+    assert(ms_session_memory_size(&cfg) == 0u);
+
+    cfg.datagram_max = datagram;
+    cfg.input_size = (MsU32)sizeof input;
+    size = ms_session_memory_size(&cfg);
+    client = ms_session_init(malloc((size_t)size), size, &cfg);
+    cfg.role = MS_ROLE_HOST;
+    size = ms_session_memory_size(&cfg);
+    host = ms_session_init(malloc((size_t)size), size, &cfg);
+    assert(host != NULL && client != NULL);
+    ms_session_client_server_set(client, &ha);
+    memset(input, 0x5a, sizeof input);
+    memset(frame, 0x33, sizeof frame);
+    ms_session_client_input_queue(client, input);
+    pump_packets(client, &ca, host, &ha, 0.0, 0, 0, NULL);
+    pump_packets(host, &ha, client, &ca, 0.0, 0, 0, NULL);
+
+    for (t = 1u; t <= history / 2u; t++)
+    {
+        double now = (double)t / 60.0;
+        ms_session_client_input_queue(client, input);
+        pump_packets(client, &ca, host, &ha, now, 0, 0, NULL);
+        ms_session_time_advance(host, now);
+        assert(ms_session_host_input_get(host, 1u, got) != 0u);
+        assert(memcmp(input, got, sizeof got) == 0);
+        ms_session_host_publish(host, frame);
+        pump_packets(host, &ha, client, &ca, now, 0, 1, NULL);
+    }
+    assert(ms_session_stats_get(client).tick == 1u);
+    assert(memcmp(ms_session_client_frame_latest(client), frame, sizeof frame) == 0);
+
+    ms_session_client_input_queue(client, input);
+    pump_packets(client, &ca, host, &ha, 0.1, 0, 0, NULL);
+    frame[0]++;
+    ms_session_host_publish(host, frame);
+    assert(host->group_heads[history / 2u] == 1u);
+    ms_session_client_disconnect_queue(client);
+    pump_packets(client, &ca, host, &ha, 0.2, 0, 0, NULL);
+    assert(!ms_session_packet_pop(host, &to, packet, MS_DATAGRAM, &length));
+
+    ms_session_destroy(host);
+    ms_session_destroy(client);
+    free(host);
+    free(client);
+}
+
 /* ---- Layer 3: Session helpers ---- */
 
 static void test_session_helpers(void)
@@ -666,6 +737,8 @@ static void test_fuzz_untrusted_input(void)
     host_cfg.input_size = 16u;
     host_cfg.slot_count = 8u;
     host_cfg.random_seed = 777u;
+    host_cfg.datagram_max = MS_HEADER_BYTES + 216u;
+    host_cfg.use_zstd = 0;
 
     client_cfg = host_cfg;
     client_cfg.role = MS_ROLE_CLIENT;
@@ -701,7 +774,7 @@ static void test_fuzz_untrusted_input(void)
     for (iter = 0u; iter < 20000u; iter++)
     {
         MsAddress fake = ms_address_opaque_make((iter & 7u) == 0u ? 1u : (MsU64)(iter % 13u));
-        len = test_rng_next(&rng) % (MS_DATAGRAM + 8u);
+        len = test_rng_next(&rng) % (host_cfg.datagram_max + 8u);
         for (i = 0u; i < len; i++) fuzz_pkt[i] = (MsU8)(test_rng_next(&rng) & 0xffu);
         if (len >= MS_HEADER_BYTES && (iter & 1u) == 0u)
         {
@@ -709,7 +782,7 @@ static void test_fuzz_untrusted_input(void)
             ms_internal_u32_write_le(fuzz_pkt + 4, 0x55aa55aau);
             if ((iter & 3u) == 0u)
             {
-                /* Inject valid client nonce/session/slot to hammer deep reassembly & decode paths. */
+                /* Inject valid client nonce/session/slot to exercise header validation. */
                 ms_internal_u32_write_le(fuzz_pkt + 8, (MsU32)MS_PKT_STATE);
                 ms_internal_u32_write_le(fuzz_pkt + 12, client->peers[0].nonce);
                 ms_internal_u32_write_le(fuzz_pkt + 16, client->peers[0].session);
@@ -720,8 +793,51 @@ static void test_fuzz_untrusted_input(void)
         (void)ms_session_packet_receive(client, &host_addr, fuzz_pkt, len, 1.0);
     }
 
-    /* Live confirmed client frame must still be valid (either untouched or decoded cleanly). */
-    assert(ms_session_client_frame_latest(client) != NULL);
+    assert(memcmp(ms_session_client_frame_latest(client), base, sizeof base) == 0);
+
+    /* Exercise real multipart deltas. Alternate valid changes with a damaged
+       final block, and verify a failed decode leaves the confirmed bytes intact. */
+    for (iter = 0u; iter < 512u; iter++)
+    {
+        MsU8 input[16], packet[MS_DATAGRAM];
+        MsAddress to;
+        MsU32 before = ms_session_stats_get(client).tick;
+        MsU32 changed = 16u + test_rng_next(&rng) % 8u;
+        MsU32 parts = 0u;
+        int reject = (iter & 1u) == 0u;
+        double now = 2.0 + (double)iter / 60.0;
+
+        memcpy(out, base, sizeof out);
+        for (i = 0u; i < changed; i++)
+            out[i * MS_BLOCK_SIZE] ^= (MsU8)(1u + test_rng_next(&rng) % 255u);
+        memset(input, 0, sizeof input);
+        ms_session_time_advance(client, now);
+        ms_session_client_input_queue(client, input);
+        pump_packets(client, &peer_addr, host, &host_addr, now, 0, 0, NULL);
+        ms_session_time_advance(host, now);
+        ms_session_host_publish(host, out);
+        while (ms_session_packet_pop(host, &to, packet, MS_DATAGRAM, &len))
+        {
+            MsWireHeader header;
+            int accepted;
+            ms_internal_header_unpack(&header, packet);
+            assert(header.base == before && header.part == parts);
+            if (parts == 0u) assert(packet[MS_HEADER_BYTES] == MS_WIRE_BLOCKS);
+            if (parts == 1u && reject)
+            {
+                /* The last 18 bytes hold the index and data of the final block. */
+                assert(len >= MS_HEADER_BYTES + 2u + MS_BLOCK_SIZE);
+                ms_internal_u16_write_le(packet + len - MS_BLOCK_SIZE - 2u, 0u);
+            }
+            accepted = ms_session_packet_receive(client, &host_addr, packet, len, now);
+            assert(accepted == (parts == 0u || !reject));
+            parts++;
+        }
+        assert(parts == 2u && client->asm_received == parts);
+        if (!reject) memcpy(base, out, sizeof base);
+        assert(ms_session_stats_get(client).tick == (reject ? before : ms_session_stats_get(host).tick));
+        assert(memcmp(ms_session_client_frame_latest(client), base, sizeof base) == 0);
+    }
 
     ms_session_destroy(host);
     ms_session_destroy(client);
@@ -735,6 +851,8 @@ int main(void)
     test_range_coder();
     test_codec();
     test_transport_agnostic_session();
+    test_publish_progress(2u, MS_DATAGRAM);
+    test_publish_progress(4u, MS_HEADER_BYTES + 64u);
     test_session_helpers();
     test_udp_wrapper();
 #if defined(MARSHAL_STREAM_USE_MARSHAL)
@@ -742,9 +860,9 @@ int main(void)
 #endif
     test_fuzz_untrusted_input();
 #if defined(MARSHAL_STREAM_USE_MARSHAL)
-    puts("stream_test (C99 + Marshal): range coder, delta codec, transport-agnostic session, helpers, UDP, Marshal, and 30,000-iter ASan/UBSan fuzzing passed");
+    puts("stream_test (C99 + Marshal): range coder, delta codec, transport-agnostic session, helpers, UDP, Marshal, and 30,000 fuzz iterations + 512 multipart cases passed");
 #else
-    puts("stream_c89_test (strict C89): range coder, delta codec, transport-agnostic session, helpers, UDP, and 30,000-iter ASan/UBSan fuzzing passed");
+    puts("stream_test: range coder, delta codec, transport-agnostic session, helpers, UDP, and 30,000 fuzz iterations + 512 multipart cases passed");
 #endif
     return 0;
 }

@@ -48,7 +48,7 @@ Define these **before** `#include "marshal_stream.h"` in the single translation 
 - Addresses: `ms_address_init`, `ms_address_ipv4_make`, `ms_address_opaque_make`, `ms_address_equal`.
 - Lifecycle & sizing:
   - `ms_session_config_init(&cfg)` — explicitly sets defaults (`slot_count = 32`, `history_count = 32`, `datagram_max = 1200`, `input_timeout_seconds = 0.25f`, `peer_timeout_seconds = 4.0f`).
-  - `ms_session_memory_size(&cfg)` — exact flat byte size for `(role, frame_size, input_size, slot_count, history_count)`.
+  - `ms_session_memory_size(&cfg)` — exact flat byte size for `(role, frame_size, input_size, slot_count, history_count)`. Returns zero for invalid settings. Input must fit in one packet (`input_size <= datagram_max - MS_HEADER_BYTES`).
   - `ms_session_init(memory, memory_size, &cfg)` / `ms_session_destroy(session)` (only frees optional Zstd contexts; never frees `memory`).
   - `ms_session_is_compatible(session, schema_id, frame_size, input_size)` — call after `dlopen` hot reload.
   - `ms_session_client_server_set(session, &server_addr)`.

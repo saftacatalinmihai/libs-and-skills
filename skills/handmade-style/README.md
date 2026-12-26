@@ -45,6 +45,7 @@ The skill is plain markdown with no harness-specific tool names, so it should wo
 handmade-style/
   SKILL.md                 main instructions (frontmatter: name, description)
   references/
+    rules.md               detailed rules, language notes and review checklist
     patterns.md            compile-tested C: portability header, unsigned habits, arenas, String8, explicit init,
                            fat structs, nil structs, handles, IMGUI, compression, errors, SoA, unity build;
                            plus C++, Zig, Odin and Rust translations

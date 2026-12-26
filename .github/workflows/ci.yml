@@ -1,0 +1,59 @@
+name: C libraries
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  stream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+          - cc: clang
+            cxx: clang++
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libzstd-dev
+      - run: make -j2 CC=${{ matrix.cc }} CXX=${{ matrix.cxx }} test
+      - run: make CC=${{ matrix.cc }} bench
+      - if: matrix.cc == 'gcc'
+        run: make coverage
+
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: raysan5/raylib
+          ref: c1ab645ca298a2801097931d1079b10ff7eb9df8 # 5.5
+          path: build/raylib
+          persist-credentials: false
+      - name: Build raylib
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libx11-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev xvfb xauth xdotool
+          make -C build/raylib/src -j2 PLATFORM=PLATFORM_DESKTOP
+      - name: Compile the examples and reload the running app
+        env:
+          RAYLIB_CFLAGS: -Ibuild/raylib/src
+          RAYLIB_LIBS: build/raylib/src/libraylib.a -lGL -lX11 -lpthread -lrt
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          make -j2 ui-check ui
+          xvfb-run -a -s '-screen 0 1400x900x24' sh libs/marshal_raylib_ui/tests/reload.sh

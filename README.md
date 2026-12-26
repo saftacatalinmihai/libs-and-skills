@@ -46,8 +46,23 @@ Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
 make test       # strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
-make ui-check   # optional: syntax-check marshal_raylib_ui.h & examples (needs raylib headers)
+make coverage   # GCC and gcov, annotated output in build/coverage/
+make bench      # codec timings and estimated bandwidth with and without Zstd
+make ui-check   # optional syntax checks with raylib headers
+make run-ui     # build and launch the Linux demo with raylib 5.5
+make hot        # rebuild the running demo's module (also F6)
 ```
+
+See [stream sizing and benchmark methodology](libs/marshal_stream/README.md)
+and [Linux UI setup](libs/marshal_raylib_ui/README.md). Drag the ring, press
+**Tab** to see all controls, or [watch the short demo](libs/marshal_raylib_ui/media/demo.mp4).
+
+[![Marshal UI controls around a live ring simulation](libs/marshal_raylib_ui/media/controls.png)](libs/marshal_raylib_ui/README.md)
+
+## Compatibility
+
+Pin a commit until the first release. See the [versioning and compatibility policy](COMPATIBILITY.md)
+for release tags, wire compatibility and when to rebuild the host.
 
 ## Layout
 
@@ -57,7 +72,7 @@ libs-and-skills/
 │   ├── marshal_stream/
 │   │   ├── marshal_stream.h
 │   │   ├── README.md
-│   │   └── tests/stream_test.c
+│   │   └── tests/{stream_test.c,stream_bench.c}
 │   └── marshal_raylib_ui/
 │       ├── marshal_raylib_ui.h
 │       ├── marshal_hot_api.h
@@ -72,6 +87,7 @@ libs-and-skills/
 │       └── examples/minimal_multiplayer.c
 ├── vendor/
 │   └── marshal/
+├── COMPATIBILITY.md
 ├── Makefile
 ├── LICENSE
 └── README.md

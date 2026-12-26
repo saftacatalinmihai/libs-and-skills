@@ -11,7 +11,7 @@ import {
 import { createLists } from "./lists.js";
 import { runSliced } from "./slices.js";
 import { exportCsv, exportExchange, exportJson, importFile } from "./exchange.js";
-import { flushField, leftPanel, rightPanel } from "./panels.js";
+import { flushField, leftPanel, preventScroll, rightPanel } from "./panels.js";
 import { download, el, openDialog, openMenu, patch, toast } from "./dom.js";
 import { iconSvg } from "./icons.js";
 import { sampleOps } from "./sample.js";
@@ -102,6 +102,7 @@ function editor(id, key, wantedView) {
     lists: createLists(), found: null, finding: null, loaded: 0,
     ui: { left: "palette", right: "properties", search: "", open: new Set(["common", "business", "application", "technology"]), scroll: { views: 0, tree: 0 }, drawer: "" },
   };
+  app.touch = matchMedia("(pointer: coarse)").matches; // then follows what is really used
   let presence = null, renderWanted = false, logTimer = 0, findTimer = 0, opened = false;
 
   // ---- State changes ----
@@ -120,12 +121,15 @@ function editor(id, key, wantedView) {
     if (edge?.relation) return { table: "relation", id: edge.relation };
     return null;
   };
+  // On a small screen the panels are drawers: "left", "right" or "" for none. Wide screens show both.
+  app.setDrawer = (which) => { if (app.ui.drawer !== which) { app.ui.drawer = which; app.renderSoon(); } };
   app.focusConcept = (table, conceptId) => {
     const { model } = app.sync;
     const figure = figureOf(model, app.viewId, conceptId);
     app.select(figure ? [figure] : []);
     app.focus = { table, id: conceptId };
     app.ui.right = "properties";
+    app.ui.drawer = figure ? "" : "right";
     if (figure && !onScreen(figure)) app.canvas.fit(new Set([figure]));
     app.render();
   };
@@ -147,7 +151,7 @@ function editor(id, key, wantedView) {
     if (!onScreen(figure)) app.canvas.fit(new Set([figure]));
     return true;
   };
-  app.focusName = () => { app.ui.right = "properties"; app.render(); const input = document.getElementById("name-field"); input?.focus(); input?.select(); };
+  app.focusName = () => { app.ui.right = "properties"; app.ui.drawer = "right"; app.render(); const input = document.getElementById("name-field"); input?.focus(); input?.select(); };
 
   app.openView = (viewId, keepFollowing = false) => {
     if (viewId === app.viewId) return;
@@ -156,6 +160,7 @@ function editor(id, key, wantedView) {
     app.viewHash = viewId ? app.hashOf(viewId) : 0;
     app.selection = new Set();
     app.focus = null;
+    app.ui.drawer = "";
     app.setTool({ kind: "select" });
     app.canvas.viewChanged();
     if (!keepFollowing && app.canvas.following) app.canvas.follow(app.canvas.following);
@@ -201,7 +206,7 @@ function editor(id, key, wantedView) {
   }
   app.conceptItems = (table, conceptId) => [
     { label: "Show in a view", icon: () => iconSvg.ui("view"), run: () => { if (!app.reveal(conceptId)) toast("It is not in any view yet. Drag it onto a diagram."); } },
-    table === "element" && app.viewId ? { label: "Add to this view", icon: () => iconSvg.ui("plus"), run: () => app.canvas.place("existing:" + conceptId, app.canvas.centerWorld()) } : null,
+    table === "element" && app.viewId ? { label: "Add to this view", icon: () => iconSvg.ui("plus"), run: () => { app.setDrawer(""); app.canvas.place("existing:" + conceptId, app.canvas.centerWorld()); } } : null,
     { label: "Delete from model", icon: () => iconSvg.ui("trash"), run: () => { deleteConcepts(app, { [table + "s"]: [conceptId] }); toast("Deleted from the model and every view.", { label: "Undo", run: undo }); } },
   ].filter(Boolean);
   app.contextItems = (world) => {
@@ -224,7 +229,7 @@ function editor(id, key, wantedView) {
       !some && null,
       !some && { label: "Export view as PNG", run: exportPng },
       !some && { label: "Export view as SVG", run: exportSvg },
-    ].filter((item) => item !== false && item !== undefined);
+    ].filter((item) => item !== false && item !== undefined).map((item) => (app.touch && item ? { ...item, hint: "" } : item)); // shortcuts mean nothing to a finger
   };
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const keys = (letter) => (mac ? "⌘" : "Ctrl ") + letter;
@@ -292,6 +297,11 @@ function editor(id, key, wantedView) {
   function fileMenu(event) {
     const r = event.currentTarget.getBoundingClientRect(), { model } = app.sync;
     openMenu(r.left, r.bottom + 4, [
+      ...(matchMedia("(max-width: 900px)").matches ? [ // what the narrow bar may have no room for
+        { label: "Search", icon: () => iconSvg.ui("search"), run: searchEverything },
+        app.sync.canEdit() && { label: "Redo", icon: () => iconSvg.ui("redo"), disabled: app.sync.redoStack.length === 0, run: redo },
+        app.sync.canEdit() && { label: "Arrange automatically", icon: () => iconSvg.ui("arrange"), disabled: !app.viewId, run: arrange },
+        { label: "Help", icon: () => iconSvg.ui("help"), run: helpDialog }, null] : []).filter((item) => item !== false),
       { label: "All models", icon: () => iconSvg.ui("home"), run: () => { location.href = "/"; } },
       { label: "Import into this model…", icon: () => iconSvg.ui("file"), disabled: !app.sync.canEdit(), run: () => chooser.click() },
       { heading: "Export the model" },
@@ -328,14 +338,20 @@ function editor(id, key, wantedView) {
     dialog.querySelector("input").select();
   }
 
-  const helpDialog = () => openDialog("Help", el("div", { class: "help" }, [
+  const helpDialog = () => openDialog("Help", el("div", { class: "help" }, (app.touch ? [
+    ["Add an element", "Drag it out of the elements panel, or double-tap empty paper"], ["Select", "Tap it. For several, hold empty paper and drag a box"],
+    ["Move a figure", "Tap it first, then drag. Or hold it and drag"], ["Relate two elements", "Select one and drag a blue dot to the other"],
+    ["Add and relate in one go", "Drag a blue dot onto empty paper"], ["Nest", "Drop a figure on another"], ["Bend a line", "Select the line, then drag it. Drag its ends to reconnect"],
+    ["Rename", "Double-tap"], ["More actions", "Hold a figure or empty paper, then let go"], ["Move around", "Drag with one finger"], ["Zoom", "Pinch, or + and −"],
+    ["Fit to screen", "Tap the percentage"], ["Follow someone", "Tap their picture at the top"],
+  ] : [
     ["Add an element", "Drag it from the left, or double-click empty paper and type"], ["Relate two elements", "Select one and drag a blue dot to the other"],
     ["Add and relate in one go", "Drag a blue dot onto empty paper"], ["Nest", "Drop a figure on another. Hold Alt to keep it out"],
     ["Bend a line", "Drag the line. Drag its ends to reconnect"], ["Rename", "Double-click, or Enter"], ["Move around", "Scroll, or hold Space and drag"], ["Zoom", `${keys("scroll")}, or + and −`],
     ["Fit to screen", "F"], ["Ignore snapping", `Hold ${mac ? "⌘" : "Ctrl"} while dragging`], ["Move straight", "Hold Shift while dragging"], ["Nudge", "Arrow keys, Shift for bigger steps"],
     ["Search and commands", keys("K")], ["Undo, redo", `${keys("Z")}, ${mac ? "⇧⌘Z" : "Ctrl Y"}`], ["Copy, paste, duplicate", `${keys("C")}, ${keys("V")}, ${keys("D")}`],
     ["Remove from view", "Delete"], ["Delete from model", "Shift Delete"], ["Follow someone", "Click their picture at the top"],
-  ].map(([what, how]) => el("div", null, el("b", null, what), el("span", null, how)))), { wide: true });
+  ]).map(([what, how]) => el("div", null, el("b", null, what), el("span", null, how)))), { wide: true });
 
   function searchEverything() {
     const { model } = app.sync;
@@ -416,13 +432,28 @@ function editor(id, key, wantedView) {
       el("span", { class: "faces" }, others.map((p) => face(p, { "data-key": String(p.peer), title: `${p.name}${p.role === "view" ? " (viewing)" : ""}. Click to follow.`, "aria-pressed": String(app.canvas.following === p.peer), onclick: () => app.canvas.follow(p.peer) })),
         more > 0 && el("span", { class: "extra", title: `${app.peers.size.toLocaleString("en")} people are here` }, "+" + more), face(self, { "data-key": "me", title: `${self.name} (you). Click to change your name.`, onclick: personDialog })),
       el("button", { class: "primary", onclick: shareDialog }, "Share"),
-      el("button", { class: "tool only-small", "aria-label": "Properties", onclick: () => { app.ui.drawer = app.ui.drawer === "right" ? "" : "right"; app.render(); } }, iconSvg.ui("more")));
+      el("button", { class: "tool only-small", "aria-label": "Properties", onclick: () => { app.ui.drawer = app.ui.drawer === "right" ? "" : "right"; app.render(); } }, iconSvg.ui("sliders")));
   }
 
   const shell = {
     top: el("div", { class: "top" }), left: el("aside", { class: "left", "aria-label": "Views, elements and model" }),
-    middle: el("main", { class: "middle" }), right: el("aside", { class: "right", "aria-label": "Properties" }), corner: el("div", { class: "corner" }), hint: el("div", { class: "canvas-hint" }),
+    middle: el("main", { class: "middle" }), right: el("aside", { class: "right", "aria-label": "Properties" }), corner: el("div", { class: "corner" }), hint: el("div", { class: "canvas-hint" }), tools: el("div", { class: "touch-tools", role: "toolbar", "aria-label": "Selection" }),
   };
+  const cancelTool = () => app.touch && el("button", { onclick: () => app.setTool({ kind: "select" }) }, "Cancel");
+  // What a keyboard and a right click do elsewhere, within reach of a thumb.
+  function touchTools() {
+    if (!app.touch || app.tool.kind !== "select" || !app.sync.canEdit() || !app.viewId) return [];
+    if (app.selection.size === 0) return [el("button", { class: "only-small", onclick: () => { app.ui.left = "palette"; app.setDrawer("left"); } }, iconSvg.ui("plus"), "Add")];
+    const nodes = [...app.selection].filter((figure) => app.sync.model.node.has(figure));
+    const button = (icon, label, run) => el("button", { "aria-label": label, title: label, onclick: run }, iconSvg.ui(icon));
+    return [
+      nodes.length === 1 && nodes.length === app.selection.size && button("rename", "Rename", () => app.canvas.startRename(nodes[0])),
+      el("button", { class: "only-small", "aria-label": "Properties", title: "Properties", onclick: () => { app.ui.right = "properties"; app.setDrawer("right"); } }, iconSvg.ui("sliders")),
+      nodes.length > 0 && button("copy", "Duplicate as new elements", duplicate),
+      button("trash", "Remove from view", remove),
+      el("button", { "aria-label": "More actions", title: "More actions", onclick: (event) => { const r = event.currentTarget.getBoundingClientRect(); openMenu(r.left, r.top - 330, app.contextItems(null)); } }, iconSvg.ui("more")),
+    ].filter(Boolean);
+  }
   app.renderLeft = () => patch(shell.left, ...leftPanel(app));
   app.renderZoom = () => patch(shell.corner, el("button", { "aria-label": "Zoom out", onclick: () => app.canvas.zoomAt(1 / 1.25) }, "−"), el("button", { title: "Fit to screen (F)", onclick: () => app.canvas.fit() }, Math.round(app.canvas.zoom * 100) + "%"), el("button", { "aria-label": "Zoom in", onclick: () => app.canvas.zoomAt(1.25) }, "+"));
   app.render = () => {
@@ -438,12 +469,13 @@ function editor(id, key, wantedView) {
     patch(shell.right, ...rightPanel(app));
     const following = app.canvas.following ? app.peerInfo(app.canvas.following) : null;
     app.renderZoom();
+    patch(shell.tools, ...touchTools());
     const figures = sync.model.linked("node", "view", app.viewId), empty = app.viewId && (figures.length ?? figures.size) === 0;
     patch(shell.hint, following ? el("div", { class: "pill", style: `background:${following.color};color:${inkOn(following.color)}` }, `Following ${following.name}. Move the diagram to stop.`)
-      : app.tool.kind === "place" ? el("div", { class: "pill" }, "Click where it goes. Esc cancels.")
-      : app.tool.kind === "connect" ? el("div", { class: "pill" }, `Drag from one figure to another to add ${app.tool.relation.toLowerCase()}. Esc cancels.`)
+      : app.tool.kind === "place" ? el("div", { class: "pill" }, app.touch ? "Tap where it goes." : "Click where it goes. Esc cancels.", cancelTool())
+      : app.tool.kind === "connect" ? el("div", { class: "pill" }, `Drag from one figure to another to add ${app.tool.relation.toLowerCase()}.${app.touch ? "" : " Esc cancels."}`, cancelTool())
       : !app.viewId ? el("div", { class: "blank" }, el("p", null, "This model has no views."), sync.canEdit() && el("button", { class: "primary", onclick: app.newView }, "Add a view"))
-      : empty && sync.canEdit() ? el("div", { class: "blank" }, el("p", null, "Double-click to add the first element, or drag one from the left."))
+      : empty && sync.canEdit() ? el("div", { class: "blank" }, el("p", null, app.touch ? "Double-tap to add the first element, or drag one out of the elements panel." : "Double-click to add the first element, or drag one from the left."))
       : null);
   };
 
@@ -499,7 +531,8 @@ function editor(id, key, wantedView) {
   };
 
   app.canvas = createCanvas(app, shell.middle);
-  shell.middle.append(shell.hint, shell.corner);
+  shell.middle.append(shell.hint, shell.tools, shell.corner);
+  preventScroll(shell.left);
   root.replaceChildren(shell.top, shell.left, shell.middle, shell.right);
   root.className = "editor";
   app.render();

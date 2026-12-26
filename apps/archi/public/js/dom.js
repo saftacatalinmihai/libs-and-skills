@@ -57,13 +57,14 @@ export const closeMenu = () => closeOpenMenu?.();
 
 // items: { label, hint, icon, run, disabled } | { heading } | null for a divider.
 // With `search`, a text box filters the items; search(text) may add more.
-export function openMenu(x, y, items, { search = null, onClose = null, title = "" } = {}) {
+export function openMenu(x, y, items, { search = null, onClose = null, title = "", type = true } = {}) {
   closeMenu();
   const before = document.activeElement;
   let query = "", active = 0, shown = [], found = [], searching = null;
   // search(query, show) may call show(items) once or several times, and may return { stop }.
   const look = () => { searching?.stop?.(); found = []; searching = search?.(query, (list) => { found = list; if (box.isConnected) render(); }); };
-  const box = el("div", { class: "menu", role: "menu" });
+  // On a phone a menu is a sheet: at the bottom, or above the keyboard if it has a search field.
+  const box = el("div", { class: "menu" + (search ? " searchable" : ""), role: "menu" });
   const close = () => {
     closeOpenMenu = null;
     searching?.stop?.();
@@ -109,7 +110,7 @@ export function openMenu(x, y, items, { search = null, onClose = null, title = "
   const { width, height } = box.getBoundingClientRect();
   box.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
   box.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + "px";
-  (box.querySelector("input") ?? box).focus();
+  ((type && box.querySelector("input")) || box).focus({ preventScroll: true });
   addEventListener("pointerdown", outside, true);
   closeOpenMenu = close;
 }

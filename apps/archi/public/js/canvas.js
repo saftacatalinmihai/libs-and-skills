@@ -32,6 +32,8 @@ export function createCanvas(app, host) {
   let lift = null;                              // what is shown away from its saved place, see liftNow()
   let zoomedAt = 0, rush = true;                // when the zoom last changed; rush: paint a new view at once
   let action = null;                            // the gesture in progress
+  let touch = app.touch;                        // the last pointer was a finger: larger targets, other gestures
+  let holdTimer = 0, lastTap = null, preview = null;
   let hover = null, mouse = [0, 0], inside = false, spaceDown = false, guides = [], frameWanted = false, lastFrame = 0;
   let following = 0;                            // peer id whose screen we mirror
 
@@ -209,20 +211,21 @@ export function createCanvas(app, host) {
     if (action?.into) { const n = nodeNow(action.into); if (n) painter.path(rect(n.x, n.y, n.w, n.h), { fill: ACCENT, stroke: ACCENT, width: 2 * px, alpha: 0.18 }); }
     for (const [x0, y0, x2, y2] of guides) painter.path(`M${x0} ${y0}L${x2} ${y2}`, { stroke: "#e5484d", width: px });
     if (editable() && !action) {
+      const big = touch ? 1.7 : 1; // for a finger
       const one = singleNode();
       if (one && nodeNow(one)) {
         const n = nodeNow(one);
-        if (!n.round) for (const [hx, hy] of handles(n)) painter.path(rect(hx - 4 * px, hy - 4 * px, 8 * px, 8 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
+        if (!n.round) for (const [i, [hx, hy]] of handles(n).entries()) if (!touch || i % 2 === 0) painter.path(rect(hx - 4 * px * big, hy - 4 * px * big, 8 * px * big, 8 * px * big), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
       }
       const from = connectorNode(s);
       if (from) for (const [cx, cy] of connectors(from)) {
-        painter.path(circlePath(cx, cy, 7 * px), { fill: ACCENT, stroke: "#ffffff", width: 1.5 * px });
+        painter.path(circlePath(cx, cy, 7 * px * big), { fill: ACCENT, stroke: "#ffffff", width: 1.5 * px });
         painter.path(`M${cx - 3 * px} ${cy}H${cx + 3 * px}M${cx} ${cy - 3 * px}V${cy + 3 * px}`, { stroke: "#ffffff", width: 1.5 * px });
       }
       const edge = singleEdge() && s.edges.get(singleEdge());
       if (edge && !edge.hidden) {
-        for (const [bx, by] of edge.record.bends) painter.path(rect(bx - 4 * px, by - 4 * px, 8 * px, 8 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
-        for (const [ex, ey] of [edge.points[0], edge.points.at(-1)]) painter.path(circlePath(ex, ey, 5 * px), { fill: "#ffffff", stroke: ACCENT, width: 1.5 * px });
+        for (const [bx, by] of edge.record.bends) painter.path(rect(bx - 4 * px * big, by - 4 * px * big, 8 * px * big, 8 * px * big), { fill: "#ffffff", stroke: ACCENT, width: 1.2 * px });
+        for (const [ex, ey] of [edge.points[0], edge.points.at(-1)]) painter.path(circlePath(ex, ey, 5 * px * big), { fill: "#ffffff", stroke: ACCENT, width: 1.5 * px });
       }
     }
     if (action?.kind === "connect" || action?.kind === "reconnect") {
@@ -236,8 +239,12 @@ export function createCanvas(app, host) {
       painter.path(d, { fill: ACCENT, alpha: 0.08 });
       painter.path(d, { stroke: ACCENT, width: px });
     }
-    if (app.tool.kind === "place" && inside) {
-      const [w, h] = defaultSize(app.tool.type), [x, y] = toWorld(...mouse);
+    if (action?.held && !action.live) painter.path(circlePath(...action.start, 26 * px), { fill: ACCENT, stroke: ACCENT, width: 2 * px, alpha: 0.18 });
+    if (preview || (app.tool.kind === "place" && inside && !touch)) {
+      const type = preview?.type ?? app.tool.type, [x, y] = toWorld(...(preview?.at ?? mouse));
+      const [w, h] = defaultSize(type.startsWith("existing:") ? app.sync.model.element.get(type.slice(9))?.type ?? "" : type);
+      const into = nodeAt(s, x, y);
+      if (into && canContain(into)) painter.path(rect(into.x, into.y, into.w, into.h), { fill: ACCENT, stroke: ACCENT, width: 2 * px, alpha: 0.18 });
       painter.path(rect(snap(x - w / 2), snap(y - h / 2), w, h), { fill: ACCENT, stroke: ACCENT, width: px, alpha: 0.15 });
     }
     // In a crowd only pointers on screen are drawn, and names only while they can be told apart.
@@ -308,7 +315,7 @@ export function createCanvas(app, host) {
   const singleEdge = () => (app.selection.size === 1 && app.sync.model.edge.has([...app.selection][0]) ? [...app.selection][0] : null);
   const handles = (n) => [[n.x, n.y], [n.x + n.w / 2, n.y], [n.x + n.w, n.y], [n.x + n.w, n.y + n.h / 2], [n.x + n.w, n.y + n.h], [n.x + n.w / 2, n.y + n.h], [n.x, n.y + n.h], [n.x, n.y + n.h / 2]];
   const CURSORS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"];
-  const connectors = (n) => { const d = 20 / camera.zoom; return [[n.x + n.w + d, n.y + n.h / 2], [n.x + n.w / 2, n.y + n.h + d], [n.x - d, n.y + n.h / 2], [n.x + n.w / 2, n.y - d]]; };
+  const connectors = (n) => { const d = (touch ? 32 : 20) / camera.zoom; return [[n.x + n.w + d, n.y + n.h / 2], [n.x + n.w / 2, n.y + n.h + d], [n.x - d, n.y + n.h / 2], [n.x + n.w / 2, n.y - d]]; };
   const connectorNode = (s) => (app.tool.kind === "select" && singleNode() ? s.nodes.get(singleNode()) : null);
 
   function hit(px, py) {
@@ -316,18 +323,21 @@ export function createCanvas(app, host) {
     if (editable()) {
       const from = connectorNode(s);
       if (from) {
-        if (connectors(from).some((p) => near(p, 10))) return { kind: "connector", id: from.id };
-        if (!from.round) { const i = handles(from).findIndex((p) => near(p, 7)); if (i >= 0) return { kind: "handle", id: from.id, index: i }; }
+        if (connectors(from).some((p) => near(p, touch ? 20 : 10))) return { kind: "connector", id: from.id };
+        // A finger gets the corners only, and the middle of a small figure stays free to drag it.
+        const reach = touch ? Math.min(18, Math.max(8, (Math.min(from.w, from.h) * camera.zoom) / 3)) : 7;
+        if (!from.round) { const i = handles(from).findIndex((p, i) => (!touch || i % 2 === 0) && near(p, reach)); if (i >= 0) return { kind: "handle", id: from.id, index: i }; }
       }
       const edge = singleEdge() && s.edges.get(singleEdge());
       if (edge && !edge.hidden) {
-        if (near(edge.points[0], 8)) return { kind: "end", id: edge.id, end: "source" };
-        if (near(edge.points.at(-1), 8)) return { kind: "end", id: edge.id, end: "target" };
-        const i = edge.record.bends.findIndex((p) => near(p, 8));
+        const reach = touch ? 18 : 8;
+        if (near(edge.points[0], reach)) return { kind: "end", id: edge.id, end: "source" };
+        if (near(edge.points.at(-1), reach)) return { kind: "end", id: edge.id, end: "target" };
+        const i = edge.record.bends.findIndex((p) => near(p, reach));
         if (i >= 0) return { kind: "bend", id: edge.id, index: i };
       }
     }
-    const node = nodeAt(s, x, y), edge = edgeAt(s, x, y, 6 / camera.zoom);
+    const node = nodeAt(s, x, y), edge = edgeAt(s, x, y, (touch ? 14 : 6) / camera.zoom);
     // Lines are drawn over containers, so they win there; plain figures win over lines.
     if (edge && (!node || node.container || node.record.kind === "group" || node.concept?.type === "Grouping")) return { kind: "edge", id: edge.edge.id, segment: edge.segment };
     if (node) return { kind: "node", id: node.id };
@@ -336,19 +346,91 @@ export function createCanvas(app, host) {
 
   // ---- Pointer gestures ----
 
+  function usePointer(event) {
+    const now = event.pointerType === "touch";
+    if (now === touch) return;
+    touch = app.touch = now;
+    app.renderSoon();
+  }
+
+  // A finger has no buttons, no hovering and no Shift key, so it works like this:
+  //   drag                 moves the paper, or a figure or line that is already selected
+  //   tap, double-tap      selects; renames, or adds on empty paper
+  //   hold, then drag      picks a figure up at once, or draws a selection box on empty paper
+  //   hold, then let go    opens the menu
+  const HOLD_MS = 420, TAP_MS = 350;
+
+  // The selected figure at or around this one.
+  function selectedAround(id) {
+    for (let at = id; at; at = app.sync.model.node.get(at)?.parent) if (app.selection.has(at)) return at;
+    return null;
+  }
+
+  function touchStart(at, world) {
+    const target = hit(...at), grabbed = target.kind === "node" ? selectedAround(target.id) : null;
+    clearTimeout(holdTimer);
+    if (app.tool.kind === "select") holdTimer = setTimeout(() => holdStart(target, world), HOLD_MS);
+    if (["connector", "handle", "end", "bend"].includes(target.kind)) return false; // as with a mouse
+    if (app.tool.kind === "connect" && target.kind !== "empty") return false;
+    if (app.tool.kind === "select" && editable()) {
+      if (grabbed) { action = { kind: "move", start: world, id: grabbed, tap: target, live: false, single: true, moved: null }; return true; }
+      if (target.kind === "edge" && app.selection.has(target.id)) { action = { kind: "bend", id: target.id, tap: target, segment: target.segment, bends: null, start: world, live: false }; return true; }
+    }
+    stopFollowing();
+    action = { kind: "pan", start: at, camera: { ...camera }, tap: target };
+    return true;
+  }
+
+  function holdStart(target, world) {
+    if (!action?.tap || action.live) return;
+    navigator.vibrate?.(8);
+    if (target.kind === "empty") {
+      app.select([]);
+      action = { kind: "band", start: world, at: world, base: [], held: true };
+    } else {
+      if (action.kind === "pan") app.select([target.id]);
+      const id = target.kind === "node" && editable() ? (selectedAround(target.id) ?? target.id) : null;
+      action = { kind: id ? "move" : "rest", start: world, id, live: false, held: true, moved: null };
+    }
+    wake();
+  }
+
+  function tapped(target, at, event) {
+    const twice = lastTap && event.timeStamp - lastTap.time < TAP_MS && Math.hypot(at[0] - lastTap.at[0], at[1] - lastTap.at[1]) < 28;
+    lastTap = twice ? null : { time: event.timeStamp, at };
+    if (app.tool.kind === "place" && editable()) {
+      const { type } = app.tool;
+      lastTap = null;
+      app.setTool({ kind: "select" });
+      onLift = () => place(type, toWorld(...at));
+      return;
+    }
+    if (twice) { onLift = () => doubleClick(at, event); return; }
+    app.select(target.id ? [target.id] : []);
+  }
+
+  // Otherwise the browser follows up with mouse events, which would take the focus from a new name field.
+  // What may open the keyboard waits for this event, because iOS allows it here.
+  let onLift = null;
+  canvas.addEventListener("touchend", (event) => { if (event.cancelable) event.preventDefault(); const run = onLift; onLift = null; run?.(); }, { passive: false });
+
   canvas.onpointerdown = (event) => {
     closeMenu();
+    usePointer(event);
+    app.setDrawer("");
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
     const at = local(event);
     mouse = at;
     pointers.set(event.pointerId, at);
+    if (pointers.size > 2) return;
     if (pointers.size === 2) { cancel(); action = pinchStart(); return; }
     if (!app.viewId) return;
     const world = toWorld(...at);
-    if (event.button === 1 || spaceDown || (event.button === 0 && event.pointerType === "touch" && hit(...at).kind === "empty" && app.tool.kind === "select")) {
+    if (touch && touchStart(at, world)) return;
+    if (event.button === 1 || spaceDown) {
       stopFollowing();
-      action = { kind: "pan", start: at, camera: { ...camera }, tap: event.pointerType === "touch" };
+      action = { kind: "pan", start: at, camera: { ...camera }, tap: null };
       return;
     }
     if (event.button !== 0) return;
@@ -387,6 +469,7 @@ export function createCanvas(app, host) {
   };
 
   canvas.onpointermove = (event) => {
+    if (!pointers.size) usePointer(event);
     const at = local(event);
     mouse = at;
     inside = true;
@@ -394,21 +477,26 @@ export function createCanvas(app, host) {
     const world = toWorld(...at), scale = camera.zoom;
     wake();
     if (!action) {
+      if (touch) { hover = null; return; }
       const target = app.viewId ? hit(...at) : { kind: "empty" };
       hover = target.kind === "node" || target.kind === "edge" ? target.id : null;
       canvas.style.cursor = spaceDown ? "grab" : app.tool.kind !== "select" ? "crosshair" : !editable() ? "default" :
         target.kind === "handle" ? CURSORS[target.index] : target.kind === "node" ? "move" : target.kind === "empty" ? "default" : "pointer";
       return;
     }
-    const far = action.start && Math.hypot(world[0] - action.start[0], world[1] - action.start[1]) * scale > 4;
+    const far = action.start && Math.hypot(world[0] - action.start[0], world[1] - action.start[1]) * scale > (touch ? 8 : 4);
     switch (action.kind) {
       case "pan":
+        // A finger is never quite still: until it has clearly moved this is a tap.
+        if (action.tap && Math.hypot(at[0] - action.start[0], at[1] - action.start[1]) <= 8) break;
+        action.tap = null;
         camera.x = action.camera.x - (at[0] - action.start[0]) / scale;
         camera.y = action.camera.y - (at[1] - action.start[1]) / scale;
-        if (Math.hypot(at[0] - action.start[0], at[1] - action.start[1]) > 6) action.tap = false;
         break;
       case "pinch": pinchMove(); break;
       case "band": {
+        if (action.held && !far) break;
+        action.held = false;
         action.at = world;
         const x0 = Math.min(action.start[0], world[0]), x1 = Math.max(action.start[0], world[0]), y0 = Math.min(action.start[1], world[1]), y1 = Math.max(action.start[1], world[1]);
         const s = currentScene();
@@ -433,14 +521,22 @@ export function createCanvas(app, host) {
 
   canvas.onpointerup = (event) => {
     pointers.delete(event.pointerId);
+    clearTimeout(holdTimer);
     const done = action;
-    if (done?.kind === "pinch") { if (pointers.size === 0) action = null; return; }
+    if (done?.kind === "pinch") {
+      // One finger may stay to move on.
+      const [left] = pointers.values();
+      action = pointers.size > 1 ? done : left ? { kind: "pan", start: left, camera: { ...camera }, tap: null } : null;
+      return;
+    }
     action = null;
     guides = [];
     wake();
     if (!done) return;
     const { model } = app.sync;
-    if (done.kind === "pan" && done.tap) app.select([]);
+    if (done.held && !done.live) return openContext(event);
+    if (done.tap && !done.live) return tapped(done.tap, local(event), event);
+    if (done.kind === "pan" || done.kind === "rest") return;
     if (done.kind === "move") {
       if (!done.live) { if (done.single && app.selection.size > 1) app.select([done.id]); return; }
       finishMove(done);
@@ -459,7 +555,7 @@ export function createCanvas(app, host) {
   canvas.onpointercancel = (event) => { pointers.delete(event.pointerId); cancel(); };
   canvas.onpointerleave = () => { inside = false; hover = null; wake(); };
 
-  function cancel() { action = null; guides = []; wake(); }
+  function cancel() { clearTimeout(holdTimer); action = null; guides = []; wake(); }
 
   function pinchStart() {
     const [a, b] = [...pointers.values()];
@@ -676,17 +772,29 @@ export function createCanvas(app, host) {
     editor.value = text;
     const layout = () => {
       const [x, y] = [(node.x - camera.x) * camera.zoom, (node.y - camera.y) * camera.zoom];
-      Object.assign(editor.style, { left: x + "px", top: y + "px", width: Math.max(80, node.w * camera.zoom) + "px", height: Math.max(26, (record.kind === "group" ? 26 : node.h) * camera.zoom) + "px", fontSize: record.fontSize * camera.zoom + "px", fontFamily: FONT, textAlign: multi ? "left" : "center" });
+      Object.assign(editor.style, { left: x + "px", top: y + "px", width: Math.max(touch ? 160 : 80, node.w * camera.zoom) + "px", height: Math.max(26, (record.kind === "group" ? 26 : node.h) * camera.zoom) + "px", fontSize: Math.max(touch ? 16 : 0, record.fontSize * camera.zoom) + "px", // iOS zooms the page for less than 16
+        fontFamily: FONT, textAlign: multi ? "left" : "center" });
     };
     layout();
     host.append(editor);
-    editor.focus();
+    editor.focus({ preventScroll: true });
     editor.select();
     const box = editor;
+    // The keyboard of a phone comes up over the diagram: move the figure out from under it.
+    const makeRoom = () => {
+      const below = box.getBoundingClientRect().bottom + 16 - (visualViewport.offsetTop + visualViewport.height);
+      if (closed || below <= 0) return;
+      camera.y += below / camera.zoom;
+      layout();
+      wake();
+    };
+    globalThis.visualViewport?.addEventListener("resize", makeRoom);
     let closed = false;
     finishRename = (save) => {
       if (closed) return;
       closed = true;
+      globalThis.visualViewport?.removeEventListener("resize", makeRoom);
+      if (touch) scrollTo(0, 0); // iOS leaves the page shifted
       const value = multi ? box.value : box.value.replace(/\s+/g, " ").trim();
       box.remove();
       editor = null;
@@ -707,12 +815,13 @@ export function createCanvas(app, host) {
   }
   let finishRename = null;
 
-  canvas.ondblclick = (event) => {
-    const at = local(event), target = hit(...at);
+  canvas.ondblclick = (event) => { if (!touch) doubleClick(local(event), event); };
+  function doubleClick(at, event) {
+    const target = hit(...at);
     if (target.kind === "node") startRename(target.id);
     else if (target.kind === "edge") app.focusName();
     else if (target.kind === "empty" && editable()) quickAdd(at, event);
-  };
+  }
 
   function quickAdd(at, event) {
     const { model } = app.sync, world = toWorld(...at);
@@ -723,11 +832,14 @@ export function createCanvas(app, host) {
         .map((id) => { const e = model.element.get(id); return { label: e.name || CONCEPTS.get(e.type).label, hint: "In model: " + CONCEPTS.get(e.type).label, icon: () => iconSvg.element(e.type), run: () => place("existing:" + id, world) }; });
       show(found.length ? [{ heading: "Already in the model" }, ...found] : []);
     }, { limit: 30, only: ["elements"] }) : null;
-    openMenu(event.clientX, event.clientY, items, { search, title: "Add to view" });
+    openMenu(event.clientX, event.clientY, items, { search, title: "Add to view", type: !touch }); // no keyboard over the list before it is wanted
   }
 
   canvas.oncontextmenu = (event) => {
     event.preventDefault();
+    if (!touch) openContext(event); // a finger gets it from openContext() when it lets go
+  };
+  function openContext(event) {
     const at = local(event), target = hit(...at);
     if (target.id && !app.selection.has(target.id)) app.select([target.id]);
     if (target.kind === "empty") app.select([]);
@@ -735,7 +847,7 @@ export function createCanvas(app, host) {
     const items = app.contextItems(target.kind === "empty" ? toWorld(...at) : null);
     if (target.kind === "empty" && editable()) items.unshift({ label: "Add element…", icon: () => iconSvg.ui("plus"), run: () => quickAdd(at, event) }, null);
     openMenu(event.clientX, event.clientY, items);
-  };
+  }
 
   // ---- Camera ----
 
@@ -816,6 +928,14 @@ export function createCanvas(app, host) {
     busy: () => action !== null,
     cancel() { if (action) cancel(); },
     mouseWorld: () => (inside ? toWorld(...mouse) : null),
+    // Shows where a figure from a panel would go. Returns false if that is outside the diagram.
+    preview(type, clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      const over = type !== null && document.elementFromPoint(clientX, clientY) === canvas;
+      preview = over ? { type, at: [clientX - r.left, clientY - r.top] } : null;
+      wake();
+      return over;
+    },
     placeAtClient(type, clientX, clientY, keepOut) {
       const r = canvas.getBoundingClientRect();
       if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return false;

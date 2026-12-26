@@ -10,7 +10,7 @@ import { iconSvg } from "./icons.js";
 
 // Lists can have 100,000 rows. Only the ones on screen are in the page, so every row is
 // exactly this high. app.css reads it as --row.
-const ROW = globalThis.matchMedia?.("(pointer: coarse)").matches ? 36 : 28;
+const ROW = globalThis.matchMedia?.("(pointer: coarse)").matches ? 42 : 28;
 document.documentElement.style.setProperty("--row", ROW + "px");
 
 // count rows, of which make(i) builds one, in a box that scrolls. top: where it is scrolled to.
@@ -57,32 +57,65 @@ const select = (app, value, options, save) => el("select", { value, disabled: !a
   options.map(([key, label]) => el("option", { value: key, selected: key === value }, label)));
 
 // ---- Dragging out of a panel onto the diagram ----
+//
+// With a finger the same movement could mean scrolling the panel. So a drag starts when the
+// finger moves sideways, or has rested for a moment. app.css leaves only up and down to the
+// browser (touch-action), and preventScroll() takes that back once a drag has started.
+const REST_MS = 260, LIFT_PX = 46; // the figure is held above the finger, to stay visible
+
+export function preventScroll(panel) {
+  panel.addEventListener("touchmove", (event) => { if (dragging && event.cancelable) event.preventDefault(); }, { passive: false });
+  panel.addEventListener("contextmenu", (event) => { if (dragging) event.preventDefault(); }); // Android's long press
+}
+let dragging = false;
 
 function draggable(app, type, label, click) {
   return {
     onpointerdown: (event) => {
       if (event.button !== 0 || !app.sync.canEdit()) return;
-      const from = [event.clientX, event.clientY], source = event.currentTarget;
-      let ghost = null;
-      const move = (e) => {
-        if (!ghost && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6 && e.pointerType !== "touch") document.body.append((ghost = el("div", { class: "ghost" }, label)));
-        if (ghost) { ghost.style.left = e.clientX + "px"; ghost.style.top = e.clientY + "px"; }
+      const from = [event.clientX, event.clientY], source = event.currentTarget, finger = event.pointerType !== "mouse", pointer = event.pointerId;
+      const lift = finger ? LIFT_PX : 0;
+      let ghost = null, rest = 0, last = from;
+      const show = () => {
+        ghost.style.left = last[0] + "px";
+        ghost.style.top = last[1] - lift + "px";
+        ghost.hidden = app.canvas.preview(type, last[0], last[1] - lift);
       };
+      const start = () => {
+        clearTimeout(rest);
+        dragging = true;
+        document.body.append((ghost = el("div", { class: "ghost" }, label)));
+        document.documentElement.classList.add("dragging"); // a drawer makes room for the diagram
+        show();
+      };
+      const move = (e) => {
+        if (e.pointerId !== pointer) return;
+        last = [e.clientX, e.clientY];
+        const dx = Math.abs(last[0] - from[0]), dy = Math.abs(last[1] - from[1]);
+        if (!ghost && (finger ? dx > 8 && dx > dy : Math.hypot(dx, dy) > 6)) start();
+        if (ghost) show();
+      };
+      if (finger) rest = setTimeout(start, REST_MS);
       const up = (e) => {
+        if (e.pointerId !== pointer) return;
+        clearTimeout(rest);
         removeEventListener("pointermove", move);
         removeEventListener("pointerup", up);
         removeEventListener("pointercancel", up);
         if (!ghost) return;
         ghost.remove();
-        source.dragged = true;
-        setTimeout(() => { source.dragged = false; }, 0);
-        if (e.type === "pointerup") app.canvas.placeAtClient(type, e.clientX, e.clientY, e.altKey);
+        dragging = false;
+        document.documentElement.classList.remove("dragging");
+        app.canvas.preview(null);
+        if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) source.dragged = performance.now(); // or it was a slow tap
+        else return;
+        if (e.type === "pointerup" && app.canvas.placeAtClient(type, e.clientX, e.clientY - lift, e.altKey) && app.ui.drawer) { app.ui.drawer = ""; app.renderSoon(); }
       };
       addEventListener("pointermove", move);
       addEventListener("pointerup", up);
       addEventListener("pointercancel", up);
     },
-    onclick: (event) => { if (!event.currentTarget.dragged) click(event); },
+    onclick: (event) => { if (!(performance.now() - event.currentTarget.dragged < 400)) click(event); },
   };
 }
 
@@ -113,7 +146,7 @@ function palette(app) {
   const allowed = VIEWPOINTS.get(view?.viewpoint ?? "")?.types;
   const can = app.sync.canEdit() && view;
   const place = (type, label, icon) => el("button", {
-    class: "tile", disabled: !can, title: (CONCEPTS.get(type)?.hint ?? label) + ". Click, then click the diagram, or drag it there.",
+    class: "tile", disabled: !can, title: (CONCEPTS.get(type)?.hint ?? label) + ". Click, then click the diagram, or drag it there.", "data-drag": "",
     "aria-pressed": String(tool.kind === "place" && tool.type === type),
     ...draggable(app, type, label, () => app.setTool(tool.kind === "place" && tool.type === type ? { kind: "select" } : { kind: "place", type })),
   }, icon, el("span", null, label));
@@ -141,7 +174,7 @@ function tree(app) {
   const searching = ui.search.trim() !== "", found = app.found;
   const subject = app.subject();
   const line = (table, id, label, icon, hint) => el("div", { class: "row" + (subject?.id === id ? " on" : ""), "data-key": id },
-    el("button", { class: "main", title: hint, ...(table === "element" ? draggable(app, "existing:" + id, label, () => app.focusConcept(table, id)) : { onclick: () => app.focusConcept(table, id) }), ondblclick: () => app.reveal(id) }, icon, el("span", null, label)),
+    el("button", { class: "main", title: hint, "data-drag": table === "element" ? "" : null, ...(table === "element" ? draggable(app, "existing:" + id, label, () => app.focusConcept(table, id)) : { onclick: () => app.focusConcept(table, id) }), ondblclick: () => app.reveal(id) }, icon, el("span", null, label)),
     app.sync.canEdit() && el("button", { class: "quiet more", "aria-label": "Actions for " + label, onclick: (event) => openMenu(event.clientX, event.clientY, app.conceptItems(table, id)) }, iconSvg.ui("more")));
   const row = (key, list, i) => {
     const id = list.at(i);

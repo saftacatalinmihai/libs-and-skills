@@ -11,6 +11,7 @@ framework and no build step. To install it on a server, see [INSTALL.md](INSTALL
 - Only permitted relationships are offered. The Check tab lists what breaks the rules.
 - Several people at once: live cursors, selections and drags, following someone, offline edits, undo of your own changes only, history with restore.
 - Imports ArchiMate exchange XML, Archi's `.archimate` and its own JSON. Exports exchange XML, JSON, CSV, SVG and PNG.
+- Works with fingers on phones and tablets as well as with a mouse. Help in the File menu lists the gestures.
 - Links to edit and links to view. There are no accounts: whoever has a link has that access.
 
 ## Run and test
@@ -20,6 +21,7 @@ sudo apt-get install gcc make libsqlite3-dev zlib1g-dev
 make && ./archi-server              # http://localhost:8788, models in data/
 make test                           # builds with memory checks, then runs every test (Node 22+)
 node tests/browser.cjs              # two people in two browsers (needs the server and Playwright)
+node tests/touch.cjs                # one person with fingers, at phone and tablet sizes
 node tests/big-model.mjs one 100000 # a large model to try; see the file for other shapes
 node tests/frames.cjs <its link>    # frame times while moving, zooming, dragging and searching
 make build/crowd && build/crowd -n 1000 -w 1000 -e 20 -p $(pidof archi-server) 8788   # a crowd (start the server with TRUST_PROXY=1)

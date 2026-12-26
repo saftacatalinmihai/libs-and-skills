@@ -69,32 +69,35 @@ typedef struct {
 ### Creating Root Members
 
 ```c
-MarshalHandleHeader *h = marshal_handle_create(4096, FALSE);
+MarshalHandleHeader *h = marshal_handle_create_root(4096, "Config", MARSHAL_STRUCT_UNIT_NONE, "App settings");
 
 /* Integer with range -> radial dial + MIN/MAX satellites */
+int32 count_default = 8;
 int32 count_range[2] = { 1, 64 };
-marshal_int32_root_set_create_detailed(h, "count", 8, 8, count_range, "Orbiting nodes", MARSHAL_UNIT_NONE);
+marshal_int32_root_set_create_detailed(h, "count", count_default, MARSHAL_MEMBER_UNIT_NONE, "Orbiting nodes", count_range, &count_default);
 
 /* Float with range -> radial dial + MIN/MAX satellites */
+float speed_default = 1.2f;
 float speed_range[2] = { -4.0f, 4.0f };
-marshal_real32_root_set_create_detailed(h, "speed", 1.2f, 1.2f, speed_range, "Angular speed", MARSHAL_UNIT_NONE);
+marshal_real32_root_set_create_detailed(h, "speed", speed_default, MARSHAL_MEMBER_UNIT_NONE, "Angular speed", speed_range, &speed_default);
 
 /* Boolean -> animated orb */
-marshal_boolean_root_set_create_detailed(h, "show_trails", TRUE, TRUE, "Draw chord trails");
+boolean trails_default = TRUE;
+marshal_boolean_root_set_create_detailed(h, "show_trails", TRUE, MARSHAL_MEMBER_UNIT_NONE, "Draw chord trails", &trails_default);
 
 /* float[3] RGB -> HSV radial color wheel */
 float rgb[3] = { 0.28f, 0.81f, 1.0f };
 float rgb_range[2] = { 0.0f, 1.0f };
-marshal_real32_vector_root_set_create_detailed(h, "color_rgb", 3, rgb, rgb, rgb_range, "Primary RGB", MARSHAL_UNIT_NONE);
+marshal_real32_root_vector_set_create_detailed(h, "color_rgb", rgb, 3, MARSHAL_MEMBER_UNIT_NONE, "Primary RGB", rgb_range, rgb);
 
 /* Text -> inline vector text editor (ALWAYS pass NULL for default_text_string!) */
-marshal_text_root_set_create_detailed(h, "title", "ORBITAL", NULL, "Display title");
+marshal_text_root_set_create_detailed(h, "title", "ORBITAL", MARSHAL_MEMBER_UNIT_NONE, 64, "Display title", NULL, FALSE);
 
 /* Unordered Enum -> radial pie selector (ALWAYS pass explicit values array!) */
 char *shape_names[4] = { "Circle", "Polygon", "Star", "Ring" };
 int32 shape_vals[4]  = { 0, 1, 2, 3 };
-uint shape_enum = marshal_enum_allocate(h, "ShapeMode", 4, shape_names, shape_vals, MARSHAL_TYPE_INT32, "Node shape");
-marshal_enum_root_set_create_detailed(h, "shape_mode", shape_enum, 1, 1, "Active shape");
+MarshalTypeID shape_enum = marshal_enum_allocate(h, "ShapeMode", 4, shape_names, shape_vals, MARSHAL_TYPE_INT32);
+marshal_enum_slot_root_set_create_detailed(h, "shape_mode", 1, shape_enum, MARSHAL_MEMBER_UNIT_NONE, "Active shape", 1);
 ```
 
 ### Reading & Writing Values Per Frame
@@ -105,7 +108,7 @@ int32   count = marshal_int32_root_get(h, "count", 8, &err);
 float   speed = marshal_real32_root_get(h, "speed", 1.2f, &err);
 boolean show  = marshal_boolean_root_get(h, "show_trails", TRUE, &err);
 float   rgb[3] = { 0.28f, 0.81f, 1.0f };
-marshal_real32_vector_root_get(h, "color_rgb", rgb, 3, &err);
+marshal_real32_root_vector_get(h, "color_rgb", rgb, 3);
 
 /* Write back from direct manipulation */
 marshal_real32_root_set(h, "speed", new_speed);
@@ -128,7 +131,7 @@ marshal_real32_root_set(h, "speed", new_speed);
    - Store strings inline (`char buf[128]`).
    - For audio, use `IsAudioStreamProcessed()` + `UpdateAudioStream()` polling inside `app_frame()`.
 6. **File paths must be anchored to `GetApplicationDirectory()`:**
-   Relative paths break depending on whether the binary is launched from repo root (`./build/marshal_raylib_ui`) or `build/` (`make run-ui`).
+   Relative paths break depending on whether the binary is launched from repo root (`./build/marshal_raylib_ui`) or `build/` (`./marshal_raylib_ui`).
 7. **Persistence verification & growth headroom:**
    Always load with `marshal_handle_read_file(path, 8192, MARSHAL_VL_VERIFY)`. Do not fall back to `MARSHAL_VL_NONE` on corrupt files — reset to defaults instead.
 8. **Linking requirements (host binary):**

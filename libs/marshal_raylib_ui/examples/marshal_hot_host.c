@@ -12,7 +12,7 @@
 typedef struct {
     void         *dl;
     char          live_path[512];
-    time_t        mtime;
+    struct timespec mtime;
     AppInitFn     init;
     AppFrameFn    frame;
     AppShutdownFn shutdown;
@@ -41,11 +41,11 @@ static bool copy_file_bytes(const char *src, const char *dst)
     return true;
 }
 
-static time_t get_file_mtime(const char *path)
+static struct timespec get_file_mtime(const char *path)
 {
     struct stat st;
-    if (stat(path, &st) != 0) return 0;
-    return st.st_mtime;
+    if (stat(path, &st) != 0) return (struct timespec){0, 0};
+    return st.st_mtim;
 }
 
 static void hot_unload(HotModule *mod)
@@ -152,8 +152,9 @@ int main(void)
         if (now - last_poll >= 0.20)
         {
             last_poll = now;
-            time_t cur_mtime = get_file_mtime(so_path);
-            if (cur_mtime != 0 && cur_mtime != mod.mtime)
+            struct timespec cur_mtime = get_file_mtime(so_path);
+            if (cur_mtime.tv_sec != 0 && (cur_mtime.tv_sec != mod.mtime.tv_sec ||
+                                         cur_mtime.tv_nsec != mod.mtime.tv_nsec))
             {
                 int next_gen = state.reload_count + 1;
                 if (hot_load(&mod, so_path, next_gen))
@@ -161,7 +162,7 @@ int main(void)
                     state.reload_count = next_gen;
                     snprintf(state.ui.status_msg, sizeof(state.ui.status_msg), "Hot reloaded #%d", state.reload_count);
                     state.ui.status_timer = 2.5f;
-                    printf("[hot] reloaded #%d\n", state.reload_count);
+                    fprintf(stderr, "[hot] reloaded #%d\n", state.reload_count);
                 }
             }
         }

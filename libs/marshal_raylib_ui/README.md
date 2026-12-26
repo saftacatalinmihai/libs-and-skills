@@ -2,6 +2,33 @@
 
 Single-header Seduce-inspired radial config UI for Eskil Steenberg's **Marshal** + **raylib**, designed for live tuning and `dlopen` hot-reloading.
 
+## Run the demo on Linux
+
+Install a C compiler, Make, pkg-config and raylib 5.5 with its development
+headers. From the repository root, run `make run-ui`, or build and start separately.
+
+```sh
+make -j4 ui
+./build/marshal_raylib_ui
+```
+
+For a local raylib build, export `RAYLIB_CFLAGS` and `RAYLIB_LIBS` before
+starting the host so the F6 rebuild also inherits the include path.
+
+Drag the ring to change its radius or scroll over it to change the node count.
+Press **Tab** for the full controls. With those hidden, **Ctrl + right-click**
+inside the ring for a [contextual pod](media/pod.png). Right-click alone opens
+the command menu. The demo saves settings to `build/minimal_config.marshal`.
+
+[![Raylib demo with all five controls visible](media/controls.png)](media/demo.mp4)
+
+[Watch the nine-second demo](media/demo.mp4)
+
+Edit `libs/marshal_raylib_ui/examples/minimal_app.c`, then press **F6** or run
+`make hot`. The host keeps the live config and simulation time while it loads
+the new module. If the shared state layout changes, stop the host first, run
+`make ui`, then restart it. `make ui-check` only checks syntax and warnings.
+
 ## Usage
 
 In **one** C file (typically your reloadable app module):

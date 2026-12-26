@@ -31,7 +31,7 @@ Build live, directly manipulable C applications backed by **Marshal** (self-desc
 
 ### 1. Define the Marshal Schema & Migration Helper
 
-Create a `create_default_config(void)` function that allocates a `MarshalHandleHeader *` with `marshal_handle_create(4096, FALSE)` and populates the root struct using `marshal_*_root_set_create_detailed(...)`.
+Create a `create_default_config(void)` function that allocates a `MarshalHandleHeader *` with `marshal_handle_create_root(4096, "Config", MARSHAL_STRUCT_UNIT_NONE, "App settings")` and populates the root struct using `marshal_*_root_set_create_detailed(...)`.
 
 Always pair it with an idempotent `ensure_config_members(MarshalHandleHeader *h)` function that checks for newly added members (`MARSHAL_ARC_ERROR_NO_SUCH_STRUCT_MEMBER`) and appends them with defaults. This guarantees older saved `.marshal` files upgrade cleanly on load and across hot reloads.
 
@@ -96,9 +96,14 @@ Use [examples/minimal_app.c](./examples/minimal_app.c) as a starting template.
 
 ## Build & Validation
 
+Run these commands from the libs-and-skills repository root on Linux with
+raylib 5.5 installed. The Makefile builds `libs/marshal_raylib_ui/examples/minimal_app.c`.
+When using a standalone copy of this skill, copy the host, headers, Marshal runtime
+and corresponding build rules into your project or adapt your existing build.
+
 1. **Syntax & warning check** (must compile with zero warnings):
    ```bash
-   gcc -Wall -Wextra -I. -fsyntax-only marshal_raylib_demo.c
+   make ui-check
    ```
 2. **Hot-reload rebuild** (when `AppState` and `MarshalUiState` layouts did NOT change):
    ```bash
@@ -109,7 +114,7 @@ Use [examples/minimal_app.c](./examples/minimal_app.c) as a starting template.
    ```bash
    make -j ui
    ```
-   Restart `build/marshal_raylib_ui` once after a struct layout change.
+   Stop the old host before rebuilding if the shared layout changed. Start with `./build/marshal_raylib_ui`.
 4. **Verify**:
    - Confirm every declared Marshal member actually affects rendering/behavior on every frame.
    - Test `Ctrl + Right-Click` on each visual element, drag a radial dial + its `MIN`/`MAX` satellites, save via command pie (or auto-save), restart, and verify values + custom ranges persist.

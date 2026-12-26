@@ -1,0 +1,196 @@
+/* bot.h - a player made of rules. It sees only WireFrames and answers with WireInputs,
+   exactly like a person's client, so it can test balance, load the server and record demos. */
+#ifndef LR_BOT_H
+#define LR_BOT_H
+#include "wire.h"
+
+typedef struct {
+    WireInput in;
+    WireAction queue[16]; U32 queue_first, queue_count, action_next;
+    U32 state, target, tick, stuck, wait, look_count;
+    F32 last_x, last_z, side, goal_x, goal_z;
+    int has_goal, hired, want_descend, no_quests;
+    U32 joined;
+} Bot;
+
+static void bot_init(Bot *b, U32 seed)
+{
+    memset(b, 0, sizeof *b);
+    b->state = seed; b->action_next = 1;
+}
+static void bot_order(Bot *b, U32 type, U32 a, U32 value)
+{
+    WireAction *q;
+    if (b->queue_count == 16u) return;
+    q = &b->queue[(b->queue_first + b->queue_count++) % 16u];
+    q->sequence = b->action_next++; q->type = (U16)type; q->a = (U16)a; q->b = value;
+}
+static const WireBody *bot_body(const WireFrame *f, U32 id, const WireTraits **t)
+{
+    U32 i;
+    for (i = 0; i < BODY_MAX; i++) if (f->bodies[i].id == id && id) { if (t) *t = &f->traits[i]; return &f->bodies[i]; }
+    return NULL;
+}
+static int bot_warned(const WireFrame *f, F32 x, F32 z, F32 *away)
+{
+    U32 i;
+    for (i = 0; i < BODY_MAX; i++) if (f->bodies[i].id && f->traits[i].kind == KIND_WARNING)
+    {
+        F32 bx = place_unwire(f->bodies[i].x), bz = place_unwire(f->bodies[i].z), dx = x - bx, dz = z - bz, d = sqrtf(dx * dx + dz * dz);
+        F32 r = (F32)f->traits[i].health / 100, w = (F32)f->traits[i].health_max / 100, face = (F32)f->bodies[i].face * TAU_F / 256, along, side;
+        switch (f->traits[i].type)
+        {
+        case SHAPE_DISC: if (d < r + 0.4f) { *away = atan2f(dx, dz); return 1; } break;
+        case SHAPE_DONUT: if (d < r && d > w - 0.5f) { *away = atan2f(-dx, -dz); return 1; } break;
+        case SHAPE_WEDGE: if (d < r && fabsf(angle_wrap(atan2f(dx, dz) - face)) < w + 0.1f) { *away = angle_wrap(atan2f(dx, dz) - face) > 0 ? face + 1.6f : face - 1.6f; return 1; } break;
+        default:
+            along = dx * turn_sin(face) + dz * turn_cos(face); side = dx * turn_cos(face) - dz * turn_sin(face);
+            if (along > -1 && along < r && fabsf(side) < w + 0.4f) { *away = side > 0 ? face + 1.57f : face - 1.57f; return 1; }
+        }
+    }
+    return 0;
+}
+
+/* Fills b->in for one tick. */
+static void bot_think(Bot *b, const WireFrame *f)
+{
+    MoveInput m;
+    F32 x = f->motion.x, z = f->motion.z, go_x = x, go_z = z, best = 1e9f, away, stop = 0.8f;
+    U32 i, foe = 0, want_mob = 255, base = f->class_id * ABILITY_SLOTS, k;
+    const WireBody *tb; const WireTraits *tt = NULL;
+    int moving = 0;
+    b->tick++;
+    m.move_yaw = 0; m.face = b->in.moves[INPUT_MOVES - 1u].face; m.buttons = 0;
+    if (f->self && !b->joined) b->joined = 1;
+    while (b->queue_count && b->queue[b->queue_first % 16u].sequence <= f->action_ack) { b->queue_first++; b->queue_count--; }
+    if (!f->self) goto send;
+    if (f->self_state & ES_DEAD) { if (b->tick % 40u == 0) bot_order(b, ACT_RELEASE, 0, 0); goto send; }
+
+    /* once in a while: better gear, talents */
+    if (b->tick % 150u == 0)
+    {
+        for (i = 0; i < BAG_MAX; i++) if (item_is_gear(f->bag[i]) && item_score(f->bag[i]) > item_score(f->worn[f->bag[i].kind - ITEM_GEAR])) { bot_order(b, ACT_WEAR, i, 0); break; }
+        for (i = 0; i < TALENT_ROWS; i++) if (!f->talents[i] && f->level >= TALENT_LEVEL[i]) { bot_order(b, ACT_TALENT, i, hash2(b->state, i) & 1u); break; }
+    }
+    if (f->health * 10u < f->health_max * 4u && !f->tonic_wait && b->tick % 15u == 0) for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) { bot_order(b, ACT_USE, i, 0); break; }
+
+    /* what to do: errands first */
+    if (!f->space)
+    {
+        int found = 0; U32 q;
+        for (i = 0; i < QUEST_SLOTS && !found; i++) if (f->quests[i].id && (f->quests[i].state & QS_READY))
+        {
+            const PersonInfo *who = &PEOPLE[QUESTS[f->quests[i].id - 1u].taker];
+            go_x = PLACES[who->place].x + who->dx; go_z = PLACES[who->place].z + who->dz; found = 1; stop = 3;
+            if (dist2(x, z, go_x, go_z) < 36 && b->tick % 20u == 0) bot_order(b, ACT_QUEST_DONE, f->quests[i].id - 1u, 0);
+        }
+        for (q = 0; q < QUEST_COUNT && !found; q++)
+        {
+            int active = 0;
+            if (QUESTS[q].goal == GOAL_DESCEND || QUESTS[q].goal == GOAL_BEACON) continue;
+            for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id == q + 1u) active = 1;
+            if (active || (f->quests_done[q / 32u] >> (q % 32u) & 1u) || f->level < QUESTS[q].level) continue;
+            { S32 after = QUESTS[q].after; while (after >= 0 && (QUESTS[after].goal == GOAL_DESCEND || QUESTS[after].goal == GOAL_BEACON)) after = QUESTS[after].after;
+              if (QUESTS[q].after >= 0 && !(f->quests_done[QUESTS[q].after / 32] >> (QUESTS[q].after % 32) & 1u)) continue; }
+            { const PersonInfo *who = &PEOPLE[QUESTS[q].giver]; go_x = PLACES[who->place].x + who->dx; go_z = PLACES[who->place].z + who->dz; }
+            found = 1; stop = 3;
+            if (dist2(x, z, go_x, go_z) < 36 && b->tick % 20u == 0) bot_order(b, ACT_QUEST_TAKE, q, 0);
+        }
+        for (i = 0; i < QUEST_SLOTS && !found; i++) if (f->quests[i].id)
+        {
+            const QuestInfo *info = &QUESTS[f->quests[i].id - 1u];
+            if (info->goal == GOAL_DESCEND || info->goal == GOAL_BEACON) continue;
+            found = 1;
+            if (info->goal == GOAL_TALK)
+            {
+                const PersonInfo *who = &PEOPLE[info->target]; go_x = PLACES[who->place].x + who->dx; go_z = PLACES[who->place].z + who->dz; stop = 3;
+                if (dist2(x, z, go_x, go_z) < 36 && b->tick % 20u == 0) for (k = 0; k < BODY_MAX; k++) if (f->bodies[k].id && f->traits[k].kind == KIND_PERSON && f->traits[k].type == info->target) bot_order(b, ACT_INTERACT, 0, f->bodies[k].id);
+            }
+            else if (info->goal == GOAL_VISIT) { go_x = PLACES[info->target].x; go_z = PLACES[info->target].z + 5; }
+            else
+            {
+                U32 zone = info->goal == GOAL_GATHER ? (info->target == ITEM_ORE ? ZONE_SALT : ZONE_MOOR) : MOBS[info->target].zone;
+                F32 a = (F32)(hash2(b->state, b->look_count) & 1023u) / 1024 * TAU_F, r = 30 + (F32)(hash2(b->state, b->look_count + 7u) & 127u);
+                want_mob = info->goal == GOAL_GATHER ? 254u : info->target;
+                go_x = ZONES[zone].x + turn_sin(a) * r; go_z = ZONES[zone].z + turn_cos(a) * r; stop = 4;
+                if (info->target == MOB_SNUFFER || info->target == MOB_SNUFFER_MAGE) { go_x = PLACES[AT_SNUFFER_CAMP].x + turn_sin(a) * 18; go_z = PLACES[AT_SNUFFER_CAMP].z + turn_cos(a) * 18; }
+                if (info->goal != GOAL_GATHER && info->target == MOB_CHOIRLESS) { go_x = PLACES[AT_CHAPEL].x + turn_sin(a) * 25; go_z = PLACES[AT_CHAPEL].z + turn_cos(a) * 25; }
+                if (info->goal != GOAL_GATHER && info->target == MOB_MOTH) { go_x = PLACES[AT_MOTHWOOD].x + turn_sin(a) * 25; go_z = PLACES[AT_MOTHWOOD].z + turn_cos(a) * 25; }
+            }
+        }
+        b->no_quests = !found;
+        if (!found)
+        {   /* hunt where the level fits */
+            U32 zone = 0; F32 a = (F32)(hash2(b->state, b->look_count) & 1023u) / 1024 * TAU_F, r = 40 + (F32)(hash2(b->state, b->look_count + 9u) & 127u);
+            for (i = 0; i < ZONE_COUNT; i++) if (f->level >= ZONES[i].level_lo) zone = i;
+            go_x = ZONES[zone].x + turn_sin(a) * r; go_z = ZONES[zone].z + turn_cos(a) * r; stop = 4; want_mob = 253;
+        }
+        moving = dist2(x, z, go_x, go_z) > stop * stop;
+        if (want_mob != 255u && (!moving || b->tick % 1200u == 0)) b->look_count++;     /* looked here: try elsewhere */
+    }
+
+    if (f->space && b->has_goal) { go_x = b->goal_x; go_z = b->goal_z; moving = dist2(x, z, go_x, go_z) > 1; }     /* the test knows the way */
+
+    /* fight what fights us, or what the errand wants */
+    for (i = 0; i < BODY_MAX; i++)
+    {
+        const WireTraits *t = &f->traits[i]; const WireBody *o = &f->bodies[i];
+        F32 d;
+        if (!o->id || (o->state & ES_DEAD)) continue;
+        d = distance(x, z, place_unwire(o->x), place_unwire(o->z));
+        if (t->kind == KIND_LOOT && d < 14 && !foe && !(f->self_state & ES_FIGHT)) { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = 1; stop = 0.5f; }
+        if (t->kind == KIND_NODE && want_mob == 254u && d < 40 && !(f->self_state & ES_FIGHT))
+        { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = d > 3; if (d < 5 && b->tick % 20u == 0) bot_order(b, ACT_INTERACT, 0, o->id); }
+        if (t->kind != KIND_MOB) continue;
+        if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;
+        else if (f->space) { if (d > 12) continue; }
+        else if (!(want_mob == t->type || (want_mob == 253u && t->level <= f->level + 1u)) || (t->flags & (TF_USED | TF_ELITE | TF_GLEAM)) || t->level > f->level + 3u || d > 38) continue;
+        if (d < best) { best = d; foe = o->id; }
+    }
+    if (foe && (f->self_state & ES_RIDE)) foe = 0;
+    b->in.target = foe;
+    tb = bot_body(f, foe, &tt);
+    if (tb)
+    {
+        F32 tx = place_unwire(tb->x), tz = place_unwire(tb->z), d = distance(x, z, tx, tz), reach = f->class_id < 2u ? 2.6f + (F32)tt->size * 0.05f : 18;
+        if (!(f->space && b->has_goal)) { go_x = tx; go_z = tz; moving = d > reach; }
+        m.face = (U8)(angle_pack(atan2f(tx - x, tz - z)) >> 8);
+        if (!b->queue_count && !f->cast_left && !f->wait_all)
+            for (i = ABILITY_SLOTS; i-- > 0;)
+            {
+                U32 slot = i;
+                const AbilityInfo *a = &ABILITIES[base + slot];
+                if (f->level < a->level || f->cooldown[slot] || f->resource < a->cost * 10) continue;
+                if ((a->flags & AF_SPEND) && f->charges < 4u) continue;
+                if ((a->flags & AF_TAUNT) || (a->flags & AF_FORWARD) || a->shape == SHAPE_PARTY) continue;
+                if (a->shape == SHAPE_FRIEND) { if (f->health * 10u > f->health_max * 6u) continue; }
+                else if (a->shape == SHAPE_SELF) { if (f->health * 10u > f->health_max * 7u) continue; }
+                else if (a->shape == SHAPE_AROUND) { if (d > a->radius) continue; }
+                else if (d > a->range + (F32)tt->size * 0.07f) continue;
+                bot_order(b, ACT_CAST, slot, wire_point(tx, tz));
+                break;
+            }
+    }
+    else if (!f->space && f->rides && !(f->self_state & (ES_RIDE | ES_FIGHT)) && dist2(x, z, go_x, go_z) > 80 * 80 && b->tick % 60u == 0) bot_order(b, ACT_RIDE, 0, 0);
+    else if ((f->self_state & ES_RIDE) && (dist2(x, z, go_x, go_z) < 45 * 45) && b->tick % 30u == 0) bot_order(b, ACT_RIDE, 0, 0);
+
+    if (moving)
+    {
+        F32 a = atan2f(go_x - x, go_z - z);
+        if (b->tick % 20u == 0) { if (dist2(x, z, b->last_x, b->last_z) < 1.2f && !(f->cast_left)) { b->side = b->side > 0 ? -1.4f : 1.4f; b->stuck = 35; } b->last_x = x; b->last_z = z; }
+        if (b->stuck) { b->stuck--; a += b->side; }
+        m.move_yaw = angle_pack(a); m.buttons |= MOVE_GO;
+        if (!foe) m.face = (U8)(angle_pack(a) >> 8);
+    }
+    if (bot_warned(f, x, z, &away) && (hash2(b->state, b->tick / 45u) & 7u) != 0) { m.move_yaw = angle_pack(away); m.buttons |= MOVE_GO; if (f->motion.roll_wait <= 0) m.buttons |= MOVE_ROLL; }
+send:
+    for (i = 0; i + 1u < INPUT_MOVES; i++) b->in.moves[i] = b->in.moves[i + 1u];
+    b->in.moves[INPUT_MOVES - 1u] = m;
+    b->in.move_sequence++;
+    for (i = 0; i < 2u; i++)
+    {
+        if (i < b->queue_count) b->in.actions[i] = b->queue[(b->queue_first + i) % 16u];
+        else memset(&b->in.actions[i], 0, sizeof b->in.actions[i]);
+    }
+}
+#endif

@@ -1,0 +1,154 @@
+/* wire.h - everything that crosses the network, as flat structs without pointers.
+   marshal_stream sends the difference between two WireFrames in 16-byte blocks, so
+   fields that change together sit together. Bump LR_SCHEMA on any change here. */
+#ifndef LR_WIRE_H
+#define LR_WIRE_H
+#include "place.h"
+
+#define LR_SCHEMA     0x4c520007u
+#define LR_PORT       7777u
+#define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
+#define NAME_MAX_LR   16u
+#define SAY_MAX_LR    60u
+
+/* ---- client to server ---- */
+enum {
+    ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
+    ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
+    ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL, ACT_COUNT
+};
+typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
+enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY };
+#define INPUT_MOVES 8u
+typedef struct {
+    U32 move_sequence;              /* of moves[INPUT_MOVES-1]; the others precede it */
+    U32 target;                     /* entity id */
+    MoveInput moves[INPUT_MOVES];   /* eight ticks of history: seven lost packets lose nothing */
+    WireAction actions[2];
+    U32 say_sequence;
+    U8  say_kind;
+    char say[59];
+} WireInput;
+CHECK_SIZE(wire_input_fits, sizeof(WireInput) == 128);
+
+/* ---- server to client ---- */
+enum { KIND_NONE, KIND_PLAYER, KIND_MOB, KIND_PERSON, KIND_WARNING, KIND_PATCH, KIND_LOOT, KIND_NODE, KIND_CHEST, KIND_BEACON, KIND_STAIR };
+enum { NODE_BLOOM, NODE_ORE };
+enum {
+    ACTION_IDLE, ACTION_SWING, ACTION_THRUST, ACTION_CAST, ACTION_RAISE, ACTION_LEAP, ACTION_SLAM, ACTION_HURT, ACTION_DIE,
+    ACTION_WAVE, ACTION_BOW, ACTION_DANCE, ACTION_CHEER, ACTION_SIT, ACTION_LAUGH, ACTION_COUNT
+};
+enum { ES_DEAD = 1, ES_FIGHT = 2, ES_RIDE = 4, ES_ROLL = 8, ES_SWIM = 16, ES_AIR = 32, ES_CAST = 64, ES_GLEAM = 128 };
+typedef struct {                    /* changes all the time */
+    U32 id;
+    U16 x, z;                       /* 1/40 m */
+    S16 y;                          /* 1/40 m */
+    U8  face, action, action_count, state, life, progress;  /* life 0..255; progress of a cast or a warning */
+} WireBody;
+CHECK_SIZE(wire_body_is_a_block, sizeof(WireBody) == 16);
+enum { SHAPE_DISC, SHAPE_WEDGE, SHAPE_STRIP, SHAPE_DONUT };
+typedef struct {                    /* changes rarely */
+    U8  kind, type, level, flags;   /* type: class, creature, person, node or warning shape */
+    U32 target;
+    U32 health, health_max;         /* warnings: radius and width in centimetres */
+    U8  auras[6], size, title;      /* size in tenths */
+    U8  look[4], weapon_glow, coat_glow, reserved[2];   /* glow: rarity of what is worn */
+    char name[NAME_MAX_LR];
+} WireTraits;
+CHECK_SIZE(wire_traits_is_three_blocks, sizeof(WireTraits) == 48);
+enum { TF_ELITE = 1, TF_BOSS = 2, TF_WORLD = 4, TF_COMPANION = 8, TF_GLEAM = 16, TF_HOSTILE = 32, TF_MINE = 64, TF_USED = 128 };
+
+enum {
+    EV_NONE, EV_HIT, EV_HEAL, EV_MISS, EV_BOLT, EV_CAST, EV_KILL, EV_XP, EV_GOLD, EV_ITEM, EV_LEVEL, EV_QUEST, EV_QUEST_READY,
+    EV_QUEST_DONE, EV_DEED, EV_NOTICE, EV_BLAST, EV_AURA, EV_BOUNTY, EV_RESULT, EV_TAKE, EV_DROP
+};
+enum { HIT_CRIT = 1, HIT_ABSORB = 2, HIT_TICK = 4, HIT_HEAVY = 8 };
+/* EV_NOTICE values: things the player should read once */
+enum {
+    NOTE_NONE, NOTE_NO_TARGET, NOTE_TOO_FAR, NOTE_NOT_READY, NOTE_NO_RESOURCE, NOTE_NO_CHARGE, NOTE_BAG_FULL, NOTE_NO_GOLD, NOTE_LEVEL,
+    NOTE_TIDE_SOON, NOTE_TIDE_NOW, NOTE_TIDE_HELD, NOTE_TIDE_LOST, NOTE_TIDE_OVER, NOTE_TERROR, NOTE_PARTY_FULL, NOTE_INVITED, NOTE_JOINED,
+    NOTE_LEFT, NOTE_IN_FIGHT, NOTE_DESCENT_DONE, NOTE_DESCENT_LATE, NOTE_LEADER_ONLY, NOTE_LEARNED, NOTE_LAMP, NOTE_ZONE, NOTE_NO_GLIM,
+    NOTE_SEALED, NOTE_NO_SIGHT, NOTE_DUEL, NOTE_DUEL_WON, NOTE_STRONGER, NOTE_FACING, NOTE_NO_STAG, NOTE_NEW_DEPTH, NOTE_COUNT
+};
+typedef struct { U8 kind, a; U16 flags; U32 source, target; S32 value; } WireEvent;
+CHECK_SIZE(wire_event_is_a_block, sizeof(WireEvent) == 16);
+
+enum { QS_ACTIVE = 1, QS_READY = 2 };
+typedef struct { U8 id, count, state, reserved; } WireQuest;      /* id + 1; 0 empty */
+typedef struct { U8 kind, target, count, need; } Bounty;         /* need 0: none */
+typedef struct { U8 kind, seconds; U16 reserved; } WireAura;
+typedef struct { U32 id; U8 life, resource, level, class_id; U16 x, z; U8 flags, space_same, reserved[2]; char name[NAME_MAX_LR]; } WireMate;
+typedef struct { U8 kind; char who[NAME_MAX_LR + 3u]; char text[SAY_MAX_LR]; } WireSaid;   /* 80 bytes */
+typedef struct { char name[NAME_MAX_LR]; U8 class_id, descent; U16 depth, seconds, reserved; } WireRecord;
+typedef struct { U16 x, z; U8 alive, zone; U16 reserved; } WireTerror;
+
+#define BODY_MAX     96u
+#define BAG_MAX      36u
+#define QUEST_SLOTS  10u
+#define EVENT_RING   40u
+#define SAID_RING    6u
+#define PARTY_MAX    4u
+#define RECORDS_MAX  8u
+#define BOUNTY_SLOTS 3u
+
+enum { TIDE_CALM, TIDE_WARNING, TIDE_HIGH };
+typedef struct {
+    /* block 0-5: every update */
+    U32 tick, self, move_ack, action_ack;
+    Motion motion;
+    F32 speed;
+    U16 resource, charges;          /* resource in tenths */
+    U16 wait_all, cast_left, cast_total; U8 cast_ability, self_state;
+    U16 cooldown[ABILITY_SLOTS];    /* tenths of a second */
+    U32 say_ack, event_count, said_count, target_of_target;
+    /* own condition */
+    U32 health, health_max, shield, gold;
+    U32 xp, xp_next;
+    U8  level, class_id, title, talents[TALENT_ROWS], rides, deaths_door;
+    U8  look[4], home;
+    U16 tonic_wait; U16 kills_shown;
+    U16 stats[STAT_COUNT];          /* might, max health, crit %, haste %, ward %, leech %; percents in tenths */
+    U16 reserved3;
+    U32 score;
+    WireAura auras[8];
+    /* possessions and progress */
+    Item bag[BAG_MAX];
+    Item worn[SLOT_COUNT];
+    WireQuest quests[QUEST_SLOTS];
+    U32 quests_done[2];
+    U32 deeds, deeds_new;
+    Bounty bounties[BOUNTY_SLOTS];
+    U16 best_depth[DESCENT_COUNT];
+    /* where */
+    U32 space, dig_seed;
+    U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;
+    U16 descent_seconds, descent_par;
+    /* company */
+    WireMate mates[PARTY_MAX - 1u];
+    char invite[NAME_MAX_LR];
+    U32 invite_from; U8 invite_kind, is_leader, reserved0[2];
+    /* the island */
+    U16 day;                        /* 0..65535 is one day */
+    U8  tide, tide_flags;
+    U16 tide_seconds, online;
+    U8  flames[ZONE_COUNT], reserved1[3];
+    U16 beacon_life[ZONE_COUNT], reserved2;
+    WireTerror terrors[ZONE_COUNT];
+    WireRecord records[RECORDS_MAX];
+    WireSaid said[SAID_RING];
+    WireEvent events[EVENT_RING];
+    /* who is near; a slot keeps its owner while they stay near */
+    U8 align_pad[28];
+    WireBody bodies[BODY_MAX];
+    WireTraits traits[BODY_MAX];
+} WireFrame;
+CHECK_SIZE(wire_frame_fits, sizeof(WireFrame) <= 16384);
+CHECK_SIZE(wire_bodies_on_a_block, offsetof(WireFrame, bodies) % 16 == 0);
+
+static inline U16 wire_place(F32 v) { return (U16)clampf(v * 40.0f + 0.5f, 0.0f, 65535.0f); }
+static inline F32 place_unwire(U16 v) { return (F32)v * 0.025f; }
+
+/* Ground positions inside an action: two of the same numbers. */
+static inline U32 wire_point(F32 x, F32 z) { return (U32)wire_place(x) | (U32)wire_place(z) << 16; }
+
+#endif

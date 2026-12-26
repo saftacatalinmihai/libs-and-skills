@@ -1,0 +1,148 @@
+/* sim.h - the authoritative world. No sockets, no files, no clock of its own:
+   the caller feeds inputs, calls world_tick thirty times a second and asks for frames.
+   The native server, the browser's solo mode and the tests all run this same code. */
+#ifndef LR_SIM_H
+#define LR_SIM_H
+#include "wire.h"
+
+#define ENTITY_BITS  13u
+#define ENTITY_MAX   (1u << ENTITY_BITS)
+#define PLAYER_MAX   1024u
+#define SPACE_MAX    129u               /* 0 is the island */
+#define HASH_CELLS   16384u
+#define HASH_CELL    16.0f
+#define PENDING_MAX  4096u
+#define SPAWN_MAX    2200u
+#define AURA_SLOTS   8u
+#define THREAT_SLOTS 6u
+
+typedef struct { U8 kind, stacks, reserved[2]; F32 time, power, beat; U32 source; } Aura;
+typedef struct { U32 who; F32 amount; } Threat;
+
+enum { MIND_IDLE, MIND_CHASE, MIND_RETURN, MIND_ACT, MIND_FLEE };
+
+typedef struct {
+    U32 id;                             /* 0: free. slot | generation << ENTITY_BITS */
+    U8  kind, type, level, alive;
+    U16 space, spawn;                   /* spawn: index + 1 into spawns, or 0 */
+    F32 x, y, z, face;
+    F32 health, health_max, shield, might, ward, crit, haste, leech;
+    F32 size, damage_scale;
+    U32 target, owner, tapped;          /* owner: of loot, patches, companions; tapped: first to strike */
+    U8  action, action_count, state, flags;
+    F32 action_time;
+    Aura auras[AURA_SLOTS];
+    /* minds */
+    Threat threat[THREAT_SLOTS];
+    U8  mind, move_index, moves_done, echo;
+    F32 home_x, home_z, wait, swing, move_wait, act_time, act_total, fight_time, think;
+    F32 aim_x, aim_z, vx, vz;
+    U8  act_move, act_stage, omen_split, path_ok;
+    F32 path_x, path_z;
+    /* warnings and patches */
+    F32 radius, width, time, total, power, beat;
+    U32 source;
+    /* things on the ground */
+    Item item; U32 gold;
+    U32 player;                         /* index + 1 when a person plays this */
+    U32 minion;                         /* index + 1 into companions */
+    F32 combat;                         /* seconds until it counts as peace again */
+} Entity;
+
+/* What is remembered of a character between visits. */
+typedef struct {
+    char name[NAME_MAX_LR];
+    U8  token[16];
+    U32 version;
+    U8  class_id, level, title, home, look[4], talents[TALENT_ROWS], rides, reserved[3];
+    U32 xp, gold;
+    Item bag[BAG_MAX], worn[SLOT_COUNT];
+    WireQuest quests[QUEST_SLOTS];
+    U32 quests_done[2], deeds;
+    Bounty bounties[BOUNTY_SLOTS];
+    U16 best_depth[DESCENT_COUNT];
+    U32 kills, beacons, bounties_done, lands, terrors, seconds, deaths;
+    F32 x, z;
+} Hero;
+
+typedef struct {
+    U32 entity;                         /* 0: nobody */
+    U32 connection;                     /* the caller's number for this visit */
+    Hero hero;
+    U8  loaded, dirty, in_world, was_dead;
+    Motion motion;
+    MoveInput moves[32];
+    U32 move_seen, move_done, action_done, say_done, move_credit;
+    F32 speed, resource;
+    U32 charges, target;
+    F32 cooldown[ABILITY_SLOTS], wait_all, cast_time, cast_total, tonic_wait, stubborn_wait, orbit_wait, say_wait;
+    U32 cast_ability, cast_target; F32 cast_x, cast_z;
+    U32 fifth, seen_zone;
+    F32 stat[STAT_COUNT];
+    U32 kindle_bits;
+    U32 party;                          /* index + 1 */
+    U32 invite_from; U8 invite_kind; F32 invite_time;
+    U32 duel;                           /* the other player's entity */
+    U8  untouched, tide_part;
+    F32 dead_time;
+    U32 return_space; F32 return_x, return_z;
+    WireEvent events[EVENT_RING]; U32 event_count;
+    WireSaid said[SAID_RING]; U32 said_count;
+    U32 slots[BODY_MAX];                /* entity shown in each wire slot */
+    WireFrame frame;
+    F32 idle;
+} Player;
+
+typedef struct { U32 members[PARTY_MAX]; U32 leader; } Party;   /* entity ids */
+typedef struct { U32 entity, owner; F32 wait_all, heal_wait, dodge; U8 class_id; F32 cooldown[ABILITY_SLOTS]; } Companion;
+#define COMPANION_MAX 512u
+
+typedef struct {
+    U8  used, descent, depth, done, omens[3], size;
+    U32 party, seed;
+    Dig dig;
+    F32 seconds, par, empty;
+    U32 foes, leaders, end_boss;
+    U8  hit_mask, sealed;
+} Place;                                /* one running descent */
+
+typedef struct { F32 x, z; U8 kind, type, zone, level; F32 wait; U32 entity; } Spawn;
+typedef struct { F32 time; U32 source, target; U8 ability, flags; U16 charges; F32 power, x, z; } Pending;
+typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage; U32 companions; } Rules;
+
+typedef struct World {
+    Island island;
+    Entity entities[ENTITY_MAX];
+    U16 free_slots[ENTITY_MAX]; U32 free_count;
+    U16 live[ENTITY_MAX]; U32 live_count;       /* packed, rebuilt each tick */
+    S32 hash_head[HASH_CELLS]; S32 hash_next[ENTITY_MAX]; S16 hash_x[ENTITY_MAX], hash_z[ENTITY_MAX];
+    U32 awake[64u * 64u];                       /* tick at which a player was last near this 24 m cell */
+    Player *players;                            /* player_limit of them, from the caller */
+    U32 player_limit, online;
+    Party parties[PLAYER_MAX];
+    Companion companions[COMPANION_MAX];
+    Place places[SPACE_MAX];
+    Spawn spawns[SPAWN_MAX]; U32 spawn_count;
+    Pending pending[PENDING_MAX]; U32 pending_count;
+    WireRecord records[RECORDS_MAX];
+    Rules rules;
+    U32 tick, rng, generation;
+    F32 day, tide_time; U8 tide;
+    U8  flames[ZONE_COUNT];
+    U32 beacons[ZONE_COUNT]; F32 beacon_wave[ZONE_COUNT];
+    U32 terrors[ZONE_COUNT]; F32 terror_wait[ZONE_COUNT];
+    U32 dropped_entities;
+    Prop scratch[PROP_MAX];
+} World;
+
+void   world_init(World *w, Player *players, U32 player_limit, U32 seed);
+U32    world_join(World *w, U32 player, U32 connection, const Hero *hero);  /* entity id, or 0 */
+void   world_leave(World *w, U32 player);
+void   world_input(World *w, U32 player, const WireInput *input);
+void   world_tick(World *w);
+void   world_frame(World *w, U32 player, WireFrame *out);
+void   hero_init(Hero *h, const char *name, U32 class_id, const U8 look[4]);
+int    hero_check(Hero *h);             /* repairs what it can; 0 if it is not a hero at all */
+void   rules_init(Rules *r);
+
+#endif

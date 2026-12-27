@@ -749,6 +749,16 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         }
         break;
     case ACT_SPARK: spark_take(w, p, e, a->a); break;
+    case ACT_LOOK:
+    {   /* b: skin, hair, its colour, cloth and build, a byte each */
+        U32 i, price = LOOK_PRICE * p->hero.level; static const U8 mask[4] = { 7, 15, 7, 15 }; U8 look[4];
+        for (i = 0; i < 4u; i++) look[i] = (U8)(a->b >> (i * 8u) & mask[i]);
+        if (!hero_near_person(w, e, NF_STABLE) || !memcmp(look, p->hero.look, 4)) break;
+        if (p->hero.gold < price) { note(p, NOTE_NO_GOLD, 0); break; }
+        p->hero.gold -= price; memcpy(p->hero.look, look, 4); p->dirty = 1;
+        event_near(w, e, EV_BLAST, 235, 0, e->id, wire_point(e->x, e->z), 150);
+        break;
+    }
     case ACT_GLOW:
     {   /* a: a statistic, or anything else to take every step back */
         U32 i, spent = 0;

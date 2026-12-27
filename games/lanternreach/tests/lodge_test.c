@@ -147,6 +147,12 @@ int main(void)
       act(2, ACT_EXIT, 0, 0); EXPECT(!e[2]->space && !p[2].party && fabsf(e[2]->x - bx) < 1 && party_count(t) == 3);
       act(1, ACT_EXIT, 0, 0); EXPECT(!p[1].party); act(0, ACT_EXIT, 0, 0); EXPECT(!p[0].party && !e[0]->space); ticks(60);
       act(3, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(120); EXPECT(e[3]->space && party_count(party_of(&w, &p[3])) == 4); act(3, ACT_EXIT, 0, 0); ticks(60); }
+    /* another look: at the stable, for money, and never one that does not exist */
+    { Entity *e = entity_at(&w, p[2].entity); U32 k; for (k = 0; k < PERSON_COUNT; k++) if (PEOPLE[k].flags & NF_STABLE) break;
+      p[2].hero.gold = 1000; act(2, ACT_LOOK, 0, 0x02020202u); EXPECT(p[2].hero.gold == 1000);
+      hero_place(&w, &p[2], 0, PLACES[PEOPLE[k].place].x + PEOPLE[k].dx + 1.0f, PLACES[PEOPLE[k].place].z + PEOPLE[k].dz + 1.0f); ticks(1); e = entity_at(&w, p[2].entity); EXPECT(e->alive);
+      act(2, ACT_LOOK, 0, 0xffffffffu); EXPECT(p[2].hero.gold == 1000 - LOOK_PRICE * p[2].hero.level && p[2].hero.look[0] == 7 && p[2].hero.look[1] == 15 && p[2].hero.look[3] == 15);
+      act(2, ACT_LOOK, 0, 0xffffffffu); EXPECT(p[2].hero.gold == 1000 - LOOK_PRICE * p[2].hero.level); }
     /* keepers' letters: every seed leads to dry open ground in its land; digging only there; the chest waits for its guards and shares with the company */
     { Entity *e = entity_at(&w, p[0].entity), *b = entity_at(&w, p[1].entity), *o = NULL, *g[16]; U32 k, n, slot; Item it; F32 x, z, cx, cz;
       for (k = 0; k < 2000u; k++) { memset(&it, 0, sizeof it); it.kind = ITEM_LETTER; it.count = 1; it.level = (U8)(k % ZONE_COUNT); it.rarity = (U8)(k % 3u); it.seed = (U16)(k * 31u); letter_spot(&w.island, it, &x, &z, &cx, &cz);

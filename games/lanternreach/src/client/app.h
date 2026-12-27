@@ -65,7 +65,7 @@ enum { NET_NONE, NET_SOLO, NET_UDP, NET_WEB };
 enum { MODE_TITLE, MODE_CREATE, MODE_JOIN, MODE_PLAY };
 enum { TRIP_NONE, TRIP_QUEST, TRIP_PERSON, TRIP_POINT };      /* trip.h */
 enum { PANEL_NONE, PANEL_HERO, PANEL_TALENTS, PANEL_QUESTS, PANEL_MAP, PANEL_DEEDS, PANEL_MENU, PANEL_PERSON, PANEL_HELP, PANEL_TRADE, PANEL_COUNT };
-enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY };
+enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY, TAB_LOOK };
 
 typedef struct { F32 x, y; int id, live, role; F32 start_x, start_y, age; } Finger;          /* role: 1 stick, 2 look, 3 button */
 
@@ -78,7 +78,7 @@ typedef struct {
     Link link; int link_ready; U32 net; int socket; double net_time, step_time, silence; char net_text[96]; int awake;     /* how many play on the server this page came from, -1: it came from no server */
      U32 bytes_in, bytes_out; F32 lag;
     /* who we are */
-    U32 mode, slot, create_class; U8 create_look[4]; char create_name[16]; F32 create_turn; int naming;
+    U32 mode, slot, create_class; U8 create_look[4], look_try[4]; int look_open; F32 look_far; char create_name[16]; F32 create_turn; int naming;
     /* the picture of the world */
     WireFrame frame; int has_frame; U32 frame_tick; double play_tick;
     Actor actors[ACTOR_MAX]; U32 event_seen, said_seen;

@@ -93,7 +93,7 @@ static Tint ability_tint(U32 ability)
 {
     if (ability < ABILITY_COUNT) { static const U8 own[ABILITY_COUNT][3] = { { 200, 220, 250 }, { 220, 232, 255 }, { 150, 200, 255 }, { 255, 224, 150 }, { 255, 120, 90 }, { 220, 190, 150 }, { 255, 236, 180 }, { 255, 220, 140 }, { 255, 170, 150 }, { 255, 80, 70 }, { 230, 40, 60 }, { 180, 170, 200 }, { 250, 150, 110 }, { 200, 130, 240 }, { 170, 160, 190 }, { 255, 70, 90 }, { 255, 190, 90 }, { 255, 140, 50 }, { 255, 150, 60 }, { 255, 210, 140 }, { 255, 100, 40 }, { 140, 220, 255 }, { 255, 170, 80 }, { 255, 210, 90 }, { 170, 250, 220 }, { 170, 255, 190 }, { 130, 240, 190 }, { 180, 150, 255 }, { 255, 236, 160 }, { 170, 130, 240 }, { 255, 224, 110 }, { 255, 240, 190 } }; return tint_of(own[ability]); }
     if (ability >= 200u && ability < 200u + MOB_COUNT) return tint_mix(tint_of(MOBS[ability - 200u].accent), tint(255, 140, 80), 0.3f);
-    if (ability == 230 || ability == 233 || ability == 234) return tint(255, 214, 130); if (ability == 231) return tint(255, 220, 130); if (ability == 232) return tint(255, 240, 200);
+    if (ability == 230 || ability >= 233) return tint(255, 214, 130); if (ability == 231) return tint(255, 220, 130); if (ability == 232) return tint(255, 240, 200);
     return tint(255, 200, 150);
 }
 static Vector3 actor_chest(const Actor *q) { F32 h = q->t.kind == KIND_MOB ? 0.55f * (q->top - q->y) : 1.15f; return v3(q->x, q->y + clampf(h, 0.4f, 5.0f), q->z); }

@@ -62,7 +62,7 @@ plain file server, on phones too, and keeps heroes in the browser.
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.
 - **Coming back**: time away rests a hero, and a rested one learns twice as much from foes for a while.
-- **People**: companies of four, trade, duels, lodges, emotes, chat.
+- **People**: companies of four, trade, duels, lodges, emotes, chat. Ivy at the stable gives anybody another look for gold.
 
 ## Run a world
 

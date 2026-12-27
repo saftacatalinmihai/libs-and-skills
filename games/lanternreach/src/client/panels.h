@@ -259,16 +259,34 @@ static void person_bounties(App *a, F32 x, F32 y, F32 w)
     Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; text_wrap(u, FONT_TEXT, x, y, w, FAINT, "Three names, always three. Finished ones pay by themselves, wherever you are, and a new name goes up at once.");
     for (i = 0; i < BOUNTY_SLOTS; i++) { const Bounty *b = &f->bounties[i]; F32 py = y + 48 + (F32)i * 74; U32 worth = b->kind == GOAL_DESCEND ? 3u : b->kind == GOAL_BEACON ? 2u : 1u; box_round(u, x, py, w, 68, 7, rgba(20, 16, 28, 0.7f)); box_line(u, x, py, w, 68, 7, 1, BRASS); if (!b->need) { text_shadow(u, FONT_LARGE, x + 16, py + 20, FAINT, "The ink is still wet"); continue; } text_shadow(u, FONT_LARGE, x + 16, py + 7, PAPER, bounty_text(b)); bar(u, x + 16, py + 34, 220, 9, (F32)b->count / b->need, 0, EMBER); text_shadow(u, FONT_BOLD, x + 246, py + 29, FAINT, TextFormat("%u/%u", b->count, b->need)); text_shadow(u, FONT_SMALL, x + 16, py + 48, rgba(255, 212, 120, 1), TextFormat("%u gold, %u glim, experience, maybe gear", worth * (15u + f->level * 6u), 1u + worth)); if (button(u, x + w - 150, py + 18, 134, 30, "Another (10 gold)", f->gold >= 10u)) play_order(a, ACT_BOUNTY, i, 0); }
 }
+/* Skin, hair, cloth and build: when somebody new comes ashore, and at the stable. */
+static void look_rows(App *a, F32 x, F32 y, U8 look[4], U32 class_id)
+{
+    static const char *const ROWS[4] = { "Skin", "Hair", "Colour of hair", "Cloth" }; Ui *u = &a->ui; U32 i, k;
+    for (i = 0; i < 4u; i++) { F32 py = y + (F32)i * 44; const U8 (*pal)[3] = i == 0 ? SKINS : i == 2 ? HAIRS : CLOTHS; text_shadow(u, FONT_BOLD, x + 18, py, PAPER, ROWS[i]); if (i == 1u) { static const char *const H[6] = { "Short", "Long", "Bun", "Wild", "Beard", "Hat" }; for (k = 0; k < 6u; k++) { int on = k < 4u ? (look[1] & 3u) == k : k == 4u ? look[1] >> 2 & 1u : !(look[1] & 8u); if (tab(u, x + 14 + (F32)(k % 6u) * 41, py + 18, 40, H[k], on)) look[1] = (U8)(k < 4u ? (look[1] & ~3u) | k : look[1] ^ (k == 4u ? 4u : 8u)); } continue; }
+        for (k = 0; k < 8u; k++) { F32 px = x + 30 + (F32)k * 29.5f; U32 v = i == 3u ? look[3] & 7u : look[i]; Color col = i == 3u && !k ? rgb3(CLASSES[class_id % CLASS_COUNT].color, 1) : rgb3(pal[k], 1); int over = inside(u, px - 14, py + 18, 28, 26); disc(u, px, py + 30, over ? 12.5f : 11, col); if (v == k) ring(u, px, py + 30, 12, 14, 0, 360, EMBER); if (over && u->pressed) { if (i == 3u) look[3] = (U8)((look[3] & 8u) | k); else look[i] = (U8)k; sound_play(&a->sound, S_CLICK, 0.3f, 0); } } }
+    if (tab(u, x + 18, y + 180, 112, "Slender", !(look[3] & 8u))) look[3] &= 7u; if (tab(u, x + 138, y + 180, 112, "Broad", look[3] & 8u)) look[3] |= 8u;
+}
+static void look_done(App *a) { if (a->look_open) { a->look_open = 0; a->cam_dist = a->look_far; } }
+static void person_look(App *a, F32 x, F32 y, F32 w)
+{
+    const WireFrame *f = &a->frame; Ui *u = &a->ui; U32 price = LOOK_PRICE * f->level; int same;
+    if (!a->look_open) { memcpy(a->look_try, f->look, 4); a->look_open = 1; a->cam_pitch = 0.16f; a->look_far = a->cam_dist; a->cam_dist = minf(a->cam_dist, 4.5f); }
+    text_wrap(u, FONT_SMALL, x, y, w, FAINT, "\"I cut their coats all day. Yours cannot be worse.\""); look_rows(a, x - 18, y + 40, a->look_try, f->class_id);
+    same = !memcmp(a->look_try, f->look, 4);
+    if (button(u, x, y + 264, w, 36, same ? "This is you" : TextFormat("Take it for %u gold", price), !same && f->gold >= price)) { play_order(a, ACT_LOOK, 0, (U32)a->look_try[0] | (U32)a->look_try[1] << 8 | (U32)a->look_try[2] << 16 | (U32)a->look_try[3] << 24); sound_play(&a->sound, S_COIN, 0.6f, 0); }
+    if (f->gold < price) text_mid(u, FONT_SMALL, x + w / 2, y + 304, BAD, TextFormat("It costs %u gold", price));
+}
 static void panel_person(App *a)
 {
-    static const char *const NAMES[5] = { "Talk", "Shop", "Smith", "Descend", "Bounties" }; static const U32 NEED[5] = { 0, NF_SHOP, NF_SMITH, NF_DESCENT, NF_BOUNTY }; Ui *u = &a->ui; const PersonInfo *p = &PEOPLE[a->person_type]; U32 i, n = 0; F32 w, x, y, tx; int wide;
-    if (a->panel_time <= a->dt && a->tab == TAB_TALK && !person_mark(&a->frame, a->person_type)) for (i = 1; i < 5u; i++) if (p->flags & NEED[i]) { a->tab = i; break; } if (a->panel_time <= a->dt && p->flags & NF_DESCENT) { for (i = 0; i < DESCENT_COUNT; i++) if (DESCENTS[i].place == p->place) { a->descend_kind = i; a->descend_depth = 0; } }
-    wide = a->tab == TAB_SHOP || a->tab == TAB_SMITH || a->tab == TAB_DESCEND; w = wide ? 812 : 560; x = panel_x(a, w); y = panel_y(a) + (wide ? 0 : 20); board(u, x, y, w, wide ? PANEL_H : 430, p->name); text_shadow(u, FONT_TEXT, x + 32 + text_width(u, FONT_TITLE, p->name), y + 19, FAINT, p->title); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    for (i = 1; i < 5u; i++) if (p->flags & NEED[i]) n++; tx = x + 22; if (n) for (i = 0; i < 5u; i++) if (!i || p->flags & NEED[i]) { if (tab(u, tx, y + 52, 92, NAMES[i], a->tab == i)) { a->tab = i; a->quest_open = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); } tx += 98; }
-    { F32 cx = x + 22, cy = y + (n ? 94 : 62); switch (a->tab) { case TAB_SHOP: person_shop(a, cx, cy); break; case TAB_SMITH: person_smith(a, cx, cy); break; case TAB_DESCEND: person_descend(a, cx, cy); break; case TAB_BOUNTY: person_bounties(a, cx, cy, w - 44); break; default: person_talk(a, cx, cy, w - 44); break; } }
+    static const char *const NAMES[6] = { "Talk", "Shop", "Smith", "Descend", "Bounties", "Looks" }; static const U32 NEED[6] = { 0, NF_SHOP, NF_SMITH, NF_DESCENT, NF_BOUNTY, NF_STABLE }; Ui *u = &a->ui; const PersonInfo *p = &PEOPLE[a->person_type]; U32 i, n = 0; F32 w, x, y, tx; int wide;
+    if (a->panel_time <= a->dt && a->tab == TAB_TALK && !person_mark(&a->frame, a->person_type)) for (i = 1; i < 6u; i++) if (p->flags & NEED[i]) { a->tab = i; break; } if (a->panel_time <= a->dt && p->flags & NF_DESCENT) { for (i = 0; i < DESCENT_COUNT; i++) if (DESCENTS[i].place == p->place) { a->descend_kind = i; a->descend_depth = 0; } }
+    wide = a->tab == TAB_SHOP || a->tab == TAB_SMITH || a->tab == TAB_DESCEND; w = wide ? 812 : a->tab == TAB_LOOK ? 294 : 560; x = a->tab == TAB_LOOK ? u->w - w - 26 : panel_x(a, w); if (a->tab != TAB_LOOK) look_done(a); y = panel_y(a) + (wide ? 0 : 20); board(u, x, y, w, wide ? PANEL_H : 430, p->name); text_shadow(u, FONT_TEXT, x + 32 + text_width(u, FONT_TITLE, p->name), y + 19, FAINT, p->title); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 1; i < 6u; i++) if (p->flags & NEED[i]) n++; tx = x + 22; if (n) for (i = 0; i < 6u; i++) if (!i || p->flags & NEED[i]) { if (tab(u, tx, y + 52, 92, NAMES[i], a->tab == i)) { a->tab = i; a->quest_open = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); } tx += 98; }
+    { F32 cx = x + 22, cy = y + (n ? 94 : 62); switch (a->tab) { case TAB_SHOP: person_shop(a, cx, cy); break; case TAB_SMITH: person_smith(a, cx, cy); break; case TAB_DESCEND: person_descend(a, cx, cy); break; case TAB_BOUNTY: person_bounties(a, cx, cy, w - 44); break; case TAB_LOOK: person_look(a, cx, cy, w - 44); break; default: person_talk(a, cx, cy, w - 44); break; } }
 }
 static void panels_draw(App *a)
 {
-    a->panel_time += a->dt; trade_follow(a);
+    a->panel_time += a->dt; trade_follow(a); if (a->panel != PANEL_PERSON) look_done(a);
     switch (a->panel) { case PANEL_HERO: panel_hero(a); break; case PANEL_TALENTS: panel_talents(a); break; case PANEL_QUESTS: panel_quests(a); break; case PANEL_MAP: panel_map(a); break; case PANEL_DEEDS: panel_deeds(a); break; case PANEL_MENU: panel_menu(a); break; case PANEL_PERSON: panel_person(a); break; case PANEL_HELP: panel_help(a); break; case PANEL_TRADE: panel_trade(a); break; default: break; }
 }

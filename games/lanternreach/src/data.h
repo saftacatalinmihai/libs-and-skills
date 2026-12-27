@@ -420,6 +420,7 @@ enum {
     ITEM_FISH = 48                      /* and nine more, in the order of FISH */
 };
 typedef struct { U16 kind; const char *name, *text; U32 price; U8 color[3]; } GoodsInfo;
+#define LOOK_PRICE 20u            /* times the level, for another look at the stable */
 #define SUPPER_FISH 3u
 #define SUPPER_BLOOM 2u
 #define SUPPER_REACH 14.0f

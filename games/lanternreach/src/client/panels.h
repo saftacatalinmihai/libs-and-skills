@@ -92,7 +92,7 @@ static void panel_talents(App *a)
     if (f->level >= LEVEL_MAX) { if (tab(u, x + 430, y + 13, 90, "Talents", !a->show_glow)) a->show_glow = 0; if (tab(u, x + 526, y + 13, 100, "Afterglow", a->show_glow)) a->show_glow = 1; if (a->show_glow) { glow_board(a, x + 430, y + 56); return; } }
     for (i = 0; i < TALENT_ROWS; i++)
     {
-        F32 py = y + 58 + (F32)i * 97; int open = f->level >= TALENT_LEVEL[i]; text_shadow(u, FONT_BOLD, x + 430, py, open ? EMBER : FAINT, open ? (f->talents[i] ? TextFormat("Level %u", TALENT_LEVEL[i]) : TextFormat("Level %u: choose one", TALENT_LEVEL[i])) : TextFormat("Opens at level %u", TALENT_LEVEL[i]));
+        F32 py = y + 54 + (F32)i * 93; int open = f->level >= TALENT_LEVEL[i]; text_shadow(u, FONT_BOLD, x + 430, py, open ? EMBER : FAINT, open ? (f->talents[i] ? TextFormat("Level %u", TALENT_LEVEL[i]) : TextFormat("Level %u: choose one", TALENT_LEVEL[i])) : TextFormat("Opens at level %u", TALENT_LEVEL[i]));
         for (k = 0; k < 2u; k++) { const TalentInfo *t = &TALENTS[f->class_id % CLASS_COUNT][i][k]; F32 px = x + 430 + (F32)k * 202, ph = 66; int on = f->talents[i] == k + 1u, over = open && inside(u, px, py + 20, 196, ph); box_round(u, px, py + 20, 196, ph, 7, on ? rgba(112, 72, 50, 1) : over ? rgba(70, 54, 62, 1) : rgba(24, 19, 32, 0.8f)); box_line(u, px, py + 20, 196, ph, 7, on ? 2 : 1, on ? EMBER : rgba(120, 96, 76, open ? 1 : 0.4f)); text_shadow(u, FONT_BOLD, px + 10, py + 24, open ? PAPER : FAINT, t->name); text_wrap(u, FONT_SMALL, px + 10, py + 43, 180, rgba(190, 180, 170, open ? 1 : 0.6f), t->text); if (over && u->pressed && !on) { play_order(a, ACT_TALENT, i, k); } }
     }
     text_shadow(u, FONT_SMALL, x + 430, y + PANEL_H - 26, FAINT, "Change your mind whenever you are not fighting.");

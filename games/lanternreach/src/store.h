@@ -4,7 +4,7 @@
 #define LR_STORE_H
 #include "sim.h"
 
-typedef struct { WireRecord records[RECORDS_MAX]; U8 flames[ZONE_COUNT], reserved[3]; } WorldSave;
+typedef struct { WireRecord records[RECORDS_MAX]; U8 flames[ZONE_COUNT], reserved[3]; WireRecord daily_records[RECORDS_MAX]; U32 daily_day; Lodge lodges[LODGE_MAX]; } WorldSave;
 
 /* Writes everything, atomically: a crash leaves the old file or the new one. The previous file stays as path.prev. */
 int store_write(const char *path, const Hero *heroes, U32 count, const WorldSave *world);

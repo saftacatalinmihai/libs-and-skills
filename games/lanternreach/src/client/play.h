@@ -33,7 +33,7 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_BAG_FULL: t = "Your bag is full"; break; case NOTE_NO_GOLD: t = "Not enough gold"; break; case NOTE_LEVEL: t = TextFormat("Needs level %d", v); break; case NOTE_IN_FIGHT: t = "Not while fighting"; break;
     case NOTE_PARTY_FULL: t = v ? "Every stair is taken. Try again soon" : "The company is full"; break; case NOTE_LEADER_ONLY: t = "Only the leader can do that"; break; case NOTE_NO_GLIM: t = "Not enough materials"; break;
     case NOTE_SEALED: t = "Sealed until the leaders here fall"; break; case NOTE_NO_STAG: t = "You have no stag yet. A quest at level 6 leads to one"; break; case NOTE_FACING: t = "Face your target"; break;
-    case NOTE_INVITED: s = S_READY; t = a->frame.invite_kind ? TextFormat("%s challenges you", a->frame.invite) : "Somebody invites you to a company"; c = C_BLUE; break;
+    case NOTE_INVITED: s = S_READY; { static const char *const TEXT[4] = { "%s invites you to a company", "%s challenges you", "%s would like to trade", "%s invites you to a lodge" }; t = TextFormat(TEXT[a->frame.invite_kind & 3u], a->frame.invite[0] ? a->frame.invite : "Somebody"); } c = C_BLUE; break;
     case NOTE_JOINED: s = S_READY; t = "The company grows"; c = C_BLUE; break; case NOTE_LEFT: s = S_CLOSE; t = "Somebody left the company"; c = C_BLUE; break;
     case NOTE_LEARNED: s = S_DONE; t = "Talent chosen"; c = C_GREEN; break; case NOTE_LAMP: s = S_CHIME; t = TextFormat("Your candle now leads to %s", PLACES[(U32)v % PLACE_COUNT].name); c = C_GOLD; break;
     case NOTE_STRONGER: s = S_RARE; t = v ? TextFormat("Strengthened to +%d", v) : "Reforged"; c = C_GREEN; break;
@@ -47,6 +47,11 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_TERROR: s = S_WARN; t = TextFormat("Something large walks in %s", ZONES[(U32)v % ZONE_COUNT].name); c = C_VIOLET; break;
     case NOTE_ZONE: { U32 z = (U32)v % ZONE_COUNT; big_show(a, C_GOLD, ZONES[z].name, ZONES[z].motto); a->zone_shown = z; sound_play(&a->sound, S_CHIME, 0.5f, 0); return; }
     case NOTE_NEW_DEPTH: s = S_RARE; t = TextFormat("Deepest yet. Depth %d is open to you", v + 1); c = C_GOLD; break;
+    case NOTE_LODGE: s = v ? S_DONE : S_CLOSE; c = C_GREEN; t = v == 0 ? "You are no longer in a lodge" : v == 1 ? TextFormat("You belong to %s now", a->frame.lodge.name[0] ? a->frame.lodge.name : "a lodge") : "Your lodge has a new member"; break;
+    case NOTE_LODGE_LEVEL: big_show(a, C_GREEN, "The lodge burns brighter", TextFormat("Level %d: %d in a hundred more experience for everybody in it", v, v)); sound_play(&a->sound, S_LEVEL, 0.7f, 0); return;
+    case NOTE_LODGE_NAME: t = v == 0 ? "A lodge needs a name of at least three letters, and you can be in one only" : v == 1 ? "There is a lodge of that name already" : v == 2 ? "There is no room for another lodge" : "They already have a lodge"; break;
+    case NOTE_TRADE: if (v == 2) return; s = v ? S_COIN : S_CLOSE; c = C_BLUE; t = v ? "A fair trade" : "The trade is off"; break;
+    case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
     default: return;
     }
     note_show(a, c, t); sound_play(&a->sound, s, s == S_ERROR ? 0.35f : 0.6f, 0); if (s != S_ERROR) chat_add(a, "", c, t);
@@ -148,7 +153,7 @@ static void play_frame(App *a, const WireFrame *f)
     {
         U32 from = f->event_count - a->event_seen > EVENT_RING ? f->event_count - EVENT_RING : a->event_seen; for (i = from; i != f->event_count; i++) play_event(a, &f->events[i % EVENT_RING]); a->event_seen = f->event_count;
         from = f->said_count - a->said_seen > SAID_RING ? f->said_count - SAID_RING : a->said_seen;
-        for (i = from; i != f->said_count; i++) { const WireSaid *s = &f->said[i % SAID_RING]; U32 k; const U8 *c = s->kind == SAY_PARTY ? C_BLUE : s->kind == SAY_ALL ? C_GOLD : C_PLAIN; chat_add(a, s->who, c, s->text); a->chat_wake = 12; sound_play(&a->sound, S_TALK, 0.3f, 0); if (s->kind == SAY_NEAR) for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && !strcmp(a->actors[k].t.name, s->who)) { text_copy(a->actors[k].say, SAY_MAX_LR, s->text); a->actors[k].say_time = 5; } }
+        for (i = from; i != f->said_count; i++) { const WireSaid *s = &f->said[i % SAID_RING]; U32 k; const U8 *c = s->kind == SAY_PARTY ? C_BLUE : s->kind == SAY_ALL ? C_GOLD : s->kind == SAY_LODGE ? C_GREEN : C_PLAIN; chat_add(a, s->who, c, s->text); a->chat_wake = 12; sound_play(&a->sound, S_TALK, 0.3f, 0); if (s->kind == SAY_NEAR) for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && !strcmp(a->actors[k].t.name, s->who)) { text_copy(a->actors[k].say, SAY_MAX_LR, s->text); a->actors[k].say_time = 5; } }
         a->said_seen = f->said_count;
     }
     /* our own steps the server has not seen yet are taken again from where it says we are */
@@ -244,7 +249,8 @@ static void chat_send(App *a)
         t++; for (i = 0; i < COUNT_OF(EMOTES); i++) if (!strcmp(t, EMOTES[i])) { play_order(a, ACT_EMOTE, ACTION_WAVE + i, 0); return; }
         if (!strncmp(t, "p ", 2)) { link_say(&a->link, SAY_PARTY, t + 2); return; } if (!strncmp(t, "a ", 2)) { link_say(&a->link, SAY_ALL, t + 2); return; } if (!strncmp(t, "s ", 2)) { link_say(&a->link, SAY_NEAR, t + 2); return; }
         if (!strcmp(t, "invite") && a->target) { play_order(a, ACT_INVITE, 0, a->target); return; } if (!strcmp(t, "duel") && a->target) { play_order(a, ACT_DUEL, 0, a->target); return; } if (!strcmp(t, "leave")) { play_order(a, ACT_LEAVE, 0, 0); return; }
-        chat_add(a, "", C_GREY, "/s near, /a everyone, /p company, /invite, /duel, /leave,"); chat_add(a, "", C_GREY, "/wave /bow /dance /cheer /sit /laugh"); return;
+        if (!strncmp(t, "l ", 2)) { link_say(&a->link, SAY_LODGE, t + 2); return; } if (!strncmp(t, "lodge ", 6)) { link_say(&a->link, SAY_FOUND, t + 6); return; } if (!strcmp(t, "trade") && a->target) { play_order(a, ACT_TRADE, 0, a->target); return; }
+        chat_add(a, "", C_GREY, "/s near, /a everyone, /p company, /l lodge,"); chat_add(a, "", C_GREY, "/invite, /trade, /duel, /leave, /lodge NAME founds a lodge,"); chat_add(a, "", C_GREY, "/wave /bow /dance /cheer /sit /laugh"); return;
     }
     link_say(&a->link, a->chat_kind ? a->chat_kind : SAY_ALL, t);
 }

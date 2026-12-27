@@ -1,5 +1,15 @@
 /* sim_hero.h - players: statistics, orders, quests, loot, death. Part of sim.c. */
 
+/* in sim_lodge.h */
+static U32 lodge_level(U32 light);
+static Lodge *lodge_of(World *w, const Player *p);
+static void lodge_light(World *w, Player *p, U32 light);
+static void trade_tick(World *w, Player *p, Entity *e);
+static void trade_end(World *w, Player *p);
+static U32 daily_descent(const World *w);
+static void daily_omens(const World *w, U8 omens[3]);
+static void daily_finish(World *w, Player *p);
+
 static const char *const HERO_STARTER_NOTE = "";
 
 void hero_init(Hero *h, const char *name, U32 class_id, const U8 look[4])
@@ -143,6 +153,7 @@ static void xp_give(World *w, Player *p, U32 xp)
     xp = (U32)((F32)xp * w->rules.xp_rate);
     if (!e || !xp) return;
     if (aura_on(e, AURA_LAMPLIT)) xp += xp / 4u;
+    { const Lodge *l = lodge_of(w, p); if (l) xp += xp * lodge_level(l->light) / 100u; }
     event_push(p, EV_XP, 0, 0, 0, 0, (S32)xp);
     p->hero.xp += xp;
     while (p->hero.level < LEVEL_MAX && p->hero.xp >= level_xp(p->hero.level))
@@ -239,7 +250,7 @@ static void bounty_advance(World *w, Player *p, U32 goal, U32 target, U32 amount
         if (b->count >= b->need)
         {
             U32 worth = goal == GOAL_DESCEND ? 3u : goal == GOAL_BEACON ? 2u : 1u;
-            p->hero.bounties_done++;
+            p->hero.bounties_done++; lodge_light(w, p, 1);
             gold_give(w, p, worth * (15u + p->hero.level * 6u));
             xp_give(w, p, worth * level_xp(p->hero.level) / 9u);
             item_give(w, p, goods_make(ITEM_GLIM, 1u + worth));
@@ -279,7 +290,7 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
     p->hero.kills++;
     if (p->hero.kills >= 100u) deed_give(w, p, DEED_KILLS100);
     if (p->hero.kills >= 1000u) deed_give(w, p, DEED_KILLS1000);
-    if (info->flags & MF_WORLD) { p->hero.terrors |= 1u << info->zone; deed_give(w, p, DEED_TERROR); if (p->hero.terrors == 31u) deed_give(w, p, DEED_ALL_TERRORS); }
+    if (info->flags & MF_WORLD) { lodge_light(w, p, 4); p->hero.terrors |= 1u << info->zone; deed_give(w, p, DEED_TERROR); if (p->hero.terrors == 31u) deed_give(w, p, DEED_ALL_TERRORS); }
     xp = (U32)((F32)mob_xp(e->level) * worth / (1.0f + 0.35f * (F32)(sharers - 1u)));
     if (p->hero.level > e->level + 4u) xp = xp * (U32)(p->hero.level - e->level > 10 ? 1 : 11 - (p->hero.level - e->level)) / 10u;
     xp_give(w, p, xp);
@@ -572,6 +583,8 @@ static void quest_finish(World *w, Player *p, Entity *e, U32 q)
 }
 
 static void party_order(World *w, Player *p, Entity *e, const WireAction *a);
+static void lodge_order(World *w, Player *p, const WireAction *a);
+static void lodge_found(World *w, Player *p, const char *raw);
 static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth);
 static void descend_leave(World *w, Player *p, Entity *e);
 
@@ -707,6 +720,8 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         break;
     case ACT_DESCEND: descend_order(w, p, e, a->a, a->b); break;
     case ACT_EXIT: descend_leave(w, p, e); break;
+    case ACT_DAILY: descend_order(w, p, e, DESCENT_COUNT, 0); break;
+    case ACT_OFFER: case ACT_OFFER_GOLD: case ACT_AGREE: case ACT_TRADE_END: case ACT_LODGE_LEAVE: lodge_order(w, p, a); break;
     default: party_order(w, p, e, a); break;
     }
 }
@@ -728,6 +743,8 @@ static void hero_say(World *w, Player *p, U32 kind, const char *raw)
     text[n] = 0;
     if (!n) return;
     p->say_wait = 0.7f;
+    if (kind == SAY_FOUND) { lodge_found(w, p, text); return; }
+    if (kind == SAY_LODGE && !p->hero.lodge) return;
     for (i = 0; i < w->player_limit; i++)
     {
         Player *q = &w->players[i];
@@ -735,6 +752,7 @@ static void hero_say(World *w, Player *p, U32 kind, const char *raw)
         if (!o) continue;
         if (kind == SAY_NEAR && (o->space != e->space || dist2(o->x, o->z, e->x, e->z) > 50 * 50)) continue;
         if (kind == SAY_PARTY && !same_party(w, o->id, e->id)) continue;
+        if (kind == SAY_LODGE && q->hero.lodge != p->hero.lodge) continue;
         said_push(q, kind, p->hero.name, text);
     }
 }
@@ -770,7 +788,7 @@ void world_input(World *w, U32 index, const WireInput *in)
         char text[60];
         memcpy(text, in->say, 59); text[59] = 0;
         p->say_done = in->say_sequence;
-        if (in->say_kind == SAY_NEAR || in->say_kind == SAY_ALL || in->say_kind == SAY_PARTY) hero_say(w, p, in->say_kind, text);
+        if (in->say_kind > SAY_JOIN && in->say_kind <= SAY_FOUND) hero_say(w, p, in->say_kind, text);
     }
 }
 
@@ -786,6 +804,7 @@ static void hero_tick(World *w, U32 index)
     p->hero.seconds += w->tick % TICK_HZ == 0;
     p->wait_all = maxf(0, p->wait_all - TICK_DT); p->tonic_wait = maxf(0, p->tonic_wait - TICK_DT); p->stubborn_wait = maxf(0, p->stubborn_wait - TICK_DT);
     p->say_wait = maxf(0, p->say_wait - TICK_DT);
+    trade_tick(w, p, e);
     p->invite_time -= TICK_DT; if (p->invite_time <= 0) p->invite_from = 0;
     rate = TICK_DT * (aura_on(e, AURA_HASTE) ? 1.25f : 1.0f);
     for (i = 0; i < ABILITY_SLOTS; i++) p->cooldown[i] = maxf(0, p->cooldown[i] - rate);

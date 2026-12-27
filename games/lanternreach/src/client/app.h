@@ -62,7 +62,7 @@ typedef struct {
 
 enum { NET_NONE, NET_SOLO, NET_UDP, NET_WEB };
 enum { MODE_TITLE, MODE_CREATE, MODE_JOIN, MODE_PLAY };
-enum { PANEL_NONE, PANEL_HERO, PANEL_TALENTS, PANEL_QUESTS, PANEL_MAP, PANEL_DEEDS, PANEL_MENU, PANEL_PERSON, PANEL_HELP, PANEL_COUNT };
+enum { PANEL_NONE, PANEL_HERO, PANEL_TALENTS, PANEL_QUESTS, PANEL_MAP, PANEL_DEEDS, PANEL_MENU, PANEL_PERSON, PANEL_HELP, PANEL_TRADE, PANEL_COUNT };
 enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY };
 
 typedef struct { F32 x, y; int id, live, role; F32 start_x, start_y, age; } Finger;          /* role: 1 stick, 2 look, 3 button */
@@ -89,6 +89,7 @@ typedef struct {
     char big[80], small[120]; F32 big_time; U8 big_color[3];
     struct { char text[90]; F32 age; U8 color[3]; } notes[6]; U32 note_next;
     struct { char who[24], text[80]; U8 color[3]; F32 age; } chat[60]; U32 chat_count; int chatting; char chat_text[60]; U32 chat_kind; F32 chat_wake;
+    int trading, trade_end_sent; U32 send_away;      /* trade seen; its end was asked for; who gets sent from the lodge, 1: oneself */
     struct { Item item; F32 age; } loot[5]; U32 loot_next;
     struct { F32 age; U32 descent, depth, seconds, par; int swift, on; } result;
     /* panels */

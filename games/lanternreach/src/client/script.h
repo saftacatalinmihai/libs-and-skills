@@ -7,6 +7,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b);
 /* cheat WORD a b */
 static int script_cheat(App *a, int count, char **w, int *i)
 {
+    if (!strcmp(w[*i], "meet")) { U32 k, who = 0; F32 best = 1e9f; for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && a->actors[k].id != a->frame.self && dist2(a->actors[k].x, a->actors[k].z, a->px, a->pz) < best) { who = k; best = dist2(a->actors[k].x, a->actors[k].z, a->px, a->pz); } if (best < 1e8f) solo_cheat(a->hall, a->guest, "goto", a->actors[who].x + 2, a->actors[who].z + 2); *i += 1; return 1; }
     if (strcmp(w[*i], "cheat") || *i + 3 >= count) return 0;
     if (!solo_cheat(a->hall, a->guest, w[*i + 1], (F32)atof(w[*i + 2]), (F32)atof(w[*i + 3]))) printf("no cheat %s\n", w[*i + 1]);
     *i += 4; return 1;
@@ -36,9 +37,11 @@ static int script_run(App *a, int count, char **w)
         else if (WORD("walk", 3)) { a->demo = 1; a->demo_x = (F32)atof(w[i + 1]); a->demo_z = (F32)atof(w[i + 2]); script_time(a, (U32)atoi(w[i + 3])); a->demo = 0; i += 4; }
         else if (WORD("cast", 1)) { play_cast(a, (U32)atoi(w[i + 1]), 1); i += 2; }
         else if (WORD("order", 3)) { play_order(a, (U32)atoi(w[i + 1]), (U32)atoi(w[i + 2]), (U32)atoi(w[i + 3])); i += 4; }
+        else if (WORD("say", 2)) { link_say(&a->link, (U32)atoi(w[i + 1]), w[i + 2]); i += 3; }
         else if (WORD("foe", 0)) { a->target = 0; target_next(a, 1); i += 1; }
         else if (WORD("shot", 1)) { a->shot = 1; text_copy(a->shot_name, sizeof a->shot_name, w[i + 1]); tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a); a->ui.mx = a->ui.my = -100; a->frame_count++; app_picture(a, TICK_DT * 0.5f); app_glass(a); rlDrawRenderBatchActive(); { Image im; im.width = GetScreenWidth(); im.height = GetScreenHeight(); im.data = rlReadScreenPixels(im.width, im.height); im.mipmaps = 1; im.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8; ExportImage(im, a->shot_name); UnloadImage(im); } EndDrawing(); printf("%s: %u draws, %u triangles, %u parts, %u sprites, level %u, %u/%u health, %.0f %.0f %.0f space %u\n", a->shot_name, a->gfx.draws, a->gfx.triangles, a->stage.count, a->fx.sprite_count, a->frame.level, a->frame.health, a->frame.health_max, a->px, a->py, a->pz, a->space); a->shot = 0; i += 2; }
         else if (WORD("invite", 0)) { U32 k, who = 0; F32 best = 1e9f; for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && a->actors[k].id != a->frame.self) { F32 d = dist2(a->actors[k].x, a->actors[k].z, a->px, a->pz); if (d < best) { best = d; who = a->actors[k].id; } } if (who) play_order(a, ACT_INVITE, 0, who); else printf("nobody near\n"); i += 1; }
+        else if (WORD("near", 1)) { U32 k, who = 0; F32 best = 1e9f; for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && a->actors[k].id != a->frame.self) { F32 d = dist2(a->actors[k].x, a->actors[k].z, a->px, a->pz); if (d < best) { best = d; who = a->actors[k].id; } } if (who) { a->target = who; play_order(a, (U32)atoi(w[i + 1]), 0, who); } else printf("nobody near\n"); i += 2; }
         else if (WORD("day", 1)) { a->day = (F32)atof(w[i + 1]); i += 2; }
 #if defined(LR_CHEATS)
         else if (script_cheat(a, count, w, &i)) { }

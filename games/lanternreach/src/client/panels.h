@@ -2,6 +2,10 @@
    All of them fit in 860 by 452 points, so they also fit a phone held sideways. */
 
 #define PANEL_H 452.0f
+static void panel_trade(App *a);                               /* in together.h */
+static void trade_follow(App *a);
+static void lodge_board(App *a, F32 x, F32 y, F32 w);
+static void daily_board(App *a, F32 x, F32 y, F32 w);
 static F32 panel_x(const App *a, F32 w) { return floorf((a->ui.w - w) / 2); }
 static F32 panel_y(const App *a) { return floorf(maxf(8, (a->ui.h - PANEL_H) * 0.42f)); }
 static void panel_close(App *a) { a->panel = PANEL_NONE; a->bag_pick = -1; sound_play(&a->sound, S_CLOSE, 0.4f, 0); }
@@ -125,15 +129,17 @@ static void panel_map(App *a)
 
 static void panel_deeds(App *a)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; board(u, x, y, w, PANEL_H, a->tab ? "The deepest" : "Deeds"); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    if (tab(u, x + 200, y + 13, 90, "Deeds", !a->tab)) a->tab = 0; if (tab(u, x + 296, y + 13, 90, "Records", a->tab)) a->tab = 1;
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[4] = { "Deeds", "The deepest", "Dark of the day", "Lodge" }, *const TABS[4] = { "Deeds", "Records", "Today", "Lodge" }; if (a->tab > 3u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 0; i < 4u; i++) if (tab(u, x + 270 + (F32)i * 96, y + 13, 90, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
+    if (a->tab == 2u) { daily_board(a, x + 24, y + 56, w - 48); return; }
+    if (a->tab == 3u) { lodge_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab)
     {
         text_shadow(u, FONT_TEXT, x + 22, y + 52, FAINT, "Who has been furthest down on this world, and how fast"); for (i = 0; i < RECORDS_MAX; i++) { const WireRecord *r = &f->records[i]; F32 py = y + 82 + (F32)i * 42; box_round(u, x + 20, py, w - 40, 38, 6, rgba(20, 16, 28, 0.6f)); text_shadow(u, FONT_TITLE, x + 34, py + 4, i < 3u ? EMBER : FAINT, TextFormat("%u", i + 1u)); if (!r->name[0]) { text_shadow(u, FONT_TEXT, x + 80, py + 9, FAINT, "Nobody yet"); continue; } text_shadow(u, FONT_LARGE, x + 80, py + 7, rgb3(CLASSES[r->class_id % CLASS_COUNT].color, 1), r->name); text_shadow(u, FONT_TEXT, x + 280, py + 9, PAPER, DESCENTS[r->descent % DESCENT_COUNT].name); text_shadow(u, FONT_LARGE, x + 520, py + 7, EMBER, TextFormat("Depth %u", r->depth)); text_right(u, FONT_TEXT, x + w - 40, py + 9, PAPER, clock_text(r->seconds)); } return;
     }
     for (i = 0; i < DEED_COUNT; i++)
     {
-        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 48; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 44), worn = f->title == i + 1u; box_round(u, px, py, 268, 44, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 6, 32, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 45, py + 3, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 45, py + 22, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
+        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 43.5f; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 40), worn = f->title == i + 1u; box_round(u, px, py, 268, 40, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 4, 32, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 45, py + 1, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 45, py + 20, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
         if (d->title[0] && over) { tip_set(u, px + 134, py, d->name, C_VIOLET, have ? (worn ? TextFormat("You are known as \"%s\". Click to drop it", d->title) : TextFormat("Click to be known as \"%s\"", d->title)) : TextFormat("Earns the title \"%s\"", d->title)); if (have && u->pressed) play_order(a, ACT_TITLE, worn ? 0 : i + 1u, 0); }
     }
 }
@@ -202,6 +208,8 @@ static void person_descend(App *a, F32 x, F32 y)
     text_shadow(u, FONT_LARGE, x, y + 66, PAPER, "Depth"); if (button(u, x + 70, y + 62, 34, 30, "-", a->descend_depth > 1u)) a->descend_depth--; text_mid(u, FONT_TITLE, x + 134, y + 62, EMBER, TextFormat("%u", a->descend_depth)); if (button(u, x + 164, y + 62, 34, 30, "+", a->descend_depth < open)) a->descend_depth++;
     { U32 omens = a->descend_depth >= 9u ? 3u : a->descend_depth >= 5u ? 2u : a->descend_depth >= 2u ? 1u : 0u; text_wrap(u, FONT_TEXT, x, y + 102, w, PAPER, omens ? TextFormat("%u omen%s will bend it. Foes grow with each depth, and so does what they drop.", omens, omens > 1u ? "s" : "") : "No omens yet. Rooms, foes and leaders are new each time."); } text_wrap(u, FONT_SMALL, x, y + 146, w, FAINT, "Leaders drop bright gear or better. Be quick and the last chest holds more. If you fall, you rise at the stair.");
     if (button(u, x, y + 190, 220, 44, "Go down", allowed)) { play_order(a, ACT_DESCEND, k, a->descend_depth); panel_close(a); }
+    if (button(u, x, y + 242, 220, 34, "The dark of the day", f->level >= DAILY_LEVEL)) { play_order(a, ACT_DAILY, 0, 0); panel_close(a); }
+    text_wrap(u, FONT_SMALL, x + 232, y + 236, 124, f->daily_done >> 15 ? FAINT : EMBER, f->level < DAILY_LEVEL ? TextFormat("From level %u on", DAILY_LEVEL) : f->daily_done >> 15 ? "Done today. Again, for a better time?" : "The same for everybody, once a day. Pays well.");
     /* company */
     x += 392; y -= 70; text_shadow(u, FONT_BOLD, x, y, PAPER, "Your company"); { U32 n = 1; for (i = 0; i < PARTY_MAX - 1u; i++) if (f->mates[i].id) n++; text_right(u, FONT_BOLD, x + 370, y, FAINT, TextFormat("%u of %u", n, PARTY_MAX)); y += 24; for (i = 0; i < PARTY_MAX - 1u; i++) { const WireMate *m = &f->mates[i]; box_round(u, x, y, 370, 32, 6, rgba(20, 16, 28, 0.6f)); if (!m->id) { text_shadow(u, FONT_TEXT, x + 12, y + 7, FAINT, "An empty place"); y += 36; continue; } text_shadow(u, FONT_BOLD, x + 12, y + 6, rgb3(CLASSES[m->class_id % CLASS_COUNT].color, 1), m->name); text_shadow(u, FONT_TEXT, x + 130, y + 7, FAINT, TextFormat("%s, level %u", CLASSES[m->class_id % CLASS_COUNT].name, m->level)); if (m->flags & TF_COMPANION && button(u, x + 282, y + 4, 80, 24, "Dismiss", 1)) play_order(a, ACT_LEAVE, 0, m->id); y += 36; }
       y += 8; text_shadow(u, FONT_BOLD, x, y, PAPER, "Ask somebody along"); y += 22; for (i = 0; i < CLASS_COUNT; i++) { static const char *const ROLE[3] = { "holds foes", "strikes", "mends" }; F32 px = x + (F32)(i % 2u) * 188, py = y + (F32)(i / 2u) * 52; int over = n < PARTY_MAX && inside(u, px, py, 182, 47); box_round(u, px, py, 182, 47, 6, over ? rgba(104, 72, 56, 1) : rgba(24, 19, 32, 0.8f)); box_line(u, px, py, 182, 47, 6, 1, n < PARTY_MAX ? BRASS : rgba(90, 76, 74, 1)); icon_draw(u, i * ABILITY_SLOTS, px + 5, py + 6, 35, n < PARTY_MAX ? 1 : 0.4f, 1); text_shadow(u, FONT_BOLD, px + 48, py + 5, rgb3(CLASSES[i].color, 1), CLASSES[i].name); text_shadow(u, FONT_SMALL, px + 48, py + 25, FAINT, ROLE[CLASSES[i].role]); if (over && u->pressed) { play_order(a, ACT_HIRE, i, 0); sound_play(&a->sound, S_CLICK, 0.5f, 0); } } text_wrap(u, FONT_SMALL, x, y + 110, 370, FAINT, "Companions are free and follow you anywhere. A Bulwark and a Chimewright are a good start."); }
@@ -221,6 +229,6 @@ static void panel_person(App *a)
 }
 static void panels_draw(App *a)
 {
-    a->panel_time += a->dt;
-    switch (a->panel) { case PANEL_HERO: panel_hero(a); break; case PANEL_TALENTS: panel_talents(a); break; case PANEL_QUESTS: panel_quests(a); break; case PANEL_MAP: panel_map(a); break; case PANEL_DEEDS: panel_deeds(a); break; case PANEL_MENU: panel_menu(a); break; case PANEL_PERSON: panel_person(a); break; case PANEL_HELP: panel_help(a); break; default: break; }
+    a->panel_time += a->dt; trade_follow(a);
+    switch (a->panel) { case PANEL_HERO: panel_hero(a); break; case PANEL_TALENTS: panel_talents(a); break; case PANEL_QUESTS: panel_quests(a); break; case PANEL_MAP: panel_map(a); break; case PANEL_DEEDS: panel_deeds(a); break; case PANEL_MENU: panel_menu(a); break; case PANEL_PERSON: panel_person(a); break; case PANEL_HELP: panel_help(a); break; case PANEL_TRADE: panel_trade(a); break; default: break; }
 }

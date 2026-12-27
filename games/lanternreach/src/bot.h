@@ -12,7 +12,7 @@ typedef struct {
     int has_goal, hired, want_descend, no_quests;
     U32 joined;
     /* in somebody's company: walk in their steps, which also finds the way through a descent */
-    U32 friend_id, friend_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
+    U32 friend_id, friend_wait, trade_version, trade_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
 } Bot;
 
 static void bot_init(Bot *b, U32 seed)
@@ -26,6 +26,26 @@ static void bot_order(Bot *b, U32 type, U32 a, U32 value)
     if (b->queue_count == 16u) return;
     q = &b->queue[(b->queue_first + b->queue_count++) % 16u];
     q->sequence = b->action_next++; q->type = (U16)type; q->a = (U16)a; q->b = value;
+}
+/* Trade: lays out what it does not wear, wants a good price for it, and does not wait for ever. */
+static void bot_trade(Bot *b, const WireFrame *f)
+{
+    const WireTrade *t = &f->trade;
+    U32 i, k, gives = t->gold_mine, gets = t->gold_theirs, laid = 0;
+    if (b->trade_version != t->version) { b->trade_version = t->version; b->trade_wait = 0; }
+    b->trade_wait++;
+    for (i = 0; i < TRADE_SLOTS; i++)
+    {
+        if (t->mine[i]) { Item it = f->bag[(t->mine[i] - 1u) % BAG_MAX]; laid++; gives += item_price(it) * maxu(1, it.count) * 3u; }
+        if (t->theirs[i].kind) gets += item_price(t->theirs[i]) * maxu(1, t->theirs[i].count) * 2u;
+    }
+    if (b->trade_wait % 12u == 6u && laid < 3u) for (i = 0; i < BAG_MAX; i++) if (item_is_gear(f->bag[i]))
+    {
+        for (k = 0; k < TRADE_SLOTS && t->mine[k] != i + 1u; k++) { }
+        if (k == TRADE_SLOTS) { bot_order(b, ACT_OFFER, i, 0); return; }
+    }
+    if (b->trade_wait % 30u == 29u && gets && gets >= gives && !t->agreed_mine) bot_order(b, ACT_AGREE, 0, t->version);
+    if (b->trade_wait > 900u) bot_order(b, ACT_TRADE_END, 0, 0);
 }
 static const WireBody *bot_body(const WireFrame *f, U32 id, const WireTraits **t)
 {
@@ -105,6 +125,7 @@ static void bot_think(Bot *b, const WireFrame *f)
     if (f->health * 10u < f->health_max * 4u && !f->tonic_wait && b->tick % 15u == 0) for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) { bot_order(b, ACT_USE, i, 0); break; }
 
     if (f->invite_from) { if (++b->friend_wait > 24u) { b->friend_wait = 0; if (!f->invite_kind) b->friend_id = f->invite_from; bot_order(b, ACT_ACCEPT, 0, 0); } } else b->friend_wait = 0;
+    if (f->trade.who[0]) { bot_trade(b, f); if (!(f->self_state & ES_FIGHT)) goto send; }
     friend_far = bot_follow(b, f, x, z, &go_x, &go_z, &helped, &lost);
     if (lost && f->space && b->tick % 40u == 0) bot_order(b, ACT_EXIT, 0, 0);
     /* what to do: a friend's plans, then the beacon when the fog is in, then errands */

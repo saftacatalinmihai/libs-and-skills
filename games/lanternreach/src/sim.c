@@ -349,4 +349,5 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_descent.h"
 #include "sim_tide.h"
 #include "sim_company.h"
+#include "sim_lodge.h"
 #include "sim_world.h"

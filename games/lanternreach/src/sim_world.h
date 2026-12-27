@@ -8,7 +8,7 @@ void world_init(World *w, Player *players, U32 player_limit, U32 seed)
     w->players = players; w->player_limit = minu(player_limit, PLAYER_MAX);
     for (i = 0; i < ENTITY_MAX; i++) w->free_slots[i] = (U16)(ENTITY_MAX - 1u - i);
     w->free_count = ENTITY_MAX;
-    w->rng = seed; w->day = 0.42f;
+    w->rng = seed; w->day = 0.42f; world_today(w, 1);
     rules_init(&w->rules);
     w->tide = TIDE_CALM; w->tide_time = 300;
     island_build(&w->island, w->scratch);
@@ -36,6 +36,7 @@ U32 world_join(World *w, U32 index, U32 connection, const Hero *hero)
     hero_stats(w, p); e->health = e->health_max;
     p->resource = hero->class_id == CLASS_BULWARK ? 0 : 100.0f;
     for (index = 0; index < BOUNTY_SLOTS; index++) if (!p->hero.bounties[index].need) bounty_new(w, p, index);
+    lodge_remember(w, (U32)(p - w->players));
     w->online++;
     return e->id;
 }
@@ -47,9 +48,10 @@ void world_leave(World *w, U32 index)
     if (e)
     {
         if (e->space) { p->hero.x = p->return_x; p->hero.z = p->return_z; }
-        party_remove(w, e);
+        party_remove(w, e); trade_end(w, p);
         entity_free(w, e);
     }
+    w->lodge_of[index] = 0;
     p->entity = 0; p->connection = 0;
     if (w->online) w->online--;
 }
@@ -186,7 +188,7 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
             const Player *q = &w->players[e->player - 1u];
             for (i = 0; i < 4u; i++) t->look[i] = q->hero.look[i];
             t->title = q->hero.title; t->weapon_glow = q->hero.worn[SLOT_WEAPON].rarity; t->coat_glow = q->hero.worn[SLOT_COAT].rarity; t->target = q->target;
-            memcpy(t->name, q->hero.name, NAME_MAX_LR);
+            memcpy(t->name, q->hero.name, NAME_MAX_LR); { const Lodge *l = lodge_of(w, q); if (l) memcpy(t->lodge, l->name, NAME_MAX_LR); }
             if (p->duel == e->id) t->flags |= TF_HOSTILE;
         }
         else
@@ -266,6 +268,8 @@ void world_frame(World *w, U32 index, WireFrame *f)
         f->is_leader = t->leader == e->id;
     }
     if (p->invite_from) { Entity *o = entity_at(w, p->invite_from); if (o && o->player) { memcpy(f->invite, w->players[o->player - 1u].hero.name, NAME_MAX_LR); f->invite_from = o->id; f->invite_kind = p->invite_kind; } }
+    trade_frame(w, p, f); lodge_frame(w, index, f);
+    { U8 o[3]; daily_omens(w, o); f->daily_descent = (U8)daily_descent(w); f->daily_depth = DAILY_DEPTH; f->daily_omens[0] = o[0]; f->daily_omens[1] = o[1]; f->daily_minutes = w->daily_minutes; f->daily_done = (U16)(minu(h->dailies, 32767u) | (h->daily_day == w->today ? 32768u : 0)); memcpy(f->daily_records, w->daily_records, sizeof f->daily_records); }
     f->day = (U16)(w->day * 65535); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)w->online;
     for (i = 0; i < ZONE_COUNT; i++)
     {

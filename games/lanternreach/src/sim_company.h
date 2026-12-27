@@ -1,5 +1,8 @@
 /* sim_company.h - parties, duels, and hired companions who fight like patient players. Part of sim.c. */
 
+static void lodge_enter(World *w, Player *p, Lodge *l, U32 rank);      /* sim_lodge.h */
+static void trade_begin(Player *p, Player *q);
+
 static const char *const HIRED_NAMES[CLASS_COUNT][3] = {
     { "Hob", "Marl", "Greta Stile" }, { "Sable", "Finch", "Nettle" }, { "Tinder", "Amity", "Cole" }, { "Peal", "Lark", "Dorrit" },
 };
@@ -80,14 +83,16 @@ static void party_order(World *w, Player *p, Entity *e, const WireAction *a)
 {
     switch (a->type)
     {
-    case ACT_INVITE: case ACT_DUEL:
+    case ACT_INVITE: case ACT_DUEL: case ACT_TRADE: case ACT_LODGE_INVITE:
     {
         Entity *o = entity_at(w, a->b);
         Player *q = o ? player_of(w, o) : NULL;
         if (!q || q == p) break;
         if (a->type == ACT_INVITE && (q->party || (p->party && party_count(&w->parties[p->party - 1u]) >= PARTY_MAX))) { note(p, NOTE_PARTY_FULL, 0); break; }
         if (a->type == ACT_DUEL && (e->space || o->space || dist2(e->x, e->z, o->x, o->z) > 30 * 30 || q->duel || p->duel)) break;
-        q->invite_from = e->id; q->invite_kind = (U8)(a->type == ACT_DUEL); q->invite_time = 30;
+        if (a->type == ACT_TRADE && (o->space != e->space || dist2(e->x, e->z, o->x, o->z) > 12 * 12 || q->trade || p->trade)) { note(p, NOTE_TOO_FAR, 0); break; }
+        if (a->type == ACT_LODGE_INVITE && (!lodge_of(w, p) || lodge_of(w, q))) { note(p, NOTE_LODGE_NAME, 3); break; }
+        q->invite_from = e->id; q->invite_kind = (U8)(a->type == ACT_DUEL ? INVITE_DUEL : a->type == ACT_TRADE ? INVITE_TRADE : a->type == ACT_LODGE_INVITE ? INVITE_LODGE : INVITE_PARTY); q->invite_time = 30;
         note(q, NOTE_INVITED, 0);
         break;
     }
@@ -98,6 +103,8 @@ static void party_order(World *w, Player *p, Entity *e, const WireAction *a)
         U32 i;
         p->invite_from = 0;
         if (!q) break;
+        if (p->invite_kind == INVITE_TRADE) { if (o->space == e->space && dist2(e->x, e->z, o->x, o->z) < 14 * 14 && !p->trade && !q->trade) { trade_begin(p, q); note(p, NOTE_TRADE, 2); note(q, NOTE_TRADE, 2); } break; }
+        if (p->invite_kind == INVITE_LODGE) { if (lodge_of(w, q) && !lodge_of(w, p)) { lodge_enter(w, p, lodge_of(w, q), 1); note(q, NOTE_LODGE, 2); } break; }
         if (p->invite_kind) { if (o->space == e->space && !p->duel && !q->duel) { p->duel = o->id; q->duel = e->id; note(p, NOTE_DUEL, 1); note(q, NOTE_DUEL, 1); } break; }
         if (p->party) party_remove(w, e);
         {

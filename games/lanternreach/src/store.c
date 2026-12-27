@@ -25,8 +25,11 @@ static const Field HERO_FIELDS[] = {
     F_U32(Hero, quests_done, 2), F_U32(Hero, deeds, 1), F_U8(Hero, bounties, sizeof(Bounty) * BOUNTY_SLOTS), F_U16(Hero, best_depth, DESCENT_COUNT),
     F_U32(Hero, kills, 1), F_U32(Hero, beacons, 1), F_U32(Hero, bounties_done, 1), F_U32(Hero, lands, 1), F_U32(Hero, terrors, 1), F_U32(Hero, seconds, 1),
     F_U32(Hero, deaths, 1), F_F32(Hero, x, 1), F_F32(Hero, z, 1),
+    F_U32(Hero, lodge, 1), F_U32(Hero, lodge_rank, 1), F_U32(Hero, daily_day, 1), F_U32(Hero, dailies, 1),
 };
-static const Field WORLD_FIELDS[] = { F_U8(WorldSave, records, sizeof(WireRecord) * RECORDS_MAX), F_U8(WorldSave, flames, ZONE_COUNT), F_U8(WorldSave, reserved, 3) };
+static const Field WORLD_FIELDS[] = { F_U8(WorldSave, records, sizeof(WireRecord) * RECORDS_MAX), F_U8(WorldSave, flames, ZONE_COUNT), F_U8(WorldSave, reserved, 3), F_U8(WorldSave, daily_records, sizeof(WireRecord) * RECORDS_MAX), F_U32(WorldSave, daily_day, 1) };
+static const Field LODGE_FIELDS[] = { F_U32(Lodge, id, 1), F_U8(Lodge, name, NAME_MAX_LR), F_U32(Lodge, light, 1), F_U32(Lodge, members, 1), F_U32(Lodge, reserved, 1) };
+CHECK_SIZE(lodges_come_last, offsetof(WorldSave, lodges) + sizeof(Lodge) * LODGE_MAX == sizeof(WorldSave));
 static const Field SETTINGS_FIELDS[] = {
     F_U8(Settings, characters, sizeof(Character) * CHARACTER_MAX), F_F32(Settings, sound, 1), F_F32(Settings, music, 1), F_F32(Settings, turn, 1), F_F32(Settings, scale, 1),
     F_U32(Settings, flags, 1), F_U8(Settings, server, 64),
@@ -151,17 +154,20 @@ static U32 array_read(MarshalHandleHeader *h, const char *name, const Field *fie
 
 int store_write(const char *path, const Hero *heroes, U32 count, const WorldSave *world)
 {
-    /* Four times the data: Marshal hands a quarter of this to the allocations, and it must not grow while the root still does. */
-    MarshalHandleHeader *h = marshal_handle_create_root(4u * (sizeof(Hero) * (count + 1u) + sizeof *world + 8192u), "Lanternreach", MARSHAL_STRUCT_UNIT_NONE, "Characters of one world. Tokens are secrets.");
-    MarshalTypeID hero_type, world_type;
+    /* Four times the data: Marshal hands a quarter of this to the allocations, and it must not grow while the root still does.
+       Never between 64 and 88 KiB either: there marshal_handle_create_root promises more than it has asked malloc for. */
+    MarshalHandleHeader *h = marshal_handle_create_root(4u * (sizeof(Hero) * (count + 1u) + sizeof *world + 32768u), "Lanternreach", MARSHAL_STRUCT_UNIT_NONE, "Characters of one world. Tokens are secrets.");
+    MarshalTypeID hero_type, world_type, lodge_type;
     int ok;
     if (!h) return 0;
     marshal_uint32_root_set_create(h, "save_version", 1);
     hero_type = struct_make(h, "Hero", HERO_FIELDS, COUNT_OF(HERO_FIELDS));
     world_type = struct_make(h, "World", WORLD_FIELDS, COUNT_OF(WORLD_FIELDS));
+    lodge_type = struct_make(h, "Lodge", LODGE_FIELDS, COUNT_OF(LODGE_FIELDS));
     /* the root's pointers exist before the arrays do: growing the root afterwards would move them */
-    ok = pointer_set(h, "heroes", hero_type, MARSHAL_ALLOCATION_NULL) && pointer_set(h, "world", world_type, MARSHAL_ALLOCATION_NULL);
-    ok = ok && array_add(h, "world", world_type, world, sizeof *world, 1);
+    ok = pointer_set(h, "heroes", hero_type, MARSHAL_ALLOCATION_NULL) && pointer_set(h, "world", world_type, MARSHAL_ALLOCATION_NULL) && pointer_set(h, "lodges", lodge_type, MARSHAL_ALLOCATION_NULL);
+    ok = ok && array_add(h, "world", world_type, world, offsetof(WorldSave, lodges), 1);
+    ok = ok && array_add(h, "lodges", lodge_type, world->lodges, sizeof(Lodge), LODGE_MAX);
     if (count) ok = ok && array_add(h, "heroes", hero_type, heroes, sizeof *heroes, count);
     ok = ok && handle_write(h, path);
     marshal_handle_free(h);
@@ -184,6 +190,7 @@ S32 store_read(const char *path, Hero *heroes, U32 limit, WorldSave *world)
         memset(heroes, 0, sizeof *heroes * limit);
         count = array_read(&view, "heroes", HERO_FIELDS, COUNT_OF(HERO_FIELDS), heroes, sizeof *heroes, limit);
         array_read(&view, "world", WORLD_FIELDS, COUNT_OF(WORLD_FIELDS), world, sizeof *world, 1);
+        array_read(&view, "lodges", LODGE_FIELDS, COUNT_OF(LODGE_FIELDS), world->lodges, sizeof(Lodge), LODGE_MAX);
         free(bytes);
         for (i = 0; i < count; i++) if (hero_check(&heroes[i])) { if (kept != i) heroes[kept] = heroes[i]; kept++; }
         return (S32)kept;

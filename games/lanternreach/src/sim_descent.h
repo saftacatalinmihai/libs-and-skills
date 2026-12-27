@@ -7,8 +7,12 @@ static void descent_fill(World *w, U32 space)
     Place *p = &w->places[space];
     const DescentInfo *info = &DESCENTS[p->descent];
     U32 i, k, level = info->level, leaders = 0;
-    if (p->depth > 1u) level = maxu(level, 8u + p->depth);     /* deep stairs are never a stroll */
-    level = minu(level + (p->depth - 1u) / 2u, 40);
+    if (p->daily)
+    {   /* as strong as the strongest who came */
+        for (level = 1, i = 0; i < w->player_limit; i++) { const Entity *m = entity_at(w, w->players[i].entity); if (m && m->space == space) level = maxu(level, m->level); }
+    }
+    else if (p->depth > 1u) level = maxu(level, 8u + p->depth);     /* deep stairs are never a stroll */
+    if (!p->daily) level = minu(level + (p->depth - 1u) / 2u, 40);
     p->foes = 0; p->leaders = 0;
     for (i = 0; i < p->dig.room_count; i++)
     {
@@ -47,23 +51,29 @@ static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth
     U32 space, i, members[PARTY_MAX] = { 0 }, count = 0, seed;
     Place *place;
     const Room *entry;
-    if (descent >= DESCENT_COUNT || e->space || !hero_near_person(w, e, NF_DESCENT)) return;
+    int daily = descent == DESCENT_COUNT;       /* the dark of the day, sim_lodge.h */
+    if (descent > DESCENT_COUNT || e->space || !hero_near_person(w, e, NF_DESCENT)) return;
+    if (daily && p->hero.level < DAILY_LEVEL) { note(p, NOTE_LEVEL, DAILY_LEVEL); return; }
+    if (daily) descent = daily_descent(w);
     if (party && party->leader != e->id) { note(p, NOTE_LEADER_ONLY, 0); return; }
-    if (p->hero.level + 1u < DESCENTS[descent].level) { note(p, NOTE_LEVEL, DESCENTS[descent].level); return; }
+    if (!daily && p->hero.level + 1u < DESCENTS[descent].level) { note(p, NOTE_LEVEL, DESCENTS[descent].level); return; }
     if (depth < 1u) depth = 1;
     if (depth > p->hero.best_depth[descent] + 1u) depth = p->hero.best_depth[descent] + 1u;
     if (depth > 60u) depth = 60;
+    if (daily) depth = DAILY_DEPTH;
     if (party) { for (i = 0; i < PARTY_MAX; i++) if (party->members[i]) members[count++] = party->members[i]; }
     else members[count++] = e->id;
     for (space = 1; space < SPACE_MAX; space++) if (!w->places[space].used) break;
     if (space == SPACE_MAX) { note(p, NOTE_PARTY_FULL, 1); return; }
     place = &w->places[space];
-    seed = rng_u32(&w->rng);
+    seed = daily ? w->daily_seed : rng_u32(&w->rng);
     memset(place, 0, sizeof *place);
     place->used = 1; place->descent = (U8)descent; place->depth = (U8)depth; place->seed = seed;
     dig_build(&place->dig, seed, descent, depth);
     entry = &place->dig.rooms[0];
-    for (i = 0; i < 3u; i++)
+    place->daily = (U8)daily;
+    if (daily) daily_omens(w, place->omens);
+    else for (i = 0; i < 3u; i++)
     {   /* omens differ from each other */
         U32 wanted = depth >= 9u ? 3u : depth >= 5u ? 2u : depth >= 2u ? 1u : 0u, omen, tries;
         if (i >= wanted) break;
@@ -90,24 +100,24 @@ static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth
     descent_fill(w, space);
 }
 
-static void record_add(World *w, const Player *p, const Place *place)
+static void record_add(WireRecord *table, const Player *p, const Place *place)
 {
     WireRecord r;
     U32 i, k;
     memset(&r, 0, sizeof r);
     text_copy(r.name, sizeof r.name, p->hero.name);
     r.class_id = p->hero.class_id; r.descent = place->descent; r.depth = place->depth; r.seconds = (U16)minf(place->seconds, 65535);
-    for (i = 0; i < RECORDS_MAX; i++) if (!strcmp(w->records[i].name, r.name))
+    for (i = 0; i < RECORDS_MAX; i++) if (!strcmp(table[i].name, r.name))
     {   /* one line for each name */
-        if (w->records[i].depth > r.depth || (w->records[i].depth == r.depth && w->records[i].seconds <= r.seconds)) return;
-        for (k = i; k + 1u < RECORDS_MAX; k++) w->records[k] = w->records[k + 1u];
-        memset(&w->records[RECORDS_MAX - 1u], 0, sizeof r);
+        if (table[i].depth > r.depth || (table[i].depth == r.depth && table[i].seconds <= r.seconds)) return;
+        for (k = i; k + 1u < RECORDS_MAX; k++) table[k] = table[k + 1u];
+        memset(&table[RECORDS_MAX - 1u], 0, sizeof r);
         break;
     }
-    for (i = 0; i < RECORDS_MAX; i++) if (w->records[i].depth < r.depth || (w->records[i].depth == r.depth && w->records[i].seconds > r.seconds)) break;
+    for (i = 0; i < RECORDS_MAX; i++) if (table[i].depth < r.depth || (table[i].depth == r.depth && table[i].seconds > r.seconds)) break;
     if (i == RECORDS_MAX) return;
-    for (k = RECORDS_MAX - 1u; k > i; k--) w->records[k] = w->records[k - 1u];
-    w->records[i] = r;
+    for (k = RECORDS_MAX - 1u; k > i; k--) table[k] = table[k - 1u];
+    table[i] = r;
 }
 
 static void descent_foe_died(World *w, Entity *e)
@@ -147,10 +157,12 @@ static void descent_foe_died(World *w, Entity *e)
             if (p->depth >= 20) deed_give(w, q, DEED_DEPTH20);
             if (people > 1u) deed_give(w, q, DEED_FRIENDS);
             if (q->untouched) deed_give(w, q, DEED_UNTOUCHED);
-            if (q->hero.best_depth[p->descent] < p->depth) { q->hero.best_depth[p->descent] = p->depth; note(q, NOTE_NEW_DEPTH, p->depth); }
+            if (!p->daily && q->hero.best_depth[p->descent] < p->depth) { q->hero.best_depth[p->descent] = p->depth; note(q, NOTE_NEW_DEPTH, p->depth); }
             note(q, swift ? NOTE_DESCENT_DONE : NOTE_DESCENT_LATE, (S32)p->seconds);
             event_push(q, EV_RESULT, p->descent, (U32)swift, p->depth, (U32)p->seconds, (S32)p->par);
-            record_add(w, q, p);
+            record_add(p->daily ? w->daily_records : w->records, q, p);
+            if (p->daily) daily_finish(w, q);
+            lodge_light(w, q, 2u + p->depth / 3u);
             q->dirty = 1;
         }
     }

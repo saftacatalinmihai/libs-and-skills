@@ -26,6 +26,7 @@
 #include "play.h"
 #include "hud.h"
 #include "panels.h"
+#include "together.h"
 #include "title.h"
 
 static void app_sizes(App *a)

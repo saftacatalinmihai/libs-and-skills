@@ -2,6 +2,7 @@
 #include "hall.h"
 #include <stdlib.h>
 #include <stdio.h>
+#include <time.h>
 
 static U64 hall_random(Hall *h)
 {
@@ -41,7 +42,7 @@ int hall_init(Hall *h, U32 players, U32 heroes, U64 random, const char *save_pat
     {
         S32 n = store_read(save_path, h->heroes, heroes, &h->save);
         if (n > 0) h->hero_count = (U32)n;
-        if (n >= 0) { memcpy(h->world->records, h->save.records, sizeof h->save.records); for (i = 0; i < ZONE_COUNT; i++) h->world->flames[i] = (U8)minu(h->save.flames[i], 3); }
+        if (n >= 0) { memcpy(h->world->lodges, h->save.lodges, sizeof h->save.lodges); h->world->daily_day = h->save.daily_day; memcpy(h->world->daily_records, h->save.daily_records, sizeof h->save.daily_records); memcpy(h->world->records, h->save.records, sizeof h->save.records); for (i = 0; i < ZONE_COUNT; i++) h->world->flames[i] = (U8)minu(h->save.flames[i], 3); }
         for (i = 0; i < h->hero_count; i++) h->hero_index[token_slot(h, h->heroes[i].token)] = i + 1u;
     }
     ms_session_config_init(&h->config);
@@ -178,6 +179,7 @@ void hall_tick(Hall *h, double now)
 {
     static WireFrame frame;
     U32 i;
+    if (h->world->tick % (10u * TICK_HZ) == 0) { time_t t = time(NULL); world_today(h->world, (U32)(t / 86400)); h->world->daily_minutes = (U16)((86400 - t % 86400) / 60); }
     world_tick(h->world);
     /* half of the guests hear from us in each tick, so the work is even */
     for (i = h->world->tick % PUBLISH_EVERY; i < h->guest_limit; i += PUBLISH_EVERY)
@@ -198,5 +200,6 @@ void hall_collect(Hall *h)
     for (i = 0; i < h->player_limit; i++) hall_keep(h, i);
     memcpy(h->save.records, h->world->records, sizeof h->save.records);
     memcpy(h->save.flames, h->world->flames, sizeof h->save.flames);
+    memcpy(h->save.lodges, h->world->lodges, sizeof h->save.lodges); memcpy(h->save.daily_records, h->world->daily_records, sizeof h->save.daily_records); h->save.daily_day = h->world->daily_day;
     h->changed = 0;
 }

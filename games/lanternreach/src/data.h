@@ -317,6 +317,9 @@ static const OmenInfo OMENS[OMEN_COUNT] = {
     { "Omen of Tithe",   "Health does not return by itself, but chests hold more" },
 };
 
+#define DAILY_LEVEL 4u
+#define DAILY_DEPTH 4u
+
 /* ---- things ---- */
 enum { SLOT_WEAPON, SLOT_HOOD, SLOT_COAT, SLOT_GLOVES, SLOT_BOOTS, SLOT_CHARM, SLOT_COUNT, SLOT_CONSUMABLE = 7, SLOT_MATERIAL = 8 };
 enum { RARE_PLAIN, RARE_FINE, RARE_BRIGHT, RARE_RADIANT, RARE_KINDLED, RARE_COUNT };
@@ -535,7 +538,8 @@ static const QuestInfo QUESTS[QUEST_COUNT] = {
 enum {
     DEED_FIRST_LIGHT, DEED_LEVEL5, DEED_LEVEL10, DEED_LEVEL20, DEED_KILLS100, DEED_KILLS1000, DEED_WALKER, DEED_BEACONS5, DEED_BEACONS25,
     DEED_TERROR, DEED_ALL_TERRORS, DEED_CHOIR, DEED_VAULT, DEED_KNELL, DEED_LANTERN, DEED_DEPTH5, DEED_DEPTH10, DEED_DEPTH20, DEED_KINDLED,
-    DEED_PLUS10, DEED_FRIENDS, DEED_UNTOUCHED, DEED_RICH, DEED_BOUNTIES10, DEED_COUNT
+    DEED_PLUS10, DEED_FRIENDS, DEED_UNTOUCHED, DEED_RICH, DEED_BOUNTIES10,
+    DEED_LODGE, DEED_DAILY, DEED_DAILY7, DEED_COUNT
 };
 typedef struct { const char *name, *text, *title; } DeedInfo;
 static const DeedInfo DEEDS[DEED_COUNT] = {
@@ -563,6 +567,9 @@ static const DeedInfo DEEDS[DEED_COUNT] = {
     { "Not a Scratch",     "Defeat a descent's last foe without being hit by it", "the Untouched" },
     { "Heavy Pockets",     "Hold 2,000 gold", "Moneybags" },
     { "Regular at the Board", "Finish 10 bounties", "the Dependable" },
+    { "A Roof and a Lamp", "Belong to a lodge", "" },
+    { "The Same Dark",     "Finish the dark of the day", "" },
+    { "Every Night Again", "Finish the dark of the day 7 times", "Darkwalker" },
 };
 
 static inline const GoodsInfo *goods_find(U32 kind)

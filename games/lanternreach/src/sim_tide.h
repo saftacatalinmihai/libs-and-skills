@@ -79,7 +79,7 @@ static void tide_tick(World *w)
             if (!b || !b->alive || q->tide_part < 30u) continue;     /* half a minute at least */
             rewarded++;
             note(q, NOTE_TIDE_HELD, (S32)z);
-            q->hero.beacons++;
+            q->hero.beacons++; lodge_light(w, q, 2);
             if (q->hero.beacons >= 5u) deed_give(w, q, DEED_BEACONS5);
             if (q->hero.beacons >= 25u) deed_give(w, q, DEED_BEACONS25);
             xp_give(w, q, level_xp(q->hero.level) / 7u);

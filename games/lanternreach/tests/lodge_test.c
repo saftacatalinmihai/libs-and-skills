@@ -1,0 +1,57 @@
+/* What people do together: founding, inviting, leaving; offers that change, vanish and lie; the dark of the day. */
+#include "../src/sim.c"
+#define EXPECT(c) do { if (!(c)) { printf("FAILED line %d: %s\n", __LINE__, #c); return 1; } } while (0)
+static World w; static Player p[4]; static WireFrame f;
+static void act(U32 who, U32 type, U32 a, U32 b) { WireAction q; memset(&q, 0, sizeof q); q.type = (U16)type; q.a = (U16)a; q.b = b; hero_act(&w, &p[who], &q); }
+static void ticks(U32 n) { while (n--) world_tick(&w); }
+static U32 things(U32 who) { U32 i, n = 0; for (i = 0; i < BAG_MAX; i++) if (p[who].hero.bag[i].kind) n++; return n; }
+int main(void)
+{
+    static const U8 look[4] = { 0 }; static const char *const NAMES[4] = { "Ada", "Bram", "Cleo", "Dov" };
+    U32 i, before; Item sword;
+    world_init(&w, p, 4, 9);
+    for (i = 0; i < 4u; i++) { Hero h; hero_init(&h, NAMES[i], i, look); h.level = 10; h.gold = 1000; h.x = PLACES[0].x + (F32)i; h.z = PLACES[0].z + 20; EXPECT(world_join(&w, i, i + 1u, &h)); }
+    /* lodges */
+    lodge_found(&w, &p[0], "  The   Lamp-- House!! 99 "); EXPECT(p[0].hero.lodge && !strcmp(lodge_of(&w, &p[0])->name, "The Lamp- House") && p[0].hero.gold == 750);
+    lodge_found(&w, &p[1], "the lamp- house"); EXPECT(!p[1].hero.lodge && p[1].hero.gold == 1000);
+    act(1, ACT_LODGE_INVITE, 0, p[2].entity); EXPECT(!p[2].invite_from);               /* has none to invite into */
+    act(0, ACT_LODGE_INVITE, 0, p[1].entity); act(1, ACT_ACCEPT, 0, 0); EXPECT(p[1].hero.lodge == p[0].hero.lodge && lodge_of(&w, &p[0])->members == 2);
+    act(1, ACT_LODGE_LEAVE, 0, p[0].entity); EXPECT(p[0].hero.lodge);                   /* only the keeper sends people away */
+    lodge_light(&w, &p[1], 25); EXPECT(lodge_level(lodge_of(&w, &p[0])->light) == 2);
+    world_frame(&w, 0, &f); EXPECT(f.lodge.level == 2 && f.lodge.online == 1 && !strcmp(f.lodge.present[0].name, "Bram"));
+    { Hero h = p[1].hero; world_leave(&w, 1); EXPECT(world_join(&w, 1, 9, &h) && lodge_of(&w, &p[1]) == lodge_of(&w, &p[0])); }
+    act(0, ACT_LODGE_LEAVE, 0, 0); EXPECT(!p[0].hero.lodge && p[1].hero.lodge_rank == 2);
+    act(1, ACT_LODGE_LEAVE, 0, 0); EXPECT(!w.lodges[0].id);
+    /* trade */
+    memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); memset(p[1].hero.bag, 0, sizeof p[1].hero.bag);
+    sword = p[0].hero.bag[3] = item_make(&w, SLOT_WEAPON, 9, RARE_KINDLED); p[1].hero.bag[0] = goods_make(ITEM_GLIM, 7); before = p[0].hero.gold;
+    act(0, ACT_TRADE, 0, p[1].entity); act(1, ACT_ACCEPT, 0, 0); EXPECT(p[0].trade == p[1].entity);
+    act(0, ACT_OFFER, 3, 0); act(1, ACT_OFFER_GOLD, 0, 99999); EXPECT(p[1].trade_gold == p[1].hero.gold); act(1, ACT_OFFER_GOLD, 0, 300);
+    act(1, ACT_AGREE, 0, p[1].trade_version); EXPECT(p[1].trade_agreed);
+    act(0, ACT_OFFER, 3, 0); EXPECT(!p[1].trade_agreed);                                /* taken back: the promise is gone too */
+    act(1, ACT_AGREE, 0, p[1].trade_version - 1u); EXPECT(!p[1].trade_agreed);          /* agreed to what was there before */
+    act(0, ACT_OFFER, 3, 0); act(1, ACT_AGREE, 0, p[1].trade_version);
+    p[0].hero.bag[3].kind = 0; act(0, ACT_AGREE, 0, p[0].trade_version); EXPECT(!p[1].trade_agreed && !p[0].trade_slot[0]);        /* sold it meanwhile */
+    p[0].hero.bag[3] = sword; act(0, ACT_OFFER, 3, 0); act(1, ACT_OFFER, 0, 0); act(0, ACT_AGREE, 0, p[0].trade_version); act(1, ACT_AGREE, 0, p[1].trade_version);
+    EXPECT(!p[0].trade && !p[1].trade && p[0].hero.gold == before + 300 && p[1].hero.gold == 700); EXPECT(things(0) == 1 && things(1) == 1);
+    for (i = 0; i < BAG_MAX && memcmp(&p[1].hero.bag[i], &sword, sizeof sword); i++) { } EXPECT(i < BAG_MAX);
+    /* a full bag gives nothing away for nothing */
+    for (i = 0; i < BAG_MAX; i++) p[2].hero.bag[i] = sword;
+    act(2, ACT_TRADE, 0, p[1].entity); act(1, ACT_ACCEPT, 0, 0); for (i = 0; i < BAG_MAX && !p[1].hero.bag[i].kind; i++) { } act(1, ACT_OFFER, i, 0);
+    act(1, ACT_AGREE, 0, p[1].trade_version); act(2, ACT_AGREE, 0, p[2].trade_version); EXPECT(p[1].trade && things(1) == 1 && things(2) == BAG_MAX);
+    entity_at(&w, p[2].entity)->x += 40; ticks(2); EXPECT(!p[1].trade && !p[2].trade);
+    /* the dark of the day */
+    { U32 first, k; const PersonInfo *who = NULL; for (i = 0; i < PERSON_COUNT; i++) if (PEOPLE[i].flags & NF_DESCENT) { who = &PEOPLE[i]; break; }
+      world_today(&w, 20000); ticks(30);
+      for (k = 0; k < 2u; k++)
+      {
+          Entity *e; hero_place(&w, &p[3], 0, PLACES[who->place].x + who->dx + 1, PLACES[who->place].z + who->dz + 1); ticks(2); act(3, ACT_DAILY, 0, 0); e = entity_at(&w, p[3].entity); EXPECT(e->space);
+          if (!k) first = w.places[e->space].seed; else EXPECT(w.places[e->space].seed == first);
+          w.places[e->space].seconds = k ? 90 : 100; { Entity *b = entity_at(&w, w.places[e->space].end_boss); EXPECT(b && b->level == p[3].hero.level); b->alive = 0; descent_foe_died(&w, b); }
+          EXPECT((p[3].hero.deeds >> DEED_DAILY & 1u) && p[3].hero.dailies == 1); EXPECT(w.daily_records[0].seconds == (k ? 90 : 100) && !w.daily_records[1].name[0]); EXPECT(!p[3].hero.best_depth[w.places[e->space].descent]);
+          descend_leave(&w, &p[3], e); ticks(60);
+      }
+      world_today(&w, 20001); EXPECT(!w.daily_records[0].name[0]); world_frame(&w, 3, &f); EXPECT(f.daily_done == 1); }
+    printf("lodge: all fine\n");
+    return 0;
+}

@@ -63,7 +63,12 @@ typedef struct {
     U16 best_depth[DESCENT_COUNT];
     U32 kills, beacons, bounties_done, lands, terrors, seconds, deaths;
     F32 x, z;
+    U32 lodge, lodge_rank;              /* id of the lodge, 0 none; 1 member, 2 keeper of the key */
+    U32 daily_day, dailies;             /* the last day whose dark was finished, and how many */
 } Hero;
+
+#define LODGE_MAX 128u
+typedef struct { U32 id; char name[NAME_MAX_LR]; U32 light, members, reserved; } Lodge;     /* id 0: free */
 
 typedef struct {
     U32 entity;                         /* 0: nobody */
@@ -83,6 +88,7 @@ typedef struct {
     U32 party;                          /* index + 1 */
     U32 invite_from; U8 invite_kind; F32 invite_time;
     U32 duel;                           /* the other player's entity */
+    U32 trade, trade_gold, trade_version; U8 trade_slot[TRADE_SLOTS], trade_agreed; Item trade_item[TRADE_SLOTS];     /* sim_lodge.h */
     U8  untouched, tide_part;
     F32 dead_time;
     U32 return_space; F32 return_x, return_z;
@@ -103,7 +109,7 @@ typedef struct {
     Dig dig;
     F32 seconds, par, empty;
     U32 foes, leaders, end_boss;
-    U8  hit_mask, sealed;
+    U8  hit_mask, sealed, daily;
 } Place;                                /* one running descent */
 
 typedef struct { F32 x, z; U8 kind, type, zone, level; F32 wait; U32 entity; } Spawn;
@@ -125,6 +131,8 @@ typedef struct World {
     Spawn spawns[SPAWN_MAX]; U32 spawn_count;
     Pending pending[PENDING_MAX]; U32 pending_count;
     WireRecord records[RECORDS_MAX];
+    Lodge lodges[LODGE_MAX]; U16 lodge_of[PLAYER_MAX];      /* for each player: entry + 1 */
+    U32 today, daily_seed, daily_day; WireRecord daily_records[RECORDS_MAX]; U16 daily_minutes;
     Rules rules;
     U32 tick, rng, generation;
     F32 day, tide_time; U8 tide;
@@ -138,6 +146,7 @@ typedef struct World {
 void   world_init(World *w, Player *players, U32 player_limit, U32 seed);
 U32    world_join(World *w, U32 player, U32 connection, const Hero *hero);  /* entity id, or 0 */
 void   world_leave(World *w, U32 player);
+void   world_today(World *w, U32 day);        /* days since some midnight; a new one brings a new dark of the day */
 void   world_input(World *w, U32 player, const WireInput *input);
 void   world_tick(World *w);
 void   world_frame(World *w, U32 player, WireFrame *out);

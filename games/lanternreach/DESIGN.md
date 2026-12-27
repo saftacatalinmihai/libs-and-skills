@@ -36,6 +36,7 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
 | minutes | an errand, a bounty, a name with gold around it, something better to wear |
 | ten minutes | the Hush, a reason for everybody to run to the same beacon |
 | four minutes | a long watch against other people, or against hired fighters who play to win |
+| five to ten minutes | the last lamp: one wave more than last time |
 | half an hour | a descent with companions, one step deeper than last time |
 | a day | the dark of the day, the same for all, with its own table |
 | weeks | records, titles, +10, kindled pieces, lamplings, the afterglow, a lodge that grows |
@@ -49,11 +50,13 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
   that. A full statistic (40 steps) is worth 20 percent might or 40 percent health, about two or three depths.
 - Whoever asks for strangers waits half a minute at most; hired companions fill what is still empty. A lampling comes by
   luck, and for certain after twice the expected number of tries.
-- 1,000 bots in one world: 28 KB/s down each, about 70 percent of one core, 217 MB, longest silence 100 ms.
+- 1,000 bots in one world: 28 KB/s down each, about 75 percent of one core, 217 MB, longest silence 100 ms.
 - Health of foes grows 5 percent a depth and their damage 2.2 percent; both are live rules.
 
 - A long watch between eight hired fighters lasts about three and a half minutes; over 60 of them neither side won
   more than its share (35 to 25).
+- The last lamp, played by bots at levels 3 to 20 in plain to kindled gear, alone or with three hired companions, stood
+  6 to 16 waves and 4 to 10 minutes. Foes gain 7.5 percent health and 4.5 percent damage with every wave.
 
 ## Not done
 

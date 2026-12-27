@@ -56,6 +56,8 @@ plain file server, on phones too, and keeps heroes in the browser.
   another letter, and the third of a row pays best. Company shares in it.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
+- **The last lamp**: one hall, one light and four ways in for the dark. Waves grow until the light goes out, usually after
+  five to ten minutes; the chest and the table of the best count how many it stood. From level 3 on, alone or in company.
 - **Lamplings**: nineteen small creatures with a light of their own, each found by doing one thing often enough.
   One of them trots along behind you, and others see it.
 - **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their
@@ -111,7 +113,7 @@ src/client/       the picture, the sound and the glass
   two frames that did arrive.
 - **Crowds** are cut by distance: a frame carries the 96 bodies that matter most out of a grid. One
   thread holds a thousand players: with all of them crowded around the first town on a 4-core cloud
-  machine it used about 70 percent of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
+  machine it used about 75 percent of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
 - **Solo is the same code** with the network left out: client, hall and bots in one process.
 - **Saves are read by name**, so a file from an older build loads and new fields keep their defaults.
 

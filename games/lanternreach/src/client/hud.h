@@ -77,7 +77,7 @@ static void quest_glyph(const Ui *u, F32 x, F32 y, F32 k, U32 mark)
 /* names, bars and marks over heads; then the numbers */
 static void hud_heads(App *a)
 {
-    Ui *u = &a->ui; U32 i, k, order[ACTOR_MAX], n = 0; F32 far[ACTOR_MAX], touch = a->touch ? 1.1f : 1; name_count = 0;
+    Ui *u = &a->ui; U32 i, k, lamp, order[ACTOR_MAX], n = 0; F32 far[ACTOR_MAX], touch = a->touch ? 1.1f : 1; name_count = 0; { const Actor *q = hold_on(a) ? hold_lamp(a) : NULL; lamp = q ? q->id : 0; }
     for (i = 0; i < ACTOR_MAX; i++) { Actor *q = &a->actors[i]; F32 d; if (!q->id || (q->id == a->frame.self && q->say_time <= 0) || q->t.kind == KIND_WARNING || q->t.kind == KIND_PATCH || q->t.kind == KIND_NODE || q->t.kind == KIND_LOOT || q->t.kind == KIND_CHEST) continue; d = distance(q->x, q->z, a->gfx.v.eye.x, a->gfx.v.eye.z); if (d > (q->t.kind == KIND_MOB ? 36 : q->t.kind == KIND_BEACON ? 90 : 48) && q->id != a->target) continue; for (k = n++; k > 0 && far[k - 1u] < d; k--) { far[k] = far[k - 1u]; order[k] = order[k - 1u]; } far[k] = d; order[k] = i; }
     for (i = n; i-- > 0;)
     {   /* the nearest first; a name that would lie on another is left out */
@@ -89,7 +89,7 @@ static void hud_heads(App *a)
         case KIND_MOB:
         {
             int busy = q->state & ES_FIGHT || q->life < 0.995f || chosen; F32 w = (q->t.flags & TF_ELITE ? 84.0f : 62.0f) * touch; if (q->state & ES_DEAD || (!busy && far[i] > 22)) break; if (chosen && y < 86 && fabsf(sx - u->w / 2) < 170) break;     /* the frame up there says it already */
-            if (busy) { bar(u, sx - w / 2, y - 6, w, chosen ? 7 : 5, q->life, 0, life_color(q)); if (chosen) box_line(u, sx - w / 2 - 2.5f, y - 8.5f, w + 5, 12, 3, 1.2f, rgba(255, 226, 170, 0.95f)); y -= 9; }
+            if (busy) { bar(u, sx - w / 2, y - 6, w, chosen ? 7 : 5, q->life, 0, life_color(q)); if (chosen) box_line(u, sx - w / 2 - 2.5f, y - 8.5f, w + 5, 12, 3, 1.2f, rgba(255, 226, 170, 0.95f)); if (lamp && q->t.target == lamp) { disc(u, sx - w / 2 - 9, y - 3.5f, 5.5f, INK); disc(u, sx - w / 2 - 9, y - 3.5f, 4, EMBER); }       /* goes for the light, not for one of us */ y -= 9; }
             if (q->state & ES_CAST && q->progress > 0.01f) { bar(u, sx - w / 2, sy + 5, w, 4, q->progress, 0, rgba(255, 190, 80, 1)); }
             if (chosen || q->t.flags & (TF_ELITE | TF_GLEAM) || far[i] < 16) { const char *t = TextFormat("%s%s", q->t.flags & TF_GLEAM ? "Gleaming " : "", actor_name(q)); Color c = q->t.flags & TF_USED ? FAINT : q->t.flags & TF_GLEAM ? rgba(255, 226, 120, 1) : q->t.flags & TF_HOSTILE ? rgba(255, 190, 176, 1) : rgba(250, 230, 176, 1); c.a = (U8)(255 * fade); if (name_free(u, FONT_BOLD, sx, y - 15, t) || chosen) { U32 font = chosen || q->t.flags & TF_ELITE ? FONT_BOLD : FONT_SMALL; text_mid(u, font, sx, y - 15, c, t); if (quest_wants(&a->frame, q)) { F32 bx = sx - text_width(u, font, t) / 2 - 7; disc(u, bx, y - 7, 3.6f, rgba(40, 24, 8, 0.9f * fade)); disc(u, bx, y - 7, 2.5f, rgba(255, 214, 90, fade)); } } }
             break;
@@ -135,7 +135,7 @@ static void hud_target(App *a)
     bar(u, x + 10, y + 23, w - 20, 13, t->life, a->foe_ghost, life_color(t)); text_mid(u, FONT_SMALL, x + w / 2, y + 22, WHITE, t->state & ES_DEAD ? "Fallen" : TextFormat("%u / %u", t->t.health, t->t.health_max));
     if (t->state & ES_CAST && t->progress > 0.01f) { bar(u, x + 10, y + 41, w - 20, 5, t->progress, 0, rgba(255, 190, 80, 1)); }
     { U8 k[6]; U32 i, n = 0; for (i = 0; i < 6u; i++) if (t->t.auras[i]) k[n++] = t->t.auras[i]; aura_row(a, x + 8, y + 51, 20, k, n, NULL); }
-    if (a->frame.target_of_target) { const WireTraits *o = frame_traits(a, a->frame.target_of_target); if (o && foe_is(t)) { int me = a->frame.target_of_target == a->frame.self; text_right(u, FONT_SMALL, x + w - 10, y + 50, me ? BAD : FAINT, me ? "after you" : TextFormat("after %s", o->kind == KIND_PLAYER ? o->name : o->kind == KIND_BEACON ? "the beacon" : MOBS[o->type % MOB_COUNT].name)); } }
+    if (a->frame.target_of_target) { const WireTraits *o = frame_traits(a, a->frame.target_of_target); if (o && foe_is(t)) { int me = a->frame.target_of_target == a->frame.self; text_right(u, FONT_SMALL, x + w - 10, y + 50, me ? BAD : FAINT, me ? "after you" : TextFormat("after %s", o->kind == KIND_PLAYER ? o->name : o->kind == KIND_BEACON ? a->space ? "the lamp" : "the beacon" : MOBS[o->type % MOB_COUNT].name)); } }
     if (t->t.kind == KIND_PLAYER && !(t->t.flags & (TF_COMPANION | TF_HOSTILE)) && !(t->state & ES_DEAD)) { U32 i; int mate = 0; for (i = 0; i < PARTY_MAX - 1u; i++) if (a->frame.mates[i].id == t->id) mate = 1; if (!mate && button(u, x, y + 50, 74, 22, "Invite", 1)) play_order(a, ACT_INVITE, 0, t->id); if (button(u, x + 80, y + 50, 60, 22, "Duel", 1)) play_order(a, ACT_DUEL, 0, t->id);
       if (button(u, x + 146, y + 50, 60, 22, "Trade", 1)) play_order(a, ACT_TRADE, 0, t->id); if (a->frame.lodge.name[0] && !t->t.lodge[0] && button(u, x + 212, y + 50, 60, 22, "Lodge", 1)) play_order(a, ACT_LODGE_INVITE, 0, t->id);
       for (i = 0; i < FRIEND_MAX; i++) if (a->frame.friends[i].id == t->id) break; if (i == FRIEND_MAX && button(u, x, y + 76, 74, 22, "Friend", 1)) play_order(a, ACT_FRIEND, 0, t->id); }

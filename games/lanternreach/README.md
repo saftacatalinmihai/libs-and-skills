@@ -67,7 +67,8 @@ make web serve                           # port 7777: UDP, WebSocket and the pag
 ```
 
 The server is one Linux process with one port. Desktop clients speak UDP; browsers load the page
-and open a WebSocket on the same number. For browsers on the internet, put a TLS proxy in front of
+and open a WebSocket on the same number. A page that comes from a world
+that is awake says how many are there and goes to it by itself; playing alone is one click beside it. For browsers on the internet, put a TLS proxy in front of
 the TCP port and name the page with `--origin`. UDP is not encrypted, and a hero belongs to whoever
 holds its 16-byte token, so treat it as a game among friends until that changes.
 

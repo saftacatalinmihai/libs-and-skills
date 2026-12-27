@@ -75,7 +75,8 @@ typedef struct {
     Gfx gfx; Scene scene; Stage stage; Fx fx; Audio sound; Ui ui; Settings settings; View_Tune tune;
     Island *island; Hall *hall; U32 guest; int hall_ready; struct Wanderer *wanderers;
     /* connection */
-    Link link; int link_ready; U32 net; int socket; double net_time, step_time, silence; char net_text[96]; U32 bytes_in, bytes_out; F32 lag;
+    Link link; int link_ready; U32 net; int socket; double net_time, step_time, silence; char net_text[96]; int awake;     /* how many play on the server this page came from, -1: it came from no server */
+     U32 bytes_in, bytes_out; F32 lag;
     /* who we are */
     U32 mode, slot, create_class; U8 create_look[4]; char create_name[16]; F32 create_turn; int naming;
     /* the picture of the world */

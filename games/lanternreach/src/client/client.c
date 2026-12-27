@@ -98,7 +98,7 @@ static void app_glass(App *a)
     Ui *u = &a->ui;
     if (a->mode == MODE_PLAY && a->has_frame) { if (!a->hide) hud_draw(a); panels_draw(a); }
     else if (a->mode == MODE_PLAY) { text_mid(u, FONT_TITLE, u->w / 2, u->h / 2 - 20, EMBER, a->net == NET_SOLO ? "Lighting the lamps" : "Looking for the island"); if (a->net != NET_SOLO && button(u, u->w / 2 - 60, u->h / 2 + 30, 120, 34, "Give up", 1)) { net_close(a); a->mode = MODE_TITLE; } }
-    else if (a->mode == MODE_CREATE) title_create(a); else title_pick(a);
+    else if (title_world(a), a->mode == MODE_CREATE) title_create(a); else title_pick(a);
     tip_draw(u); if (a->touch && u->h > u->w * 1.05f) { box(u, 0, 0, u->w, u->h, rgba(20, 16, 28, 0.9f)); text_mid(u, FONT_HUGE, u->w / 2, u->h / 2 - 30, EMBER, "Turn your phone sideways"); }
     if (a->status[0]) text_shadow(u, FONT_SMALL, 6, u->h - 16, FAINT, a->status);
 }

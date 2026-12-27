@@ -25,7 +25,7 @@ typedef struct {
     Island *island;
     Shapes shapes, parts;
     Chunk chunks[CHUNKS * CHUNKS]; Buffer sea;
-    U32 ibo, index_first[LODS], index_count[LODS];
+    U32 ibo, index_first[LODS], index_count[LODS], index_flat[LODS];
     PropInstance *near_list, *sorted; U8 *near_kind; U32 near_count, first[MORE_COUNT + 1u];
     PropInstance *grass; U32 grass_count; F32 grass_x, grass_z, grass_reach;
     Lamp *lights; U32 light_count;                  /* offered this frame; the nearest sixteen shine */
@@ -70,6 +70,7 @@ static void scene_indices(Scene *s)
             U16 a = (U16)(z * CHUNK_ROWS + x), b = (U16)(a + step), c = (U16)(a + step * CHUNK_ROWS), d = (U16)(c + step);
             list[n++] = a; list[n++] = c; list[n++] = b; list[n++] = d; list[n++] = b; list[n++] = c;
         }
+        s->index_flat[lod] = n - s->index_first[lod];       /* water shows what is behind it, so it goes without the skirt */
         for (side = 0; side < 4u; side++) for (x = 0; x < CHUNK_QUADS; x += step)
         {
             U32 y = x + step, skirt = CHUNK_ROWS * CHUNK_ROWS + side * CHUNK_ROWS;
@@ -455,7 +456,7 @@ static void draw_land(Scene *s, Gfx *g, int water, F32 shadow_x, F32 shadow_z, F
         if (shadow_reach > 0) { if (distance(mx, mz, shadow_x, shadow_z) > shadow_reach + 46) continue; }
         else { if (d > 1400 || (!water && c->hi < -3.5f)) continue; if (!view_sees(&g->v, mx, water ? 0 : (c->lo + c->hi) * 0.5f, mz, 46.0f + (water ? 0 : (c->hi - c->lo) * 0.5f))) continue; }
         lod = d < 130 ? 0 : d < 280 ? 1 : d < 560 ? 2 : 3; if (water) lod = minu(lod + 1u, 3u) - (lod ? 0u : 1u);
-        rlEnableVertexArray(b->vao); rlDrawVertexArrayElements((int)s->index_first[lod], (int)s->index_count[lod], 0); g->draws++; g->triangles += s->index_count[lod] / 3u; s->seen_chunks++;
+        rlEnableVertexArray(b->vao); rlDrawVertexArrayElements((int)s->index_first[lod], (int)(water ? s->index_flat[lod] : s->index_count[lod]), 0); g->draws++; g->triangles += s->index_count[lod] / 3u; s->seen_chunks++;
     }
     rlDisableVertexArray();
 }

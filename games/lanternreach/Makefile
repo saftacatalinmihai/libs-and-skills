@@ -5,6 +5,7 @@
 #   make hot-play   the client with its code swapped while it runs: F6 in the game, or `make hot`
 #   make web        build/web/index.html, one file that also plays alone without a server
 #   make test       everything that can be checked without a window, under sanitizers
+#   make sound      renders the music and every effect and measures them
 #   make crowd      five hundred bots against a server on this machine
 
 CC      ?= gcc
@@ -35,7 +36,7 @@ SIM     := $(wildcard src/*.h) src/sim.c src/hall.c
 SEEN    := $(wildcard src/client/*.h) $(wildcard src/*.h)
 LIBS    := -lm -lpthread -ldl -lrt
 
-.PHONY: all play serve hot hot-play web test crowd clean cheats
+.PHONY: all play serve hot hot-play web test sound crowd clean cheats
 all: $(BUILD)/lanternreach-server $(BUILD)/lanternreach
 
 $(OBJ) $(BUILD)/pic $(BUILD)/web $(BUILD)/web/obj:
@@ -101,8 +102,16 @@ $(BUILD)/store_safe.o: src/store.c $(wildcard src/*.h) | $(OBJ)
 	$(CC) $(SAFE) -c $< -o $@
 $(BUILD)/%_test: tests/%_test.c $(SIM) $(BUILD)/store_safe.o $(MARSHAL_OBJS)
 	$(CC) $(SAFE) $< $(BUILD)/store_safe.o $(MARSHAL_OBJS) $(LIBS) -o $@
-test: $(TESTS)
-	@set -e; for t in $(TESTS); do echo "$$t"; ./$$t; done
+# the tests let the system take back their worlds, hence no leak check
+.PHONY: $(TESTS:%=run-%)
+$(TESTS:%=run-%): run-%: %
+	ASAN_OPTIONS=detect_leaks=0 ./$<
+test: $(TESTS:%=run-%)
+# every tune and effect, measured without a loudspeaker; needs raylib's headers only for its types
+$(BUILD)/sound_test: tests/sound_test.c $(SEEN) | $(OBJ)
+	$(CC) $(CLIENT) -w -ffunction-sections -Wl,--gc-sections $< $(RAYLIB_LIBS) $(LIBS) -o $@
+sound: $(BUILD)/sound_test
+	./$<
 $(BUILD)/crowd: tests/crowd.c $(SIM) | $(OBJ)
 	$(CC) $(FLAGS) $< -lm -o $@
 crowd: $(BUILD)/crowd

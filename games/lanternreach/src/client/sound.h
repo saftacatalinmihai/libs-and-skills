@@ -111,7 +111,7 @@ static void sound_mix(Audio *s, short *out, U32 frames)
     for (i = 0; i < VOICES; i++)
     {
         Voice *v = &s->voices[i]; F32 l, r, gain, send; if (!v->live) continue;
-        gain = v->volume * (v->music ? s->music_volume * 0.9f : s->sound_volume); l = gain * minf(1, 1 - v->pan) * 0.8f; r = gain * minf(1, 1 + v->pan) * 0.8f; send = v->music ? 0.35f : 0.22f + 0.4f * s->inside;
+        gain = v->volume * (v->music ? s->music_volume * 2.0f : s->sound_volume); l = gain * minf(1, 1 - v->pan) * 0.8f; r = gain * minf(1, 1 + v->pan) * 0.8f; send = v->music ? 0.35f : 0.22f + 0.4f * s->inside;
         for (n = 0; n < frames; n++)
         {
             F32 t, e, hz, x; if (v->delay > 0) { v->delay -= dt; continue; }

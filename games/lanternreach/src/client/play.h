@@ -293,6 +293,8 @@ static void play_cast(App *a, U32 slot, int fresh)
         d = distance(a->px, a->pz, t->x, t->z); if (d > q->range + (F32)t->t.size * 0.07f + 0.9f)
         {   /* the plain strike walks up by itself */
             if (!slot && fresh && d < 45) { a->auto_attack = a->approach = 1; return; }
+            /* and so do the other blows of those who fight close by, if it is only a few steps */
+            if (fresh && q->shape == SHAPE_FOE && d < 16 && q->range < 8 && q->range >= ABILITIES[f->class_id * ABILITY_SLOTS].range - 0.1f && !a->moving) { a->auto_attack = a->approach = 1; a->queued = slot + 1u; a->queued_time = 2.6f; return; }
             if (fresh) notice(a, NOTE_TOO_FAR, 0);
             return;
         }

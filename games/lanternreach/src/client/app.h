@@ -63,6 +63,7 @@ typedef struct {
 
 enum { NET_NONE, NET_SOLO, NET_UDP, NET_WEB };
 enum { MODE_TITLE, MODE_CREATE, MODE_JOIN, MODE_PLAY };
+enum { TRIP_NONE, TRIP_QUEST, TRIP_PERSON, TRIP_POINT };      /* trip.h */
 enum { PANEL_NONE, PANEL_HERO, PANEL_TALENTS, PANEL_QUESTS, PANEL_MAP, PANEL_DEEDS, PANEL_MENU, PANEL_PERSON, PANEL_HELP, PANEL_TRADE, PANEL_COUNT };
 enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY };
 
@@ -83,7 +84,7 @@ typedef struct {
     Motion motion, before; F32 offset[3]; U32 sequence; MoveInput steps[STEPS_KEPT]; U32 step_sequence[STEPS_KEPT]; F32 speed;
     F32 px, py, pz, face, walk_yaw; U32 space; int moving; F32 turned;      /* turned: time left of facing the target */
     F32 cam_yaw, cam_pitch, cam_dist, cam_now, cam_lift, shake, cam_y; Vector3 eye;
-    U32 quarry[QUEST_COUNT]; F32 way_off, way_time, own_action, wait_shown, looked, dragged, demo_x, demo_z; U32 struck; int auto_attack, approach, hide, drag, demo; Vector3 look_at;
+    U32 quarry[QUEST_COUNT]; U32 trip, trip_what; F32 trip_x, trip_z, trip_best, trip_wait, way_off, way_time, own_action, wait_shown, looked, dragged, demo_x, demo_z; U32 struck; int auto_attack, approach, hide, drag, demo; Vector3 look_at;
     U32 target; int jump_held, roll_wish, auto_run; F32 cooldown_shown[ABILITY_SLOTS], act_wait, queued_time; U32 queued;
     U32 near_id, near_kind;         /* what E would touch */
     F32 watch_hold[WATCH_LAMPS];    /* how far the lamps have turned, as shown */

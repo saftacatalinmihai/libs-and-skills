@@ -25,6 +25,7 @@
 #include "ui.h"
 #include "play.h"
 #include "hud.h"
+#include "trip.h"
 #include "panels.h"
 #include "together.h"
 #include "watch.h"

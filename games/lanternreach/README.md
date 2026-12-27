@@ -31,6 +31,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | Space, Shift | jump, roll. A roll dodges everything for a moment |
 | 1 to 8, R, Q | abilities, start or stop striking, tonic. 1 walks up to a foe that is too far and goes on striking |
 | Tab or click, E, H | choose a foe, talk, gather or fish, ride |
+| G, or click an errand or a spot on the map | walk there by oneself; a fight or any step of one's own stops it |
 | B N L M P | bag, talents, quests, map, deeds and lodge |
 | Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
 | F10, F6 | radial view settings; reload the client's code (`make hot-play`) |

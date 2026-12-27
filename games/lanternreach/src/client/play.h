@@ -5,6 +5,9 @@ static void sound_at(App *a, U32 kind, F32 volume, F32 x, F32 z)
     F32 dx = x - a->px, dz = z - a->pz, d = sqrtf(dx * dx + dz * dz), right = -dx * cosf(a->cam_yaw) + dz * sinf(a->cam_yaw);
     volume *= clampf(1.15f - d / 42.0f, 0, 1); if (volume > 0.02f) sound_play(&a->sound, kind, volume, d > 1 ? clampf(right / (d + 6), -0.8f, 0.8f) : 0);
 }
+static int trip_step(App *a, const Space *s);       /* trip.h */
+static void trip_next(App *a);
+static void trip_begin(App *a, U32 kind, U32 what, F32 x, F32 z);
 static void note_show(App *a, const U8 color[3], const char *text)
 {
     U32 i; for (i = 0; i < COUNT_OF(a->notes); i++) if (a->notes[i].age < 2.0f && !strcmp(a->notes[i].text, text)) { a->notes[i].age = minf(a->notes[i].age, 0.2f); return; }
@@ -315,7 +318,7 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_R)) a->auto_attack = a->approach = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
     if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0);
     if (IsKeyPressed(KEY_C) || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
-    if (IsKeyPressed(KEY_V)) a->hide = !a->hide;
+    if (IsKeyPressed(KEY_G)) trip_next(a); if (IsKeyPressed(KEY_V)) a->hide = !a->hide;
     if (IsKeyPressed(KEY_ESCAPE)) { if (a->panel) panel_toggle(a, a->panel); else if (a->target) { a->target = 0; a->auto_attack = 0; } else panel_toggle(a, PANEL_MENU); }
     if (IsKeyPressed(KEY_SPACE)) a->jump_held = 1; if (IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_RIGHT_SHIFT)) a->roll_wish = 4;
     (void)u;
@@ -351,6 +354,20 @@ static void play_near(App *a)
     if (a->panel == PANEL_PERSON) { Actor *q = actor_find(a, a->person); if (!q || distance(q->x, q->z, a->px, a->pz) > 7.5f) a->panel = PANEL_NONE; }
 }
 
+/* Straight on if there is room, otherwise the smallest turn that has some, held for a moment so as not to dither. */
+static void way_find(App *a, const Space *s, F32 x, F32 z, F32 d)
+{
+    F32 way = atan2f(x - a->px, z - a->pz), look = clampf(d - 0.8f, 0, 5); U32 i;
+    a->way_time -= TICK_DT;
+    if (space_clear(s, a->px, a->pz, way, look)) { if (a->way_time <= 0) a->way_off = 0; }
+    else if (a->way_time <= 0 || !space_clear(s, a->px, a->pz, way + a->way_off, 1.6f))
+    {
+        F32 side = a->way_off < 0 ? -1.0f : 1.0f;
+        for (i = 2; i < 16u; i++) { F32 off = side * (i & 1u ? -1.0f : 1.0f) * (F32)(i / 2u) * 0.38f; if (space_clear(s, a->px, a->pz, way + off, minf(look, 3.5f))) { a->way_off = off; a->way_time = 0.7f; break; } }
+    }
+    a->walk_yaw = way + a->way_off;
+}
+
 /* ---- one thirtieth of a second ---- */
 static void play_step(App *a, double now)
 {
@@ -370,18 +387,11 @@ static void play_step(App *a, double now)
         F32 d = distance(a->px, a->pz, t->x, t->z), reach = ABILITIES[a->frame.class_id * ABILITY_SLOTS].range + (F32)t->t.size * 0.07f;
         if (d > 60) a->approach = 0;
         else if (d > reach * 0.9f || !space_sees(&s, a->px, a->pz, t->x, t->z))
-        {   /* straight on if there is room, otherwise the smallest turn that has some, held for a moment so as not to dither */
-            F32 way = atan2f(t->x - a->px, t->z - a->pz), look = minf(d - 0.8f, 5); U32 i;
-            a->way_time -= TICK_DT;
-            if (space_clear(&s, a->px, a->pz, way, look)) { if (a->way_time <= 0) a->way_off = 0; }
-            else if (a->way_time <= 0 || !space_clear(&s, a->px, a->pz, way + a->way_off, 1.6f))
-            {
-                F32 side = a->way_off < 0 ? -1.0f : 1.0f;
-                for (i = 2; i < 16u; i++) { F32 off = side * (i & 1u ? -1.0f : 1.0f) * (F32)(i / 2u) * 0.38f; if (space_clear(&s, a->px, a->pz, way + off, minf(look, 3.5f))) { a->way_off = off; a->way_time = 0.7f; break; } }
-            }
-            a->walk_yaw = way + a->way_off; a->face = a->walk_yaw; in.buttons |= MOVE_GO; in.move_yaw = angle_pack(a->walk_yaw);
+        {
+            way_find(a, &s, t->x, t->z, d); a->face = a->walk_yaw; in.buttons |= MOVE_GO; in.move_yaw = angle_pack(a->walk_yaw);
         }
     }
+    if (!in.buttons && trip_step(a, &s)) { in.buttons |= MOVE_GO; in.move_yaw = angle_pack(a->walk_yaw); a->face += clampf(angle_wrap(a->walk_yaw - a->face), -0.4f, 0.4f); }
     if (a->moving) { yaw = a->cam_yaw - atan2f(fx, fz); a->walk_yaw = yaw; in.buttons |= MOVE_GO; if (a->turned <= 0) a->face += clampf(angle_wrap(yaw - a->face), -0.55f, 0.55f); in.move_yaw = angle_pack(yaw); }
     if (a->jump_held || (!typing && IsKeyDown(KEY_SPACE))) in.buttons |= MOVE_JUMP; a->jump_held = 0; if (a->roll_wish > 0) { in.buttons |= MOVE_ROLL; a->roll_wish--; }
     if (a->queued) { U32 q = a->queued - 1u; a->queued_time -= TICK_DT; if (a->queued_time <= 0) a->queued = 0; else if (a->act_wait <= 0) play_cast(a, q, 0); }
@@ -449,7 +459,7 @@ static void play_camera(App *a, F32 dt)
     F32 want = a->cam_dist, room, k, high, pitch; Vector3 at, dir; Actor *m = self_of(a);
     a->looked = maxf(0, a->looked - dt);
     /* on touch and when running with the camera left alone, it drifts behind the runner */
-    if (a->moving && a->looked <= 0 && !a->drag && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) < 2.4f && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) > 0.05f) a->cam_yaw = angle_wrap(a->cam_yaw + clampf(angle_wrap(a->walk_yaw - a->cam_yaw), -1, 1) * dt * (a->touch ? 1.1f : 0.55f));
+    if ((a->moving || a->trip) && a->looked <= 0 && !a->drag && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) < 2.4f && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) > 0.05f) a->cam_yaw = angle_wrap(a->cam_yaw + clampf(angle_wrap(a->walk_yaw - a->cam_yaw), -1, 1) * dt * (a->touch ? 1.1f : 0.55f));
     a->cam_y = mixf(a->cam_y, a->py, 1 - exp2f(-dt / (a->motion.on_ground ? 0.045f : 0.12f))); if (fabsf(a->cam_y - a->py) > 3) a->cam_y = a->py + clampf(a->cam_y - a->py, -3, 3);
     high = a->tune.camera_height + (m && m->state & ES_RIDE ? 0.9f : 0) - (m && m->state & ES_DEAD ? 0.7f : 0); at = v3(a->px, a->cam_y + high, a->pz);
     /* with a wall or a hillside close behind, look down from higher up instead of crawling into the hero's back */

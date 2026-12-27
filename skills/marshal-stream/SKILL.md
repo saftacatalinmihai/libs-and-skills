@@ -7,12 +7,22 @@ description: >-
   co-op or authoritative client/server games in C or C-style C++, designing
   pointer-free wire frames and input commands, wiring client prediction replay
   and unreliable-UDP edge-event latching, syncing Marshal config tunables across
-  peers, serving browser and desktop players from one port, writing crash-safe save files, or fuzz-testing a game network protocol without socket mocks.
+  peers, serving a web page plus browser and desktop players from one port with
+  marshal_server.h and marshal_client.h, or fuzz-testing a game network protocol
+  without socket mocks.
 ---
 
 # Marshal Stream Single-Header Multiplayer Skill
 
 Build simple, fast, hot-reload-safe multiplayer in C with **`marshal_stream.h`** — an stb-style, Dependable C89/C++ single-header library extracted from Delve's multiplayer stack. With no optional flags defined, it depends **only on the C standard library**.
+
+## Get the Library
+
+The headers are in `libs/marshal_stream/` of https://github.com/saftacatalinmihai/libs-and-skills.
+If the project does not have them, copy `marshal_stream.h` in and note the commit. Add `marshal_server.h`
+and `marshal_client.h` for browser players, and `vendor/marshal/` only for the Marshal options.
+
+---
 
 ## Core Design Principles
 
@@ -144,8 +154,10 @@ while (ms_session_packet_pop(session, &to, pkt, sizeof pkt, &len))
     ms_session_send_account(session, len, ms_server_send_to(server, &to, pkt, len));
 ```
 
-Start from `libs/marshal_stream/examples/together_server.c` and `together_client.c`. Do not write
-another WebSocket or HTTP server, and do not add `#if`s for the network to the client.
+Read [references/one-port-server.md](./references/one-port-server.md) first: it has the setup, the client's
+half, private views per player and what a public server needs. Start from
+`libs/marshal_stream/examples/together_server.c` and `together_client.c`. Do not write another WebSocket or HTTP server,
+and do not add `#if`s for the network to the client.
 
 ### 4. Wire Prediction, Edge Latching & Smoothing (Layer 3)
 
@@ -173,9 +185,9 @@ Enable `#define MARSHAL_STREAM_USE_MARSHAL` (and optionally `MARSHAL_STREAM_USE_
 
 ### 6. Save Files (`marshal_save.h`)
 
-Works with or without networking. Describe structs with `MS_SAVE_FIELD` tables, then
-`ms_save_write(path, title, tables, count)` and `ms_save_read(path, tables, count)`. Set defaults
-before reading, never rename a field, and stop on `MS_SAVE_UNREADABLE` instead of starting afresh.
+To keep a world or players between runs, use the `marshal-save` skill
+([skills/marshal-save](../marshal-save/SKILL.md)). Save your own state and not a `MsSession`: sessions
+begin anew when the server does. The field tables can be the ones given to `ms_marshal_schema_hash`.
 
 ---
 
@@ -199,5 +211,6 @@ before reading, never rename a field, and stop on `MS_SAVE_UNREADABLE` instead o
 
 ## Additional References
 
+- [One Port for Browsers and Desktops](./references/one-port-server.md)
 - [API Reference, Wire Contract & Gotchas](./references/api-and-gotchas.md)
 - [Minimal C89 Standalone Example](./examples/minimal_multiplayer.c)

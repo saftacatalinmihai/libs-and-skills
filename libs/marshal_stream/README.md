@@ -24,6 +24,9 @@ In **one** C/C++ translation unit:
 
 Include `"marshal_stream.h"` anywhere else for declarations only.
 
+AI agents: use the skills [marshal-stream](../../skills/marshal-stream/SKILL.md) for networking and
+[marshal-save](../../skills/marshal-save/SKILL.md) for save files.
+
 ## Layered architecture
 
 1. **Layer 0 — Range coder & wire primitives** (`MsRangeCoder`, `MsRangeModel`,

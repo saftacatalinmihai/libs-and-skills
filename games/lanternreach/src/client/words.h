@@ -3,7 +3,7 @@
 
 enum { WORDS_NONE, WORDS_CHAT, WORDS_LODGE, WORDS_WHISPER, WORDS_NAME, WORDS_SERVER };
 #if defined(PLATFORM_WEB)
-EM_JS(void, web_words_open, (const char *title, const char *text, int most), { Module.wordsOpen(UTF8ToString(title), UTF8ToString(text), most); });
+EM_JS(void, web_words_open, (const char *title, const char *text, int most, int field), { Module.wordsOpen(UTF8ToString(title), UTF8ToString(text), most, field); });
 /* 0: still being typed, 1: here they are, 2: put away */
 EM_JS(int, web_words_take, (char *out, int capacity), {
     var w = Module.words; if (w === undefined) return 0;
@@ -17,7 +17,7 @@ static int words_ask(App *a, U32 what, const char *title, const char *text, U32 
 {
 #if defined(PLATFORM_WEB)
     if (!a->touch) return 0;
-    a->words = what; web_words_open(title, text, (int)capacity - 1); return 1;
+    a->words = what; web_words_open(title, text, (int)capacity - 1, what == WORDS_NAME || what == WORDS_SERVER); return 1;
 #else
     (void)a; (void)what; (void)title; (void)text; (void)capacity; return 0;
 #endif

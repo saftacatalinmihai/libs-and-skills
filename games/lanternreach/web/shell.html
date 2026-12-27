@@ -35,7 +35,7 @@
 <script>
   var words = document.getElementById('words'), wait = document.getElementById('wait');
   function sorry(text) { wait.classList.remove('gone'); document.getElementById('flame').style.display = 'none'; words.textContent = text; }
-  var say = document.getElementById('say'), said = document.getElementById('said');
+  var say = document.getElementById('say'), said = document.getElementById('said'), saidField = 0;
   function saidIt(text) { say.hidden = true; said.blur(); Module.words = text; Module.canvas.focus(); }
   say.addEventListener('submit', function (e) { e.preventDefault(); saidIt(said.value); });
   document.getElementById('unsaid').addEventListener('click', function () { saidIt(null); });
@@ -48,7 +48,10 @@
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (kind) { addEventListener(kind, function (e) {
     Module.fingers = Array.prototype.filter.call(e.touches, function (t) { return t.target === Module.canvas; }).map(function (t) { return t.identifier; });
   }, { capture: true, passive: true }); });
-  addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') Module.mouse = true; }, true);
+  addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse') Module.mouse = true;
+    if (saidField && !say.hidden && e.target === Module.canvas) saidIt(said.value);       /* a name or an address counts without Done; half a sentence does not */
+  }, true);
   var Module = {
     canvas: document.getElementById('canvas'),
     print: function (t) { console.log(t); },
@@ -68,9 +71,9 @@
       } catch (e) { begin(false); }
     },
     /* a text field for phones, words.h */
-    wordsOpen: function (title, text, most) {
+    wordsOpen: function (title, text, most, field) {
       Module.words = undefined; say.hidden = false; say.firstChild.textContent = title;
-      said.maxLength = most; said.value = text; said.focus();
+      said.maxLength = most; said.value = text; saidField = field; said.focus(); if (field) said.select();      /* typing replaces what stood there */
     },
     shown: function () { wait.classList.add('gone'); Module.canvas.focus(); }
   };

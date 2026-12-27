@@ -219,6 +219,9 @@ static void scene_dig(Scene *s, U32 seed, U32 descent, U32 depth)
             int edge = 0; S32 a, c; U32 q, r;
             for (a = -1; a <= 1; a++) for (c = -1; c <= 1; c++) if ((S32)x + a >= 0 && (S32)z + c >= 0 && (S32)x + a < (S32)DIG_N && (S32)z + c < (S32)DIG_N && d->open[(S32)z + c][(S32)x + a]) edge = 1;
             if (!edge) continue;
+            /* a dark floor under the wall, for when the view goes through it and the wall steps aside */
+            b_color(&b, t->floor[0], t->floor[1], t->floor[2]); b.color[3] = 255;
+            { Vector3 p[4], up = v3(0, 1, 0); for (k = 0; k < 4u; k++) p[k] = v3(x0 + 4 * (F32)(k & 1u), 0, z0 + 4 * (F32)(k >> 1)); dig_vert(&b, p[0], up, 0.5f); dig_vert(&b, p[2], up, 0.5f); dig_vert(&b, p[1], up, 0.5f); dig_vert(&b, p[3], up, 0.5f); dig_vert(&b, p[1], up, 0.5f); dig_vert(&b, p[2], up, 0.5f); }
             b_color(&b, t->wall[0] / 3u, t->wall[1] / 3u, t->wall[2] / 3u); b.color[3] = 0;
             for (q = 0; q < 4u; q++) for (r = 0; r < 4u; r++) { Vector3 p[4], up = v3(0, 1, 0); for (k = 0; k < 4u; k++) p[k] = dig_bend(x0 + (F32)(q + (k & 1u)), WALL_HIGH, z0 + (F32)(r + (k >> 1)), t->rough); dig_vert(&b, p[0], up, 0.7f); dig_vert(&b, p[2], up, 0.7f); dig_vert(&b, p[1], up, 0.7f); dig_vert(&b, p[3], up, 0.7f); dig_vert(&b, p[1], up, 0.7f); dig_vert(&b, p[2], up, 0.7f); }
         }

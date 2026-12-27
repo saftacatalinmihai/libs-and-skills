@@ -30,3 +30,8 @@ test: archi-server build/archi-server-checked
 build/crowd: tests/crowd.c presence/presence.h $(STREAM)/marshal_stream.h
 	mkdir -p build
 	$(CC) -std=c99 -D_GNU_SOURCE $(WARN) -O2 -I$(STREAM) $< -o $@ -lm -lz
+
+# The crowd rows of the README on this machine, as a table. See tools/bench.sh
+.PHONY: bench
+bench: archi-server build/crowd
+	tools/bench.sh

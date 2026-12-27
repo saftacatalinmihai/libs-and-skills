@@ -7,9 +7,10 @@ static int trip_spot(App *a, F32 *x, F32 *z, F32 *near)
     if (a->trip == TRIP_PERSON) { person_place(a->trip_what, x, z); *near = 3.2f; return 1; }
     if (a->trip == TRIP_QUEST)
     {
-        const WireQuest *h = quest_held(&a->frame, a->trip_what); const QuestInfo *q = &QUESTS[a->trip_what]; if (!h || !quest_spot(a, a->trip_what, x, z)) return 0;
-        *near = h->state & QS_READY || q->goal == GOAL_TALK ? 3.2f : q->goal == GOAL_DESCEND ? 12.0f : 6.0f;
-        if (!(h->state & QS_READY) && q->goal != GOAL_TALK && a->quarry[a->trip_what]) *near = q->goal == GOAL_GATHER ? 2.4f : 16;
+        int board = a->trip_what >= QUEST_COUNT; const WireQuest *h = board ? NULL : quest_held(&a->frame, a->trip_what); U32 goal = board ? a->frame.bounties[(a->trip_what - QUEST_COUNT) % BOUNTY_SLOTS].kind : QUESTS[a->trip_what].goal;
+        int to_person = !board && ((h && h->state & QS_READY) || goal == GOAL_TALK); if ((!h && !board) || !quest_spot(a, a->trip_what, x, z)) return 0;
+        *near = to_person ? 3.2f : goal == GOAL_DESCEND ? 12.0f : 6.0f;
+        if (!to_person && (goal == GOAL_KILL || goal == GOAL_COLLECT || goal == GOAL_GATHER) && a->quarry[a->trip_what]) *near = goal == GOAL_GATHER ? 2.4f : 16;
         return 1;
     }
     return 0;
@@ -30,7 +31,9 @@ static void trip_next(App *a)
     if (a->trip) { trip_stop(a); note_show(a, C_PLAIN, "You stop"); return; }
     for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id) { trip_begin(a, TRIP_QUEST, (f->quests[i].id - 1u) % QUEST_COUNT, 0, 0); return; }
     for (i = 0; i < PERSON_COUNT; i++) if (person_mark(f, i) == 1u) { F32 x, z, d; person_place(i, &x, &z); d = distance(x, z, a->px, a->pz); if (d < best) { best = d; who = i; } }
-    if (who < PERSON_COUNT) trip_begin(a, TRIP_PERSON, who, 0, 0); else note_show(a, C_PLAIN, "Nowhere to be. Point at the map");
+    if (who < PERSON_COUNT) { trip_begin(a, TRIP_PERSON, who, 0, 0); return; }
+    for (i = 0; i < BOUNTY_SLOTS; i++) if (f->bounties[i].need) { trip_begin(a, TRIP_QUEST, QUEST_COUNT + i, 0, 0); return; }
+    note_show(a, C_PLAIN, "Nowhere to be. Point at the map");
 }
 /* One tick of it. Returns 1 while walking, with the way in walk_yaw. */
 static int trip_step(App *a, const Space *s)

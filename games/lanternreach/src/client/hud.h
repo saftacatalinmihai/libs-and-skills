@@ -20,21 +20,37 @@ static int quest_wants(const WireFrame *f, const Actor *q)
     for (i = 0; i < BOUNTY_SLOTS; i++) { const Bounty *b = &f->bounties[i]; if (b->need && b->count < b->need && b->kind == (mob ? GOAL_KILL : GOAL_GATHER) && b->target == what) return 1; }
     return 0;
 }
-static int quest_spot(App *a, U32 q, F32 *x, F32 *z)
+static const char *bounty_text(const Bounty *b);     /* panels.h */
+/* Where a goal is. q: which memory of the last one shown; home: where such things are known to live. */
+static int goal_spot(App *a, U32 q, U32 goal, U32 target, const U16 home[2], F32 *x, F32 *z)
 {
-    const QuestInfo *i = &QUESTS[q]; const WireQuest *h = quest_held(&a->frame, q); U32 b, kept = 0; F32 near = 1e9f;
-    if (h && h->state & QS_READY) { person_place(i->taker, x, z); return 1; }
-    switch (i->goal)
+    U32 b, kept = 0; F32 near = 1e9f;
+    switch (goal)
     {
-    case GOAL_TALK: person_place(i->target, x, z); return 1; case GOAL_VISIT: *x = PLACES[i->target].x; *z = PLACES[i->target].z; return 1;
-    case GOAL_DESCEND: b = i->target < DESCENT_COUNT ? DESCENTS[i->target].place : AT_FIRST_LANTERN; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
+    case GOAL_TALK: person_place(target, x, z); return 1; case GOAL_VISIT: *x = PLACES[target].x; *z = PLACES[target].z; return 1;
+    case GOAL_DESCEND: b = target < DESCENT_COUNT ? DESCENTS[target].place : AT_FIRST_LANTERN; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
     case GOAL_BEACON: for (b = 0; b < ZONE_COUNT; b++) { const PlaceInfo *p = &PLACES[BEACON_PLACE[b]]; F32 d = dist2(p->x, p->z, a->px, a->pz) + (F32)(ZONES[b].level_lo > a->frame.level ? 1e6 : 0); if (d < near) { near = d; *x = p->x; *z = p->z; } } return 1;
     default:    /* the nearest one in sight, or else where they are known to live. The last one shown holds on, or the arrow would swing about */
-        *x = QUARRY[q][0]; *z = QUARRY[q][1]; if (*x > 0) near = dist2(*x, *z, a->px, a->pz);
-        if (!a->space) for (b = 0; b < ACTOR_MAX; b++) { const Actor *k = &a->actors[b]; F32 d; if (!k->id || k->state & ES_DEAD || !(i->goal == GOAL_GATHER ? k->t.kind == KIND_NODE && (k->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE) == i->target : k->t.kind == KIND_MOB && k->t.type == i->target)) continue; d = dist2(k->x, k->z, a->px, a->pz); if (k->id == a->quarry[q]) d *= 0.45f; if (d < near) { near = d; kept = k->id; *x = k->x; *z = k->z; } }
+        *x = home[0]; *z = home[1]; if (*x > 0) near = dist2(*x, *z, a->px, a->pz);
+        if (!a->space) for (b = 0; b < ACTOR_MAX; b++) { const Actor *k = &a->actors[b]; F32 d; if (!k->id || k->state & ES_DEAD || !(goal == GOAL_GATHER ? k->t.kind == KIND_NODE && (k->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE) == target : k->t.kind == KIND_MOB && k->t.type == target)) continue; d = dist2(k->x, k->z, a->px, a->pz); if (k->id == a->quarry[q]) d *= 0.45f; if (d < near) { near = d; kept = k->id; *x = k->x; *z = k->z; } }
         a->quarry[q] = kept;
         return *x > 0;
     }
+}
+/* q: an errand, or QUEST_COUNT and up for the names on the bounty board */
+static int quest_spot(App *a, U32 q, F32 *x, F32 *z)
+{
+    static const U16 WELL[2] = { 0, 0 }; U32 k;
+    if (q >= QUEST_COUNT)
+    {
+        const Bounty *b = &a->frame.bounties[(q - QUEST_COUNT) % BOUNTY_SLOTS]; const U16 *home = WELL; U16 land[2]; if (!b->need) return 0;
+        for (k = 0; k < QUEST_COUNT && home == WELL; k++) if (QUESTS[k].target == b->target && QUARRY[k][0] && (b->kind == GOAL_GATHER ? QUESTS[k].goal == GOAL_GATHER : QUESTS[k].goal == GOAL_KILL || QUESTS[k].goal == GOAL_COLLECT)) home = QUARRY[k];
+        if (home == WELL && b->kind == GOAL_KILL) { const ZoneInfo *l = &ZONES[MOBS[b->target % MOB_COUNT].zone]; land[0] = (U16)l->x; land[1] = (U16)l->z; home = land; }
+        if (b->kind == GOAL_DESCEND) { U32 best = 0; for (k = 0; k < DESCENT_COUNT; k++) if (a->frame.level + 1u >= DESCENTS[k].level) best = k; return goal_spot(a, q, GOAL_DESCEND, best, home, x, z); }
+        return goal_spot(a, q, b->kind, b->target, home, x, z);
+    }
+    { const WireQuest *h = quest_held(&a->frame, q); if (h && h->state & QS_READY) { person_place(QUESTS[q].taker, x, z); return 1; } }
+    return goal_spot(a, q, QUESTS[q].goal, QUESTS[q].target, QUARRY[q], x, z);
 }
 static const char *clock_text(U32 seconds) { return TextFormat("%u:%02u", seconds / 60u, seconds % 60u); }
 static Color life_color(const Actor *q) { if (q->t.kind == KIND_MOB) return q->t.flags & TF_USED ? rgba(130, 126, 132, 1) : q->t.flags & TF_HOSTILE || q->state & ES_FIGHT ? rgba(206, 58, 50, 1) : rgba(222, 178, 64, 1); if (q->t.kind == KIND_BEACON) return EMBER; return q->t.flags & TF_HOSTILE ? rgba(206, 58, 50, 1) : rgba(84, 176, 92, 1); }
@@ -188,6 +204,12 @@ static void dig_map(App *a, F32 cx, F32 cy, F32 r, F32 cell)
 
 static void watch_side_list(App *a, F32 x, F32 y);
 static void watch_bar(App *a);
+/* The small arrow at the left of a line, with how far it is. */
+static void spot_arrow(App *a, F32 wx, F32 wz, F32 x, F32 y, int ready)
+{
+    Ui *u = &a->ui;
+    F32 d = distance(wx, wz, a->px, a->pz), way = atan2f(wx - a->px, wz - a->pz); if (d > 24) { F32 rel = angle_wrap(way - a->cam_yaw), dx = -sinf(rel), dy = -cosf(rel); Color c = ready ? rgba(255, 220, 110, 1) : EMBER; Vector2 p, l, e; F32 ax = x + 11, ay = y + 13; p = (Vector2){ (ax + dx * 9) * u->scale, (ay + dy * 9) * u->scale }; l = (Vector2){ (ax - dx * 6 - dy * 6) * u->scale, (ay - dy * 6 + dx * 6) * u->scale }; e = (Vector2){ (ax - dx * 6 + dy * 6) * u->scale, (ay - dy * 6 - dx * 6) * u->scale }; DrawTriangle(p, l, e, c); DrawTriangle(p, e, l, c); text_mid(u, FONT_SMALL, ax, y + 22, FAINT, TextFormat("%d", (int)d)); } else ring(u, x + 11, y + 13, 5, 7.5f, 0, 360, GOOD);
+}
 static void hud_map(App *a)
 {
     static const char *const SIDES[8] = { "S", "SE", "E", "NE", "N", "NW", "W", "SW" }; Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 r = a->touch ? 52 : 68, cx = u->w - r - 16, cy = r + 16, reach = 130; U32 i, shown = 0; F32 y; F32 hours = (F32)f->day / 65536 * 24; (void)SIDES;
@@ -220,13 +242,21 @@ static void hud_map(App *a)
     {
         const QuestInfo *q = &QUESTS[(f->quests[i].id - 1u) % QUEST_COUNT]; int ready = f->quests[i].state & QS_READY; F32 wx, wz, w = 200, x = u->w - w - 14, h; const char *t = ready ? TextFormat("Go to %s", PEOPLE[q->taker].name) : q->count > 1 ? TextFormat("%s: %u/%u", q->task, f->quests[i].count, q->count) : q->task; int over; h = 19 + text_wrap(u, FONT_SMALL, 0, 0, w - 58, rgba(0, 0, 0, 0), t); over = inside(u, x - 6, y - 2, w + 8, h + 4);
         box_round(u, x - 6, y - 3, w + 12, h + 6, 7, rgba(24, 19, 32, over ? 0.92f : 0.66f)); text_shadow(u, FONT_BOLD, x + 28, y, ready ? rgba(255, 220, 110, 1) : PAPER, q->name); text_wrap(u, FONT_SMALL, x + 28, y + 17, w - 58, ready ? GOOD : rgba(222, 211, 197, 1), t);
-        if (quest_spot(a, f->quests[i].id - 1u, &wx, &wz)) { F32 d = distance(wx, wz, a->px, a->pz), way = atan2f(wx - a->px, wz - a->pz); if (d > 24) { F32 rel = angle_wrap(way - a->cam_yaw), dx = -sinf(rel), dy = -cosf(rel); Color c = ready ? rgba(255, 220, 110, 1) : EMBER; Vector2 p, l, e; F32 ax = x + 11, ay = y + 13; p = (Vector2){ (ax + dx * 9) * u->scale, (ay + dy * 9) * u->scale }; l = (Vector2){ (ax - dx * 6 - dy * 6) * u->scale, (ay - dy * 6 + dx * 6) * u->scale }; e = (Vector2){ (ax - dx * 6 + dy * 6) * u->scale, (ay - dy * 6 - dx * 6) * u->scale }; DrawTriangle(p, l, e, c); DrawTriangle(p, e, l, c); text_mid(u, FONT_SMALL, ax, y + 22, FAINT, TextFormat("%d", (int)d)); } else ring(u, x + 11, y + 13, 5, 7.5f, 0, 360, GOOD); }
+        if (quest_spot(a, f->quests[i].id - 1u, &wx, &wz)) spot_arrow(a, wx, wz, x, y, ready);
         if (over) { u->taken = 1; if (!a->touch) tip_set(u, x - 150, y + h, q->name, NULL, "Click to walk there (G). L opens your errands"); if (u->pressed) trip_begin(a, TRIP_QUEST, (f->quests[i].id - 1u) % QUEST_COUNT, 0, 0); } if (a->trip == TRIP_QUEST && a->trip_what + 1u == f->quests[i].id) box_line(u, x - 6, y - 3, w + 12, h + 6, 7, 1.4f, EMBER); y += h + 9; shown++;
     }
     if (!shown)
     {   /* nobody asked for anything yet: point at whoever would */
         F32 best = 1e9f, wx = 0, wz = 0; U32 who = 0; for (i = 0; i < PERSON_COUNT; i++) if (person_mark(f, i) == 1) { F32 x, z, d; person_place(i, &x, &z); d = distance(x, z, a->px, a->pz); if (d < best) { best = d; wx = x; wz = z; who = i; } }
         if (best < 1e8f && best > 9) { F32 rel = angle_wrap(atan2f(wx - a->px, wz - a->pz) - a->cam_yaw), dx = -sinf(rel), dy = -cosf(rel), ax = u->w - 176, ay = y + 14; Vector2 p = { (ax + dx * 9) * u->scale, (ay + dy * 9) * u->scale }, l = { (ax - dx * 6 - dy * 6) * u->scale, (ay - dy * 6 + dx * 6) * u->scale }, e = { (ax - dx * 6 + dy * 6) * u->scale, (ay - dy * 6 - dx * 6) * u->scale }; box_round(u, u->w - 194, y - 3, 186, 38, 7, rgba(24, 19, 32, 0.66f)); DrawTriangle(p, l, e, EMBER); DrawTriangle(p, e, l, EMBER); text_shadow(u, FONT_BOLD, ax + 20, y, PAPER, PEOPLE[who].name); text_shadow(u, FONT_SMALL, ax + 20, y + 17, rgba(222, 211, 197, 1), TextFormat("has work for you, %d m", (int)best)); if (a->trip == TRIP_PERSON && a->trip_what == who) box_line(u, u->w - 194, y - 3, 186, 38, 7, 1.4f, EMBER); if (inside(u, u->w - 194, y - 3, 186, 38)) { u->taken = 1; if (u->pressed) trip_begin(a, TRIP_PERSON, who, 0, 0); } }
+        if (best < 1e8f && best > 9) y += 46;
+    }
+    if (f->level >= 3u) for (i = 0; i < BOUNTY_SLOTS && shown < 3u; i++) if (f->bounties[i].need)
+    {   /* names from the board fill what is empty */
+        const Bounty *b = &f->bounties[i]; F32 wx, wz, w = 200, x = u->w - w - 14, h = 34; int over = inside(u, x - 6, y - 2, w + 8, h + 4);
+        box_round(u, x - 6, y - 3, w + 12, h + 6, 7, rgba(24, 19, 32, over ? 0.92f : 0.55f)); text_shadow(u, FONT_BOLD, x + 28, y, rgba(226, 200, 160, 1), "Bounty"); text_right(u, FONT_SMALL, x + w, y + 2, FAINT, TextFormat("%u/%u", b->count, b->need)); text_shadow(u, FONT_SMALL, x + 28, y + 17, rgba(222, 211, 197, 1), bounty_text(b));
+        if (quest_spot(a, QUEST_COUNT + i, &wx, &wz)) spot_arrow(a, wx, wz, x, y, 0);
+        if (a->trip == TRIP_QUEST && a->trip_what == QUEST_COUNT + i) box_line(u, x - 6, y - 3, w + 12, h + 6, 7, 1.4f, EMBER); if (over) { u->taken = 1; if (u->pressed) trip_begin(a, TRIP_QUEST, QUEST_COUNT + i, 0, 0); } y += h + 9; shown++;
     }
 }
 

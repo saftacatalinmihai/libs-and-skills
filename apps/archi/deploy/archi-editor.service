@@ -1,0 +1,44 @@
+[Unit]
+Description=ArchiMate editor
+After=network.target
+
+[Service]
+User=archi
+Group=archi
+WorkingDirectory=/opt/archi-editor/repo/apps/archi
+ExecStart=/opt/archi-editor/repo/apps/archi/archi-server
+Environment=HOST=127.0.0.1 PORT=8788 DATA_DIR=/var/lib/archi-editor TRUST_PROXY=1
+StateDirectory=archi-editor
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=2
+# One per visitor and three per open model.
+LimitNOFILE=524288
+
+# Give way to everything else on the server, and never take more than this.
+CPUWeight=50
+MemoryHigh=600M
+MemoryMax=800M
+TasksMax=8
+
+# It needs its data folder and one local port, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

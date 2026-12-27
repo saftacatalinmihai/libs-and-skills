@@ -1,0 +1,11 @@
+{
+  "name": "archi-editor",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "make test"
+  }
+}

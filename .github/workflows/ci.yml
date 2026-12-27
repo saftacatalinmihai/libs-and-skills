@@ -57,3 +57,27 @@ jobs:
         run: |
           make -j2 ui-check ui
           xvfb-run -a -s '-screen 0 1400x900x24' sh libs/marshal_raylib_ui/tests/reload.sh
+
+  archi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/archi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev zlib1g-dev
+      - name: Build, then test the build with memory checks
+        run: make test
+      - name: A small crowd against the real build
+        run: |
+          make build/crowd
+          DATA_DIR=/tmp/data TRUST_PROXY=1 ./archi-server > /tmp/server.log 2>&1 &
+          timeout 20 sh -c 'until curl -sf http://localhost:8788/api/health; do sleep 0.2; done'
+          tools/check-live.sh http://localhost:8788
+          build/crowd -n 500 -w 500 -v 3 -e 50 -t 5 -p "$(pidof archi-server)" 8788

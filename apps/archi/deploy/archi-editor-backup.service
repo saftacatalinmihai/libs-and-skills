@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up the ArchiMate editor's models
+
+[Service]
+Type=oneshot
+User=archi
+Group=archi
+ExecStart=/opt/archi-editor/repo/apps/archi/archi-server backup /var/lib/archi-editor /var/backups/archi-editor
+UMask=0077
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/archi-editor /var/backups/archi-editor

@@ -44,6 +44,11 @@
     if (say.hidden) return;
     e.stopImmediatePropagation(); if (kind === 'keydown' && e.key === 'Escape') saidIt(null);
   }, true); });
+  /* the fingers that are on the canvas now, for app_touches */
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (kind) { addEventListener(kind, function (e) {
+    Module.fingers = Array.prototype.filter.call(e.touches, function (t) { return t.target === Module.canvas; }).map(function (t) { return t.identifier; });
+  }, { capture: true, passive: true }); });
+  addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') Module.mouse = true; }, true);
   var Module = {
     canvas: document.getElementById('canvas'),
     print: function (t) { console.log(t); },

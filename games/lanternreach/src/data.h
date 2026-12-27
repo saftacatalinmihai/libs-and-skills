@@ -548,7 +548,7 @@ static const QuestInfo QUESTS[QUEST_COUNT] = {
       "Collect wing dust from Lampmoths", "It glows. It is trying to be a lamp. Poor stupid beautiful things.",
       WHO_BRAM, WHO_BRAM, 6, GOAL_COLLECT, MOB_MOTH, 6, 9, 60, 28, SLOT_HOOD, RARE_BRIGHT },
     { "A Ride of Your Own", "One of the lantern stags has lost her rider and her patience. If you can walk to Briarhold you can walk back, and I will introduce you.",
-      "Return to Ivy Tam in Tallowmere", "She has not bitten you. That is practically a wedding. Press H to ride.",
+      "Return to Ivy Tam in Tallowmere", "She has not bitten you. That is practically a wedding.",
       WHO_BRAM, WHO_IVY, 6, GOAL_TALK, WHO_IVY, 1, 10, 50, 0, NO_ITEM, 0 },
     { "What Hunts the Hunters", "Something with too many teeth has learned our patrol times. Change its habits.",
       "Hunt Thistle Stalkers", "The dog slept through the night. First time since autumn.",

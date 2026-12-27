@@ -64,10 +64,46 @@ static void app_begin(App *a)
     a->cam_dist = a->tune.camera_distance; a->cam_now = a->cam_dist; a->day = 0.27f; a->fade = 1; for (i = 0; i < CHARACTER_MAX; i++) if (a->settings.characters[i].name[0]) { a->slot = i; break; } for (i = 0; i < ZONE_COUNT; i++) a->zone_flames[i] = 1; if (!characters_count(a)) { a->mode = MODE_CREATE; a->create_look[0] = 1; a->create_look[1] = 9; a->create_look[2] = 2; a->create_look[3] = 0; name_invent(a); }
 }
 
+/* The fingers on the glass. raylib forgets to let go of a finger when two leave at once or when the
+   phone takes the touch away, and then a hero runs on alone, so the page is asked who is really there. */
+#if defined(PLATFORM_WEB)
+EM_JS(int, web_finger_here, (int id), { return !Module.fingers || Module.fingers.indexOf(id) >= 0 ? 1 : 0; });
+EM_JS(int, web_mouse_used, (void), { var m = Module.mouse ? 1 : 0; Module.mouse = false; return m; });        /* a real mouse, not one the browser makes out of a finger */
+#endif
+static void app_touches(App *a)
+{
+    int i, n = GetTouchPointCount(); a->touches = 0;
+    for (i = 0; i < n && a->touches < 8; i++)
+    {
+#if defined(PLATFORM_WEB)
+        if (!web_finger_here(GetTouchPointId(i))) continue;
+#endif
+        a->touch_id[a->touches] = GetTouchPointId(i); a->touch_at[a->touches++] = GetTouchPosition(i);
+    }
+    if (a->touches) a->touch = 1;
+#if defined(PLATFORM_WEB)
+    if (web_mouse_used()) a->touch = 0;
+#endif
+    if (a->mode == MODE_PLAY && a->has_frame) return;
+    /* a finger that was down before the game began is nobody's thumb */
+    memset(a->fingers, 0, sizeof a->fingers);
+    for (i = 0; i < a->touches; i++) { a->fingers[i].live = 1; a->fingers[i].id = a->touch_id[i]; a->fingers[i].role = 9; }
+}
+/* Which finger presses buttons: the last to land that is not busy walking or holding an ability. */
+static int app_finger(const App *a)
+{
+    int i; U32 k;
+    for (i = a->touches - 1; i >= 0; i--)
+    {
+        for (k = 0; k < 8u; k++) if (a->fingers[k].live && a->fingers[k].id == a->touch_id[i] && (a->fingers[k].role == 1 || a->fingers[k].role >= 10)) break;
+        if (k == 8u) return i;
+    }
+    return -1;
+}
 static void app_pointer(App *a)
 {
-    Ui *u = &a->ui; Vector2 m = GetMousePosition(); if (GetTouchPointCount() > 0) { m = GetTouchPosition(0); a->touch = 1; } u->mx = m.x / u->scale; u->my = m.y / u->scale; u->down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) || GetTouchPointCount() > 0; u->pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT); u->right_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
-    if (a->touch) { static int was; u->pressed = u->down && !was; was = u->down; if (!u->down && !u->pressed) u->mx = u->my = -1000; } u->taken_last = u->taken; u->taken = 0; u->tip_on = 0; if (a->touch && u->down && u->pressed) u->taken_last = 0;
+    Ui *u = &a->ui; int finger; Vector2 m; app_touches(a); finger = app_finger(a); m = finger >= 0 ? a->touch_at[finger] : GetMousePosition(); u->mx = m.x / u->scale; u->my = m.y / u->scale; u->down = a->touch ? finger >= 0 : IsMouseButtonDown(MOUSE_BUTTON_LEFT); u->pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT); u->right_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    if (a->touch) { int id = finger >= 0 ? a->touch_id[finger] + 1 : 0; u->pressed = id && id != a->pointer_id; a->pointer_id = id; if (!u->down && !u->pressed) u->mx = u->my = -1000; } u->taken_last = u->taken; u->taken = 0; u->tip_on = 0; if (a->touch && u->down && u->pressed) u->taken_last = 0;
 }
 
 /* One moment of the game without drawing it. */
@@ -102,7 +138,13 @@ static void app_picture(App *a, F32 dt)
 static void app_glass(App *a)
 {
     Ui *u = &a->ui;
-    if (a->mode == MODE_PLAY && a->has_frame) { if (!a->hide) hud_draw(a); panels_draw(a); }
+    if (a->mode == MODE_PLAY && a->has_frame) 
+    {   /* what lies under an open board does not hear the pointer */
+        F32 mx = u->mx, my = u->my; int under = a->panel && inside(u, u->cover[0], u->cover[1], u->cover[2], u->cover[3]);
+        if (under) u->mx = u->my = -1000;
+        if (!a->hide) hud_draw(a);
+        u->mx = mx; u->my = my; memset(u->cover, 0, sizeof u->cover); panels_draw(a);
+    }
     else if (a->mode == MODE_PLAY) { text_mid(u, FONT_TITLE, u->w / 2, u->h / 2 - 20, EMBER, a->net == NET_SOLO ? "Lighting the lamps" : "Looking for the island"); if (a->net != NET_SOLO && button(u, u->w / 2 - 60, u->h / 2 + 30, 120, 34, "Give up", 1)) { net_close(a); a->mode = MODE_TITLE; } }
     else if (title_world(a), a->mode == MODE_CREATE) title_create(a); else title_pick(a);
     tip_draw(u); pad_draw(a); if (a->touch && u->h > u->w * 1.05f) { box(u, 0, 0, u->w, u->h, rgba(20, 16, 28, 0.9f)); text_mid(u, FONT_HUGE, u->w / 2, u->h / 2 - 30, EMBER, "Turn your phone sideways"); }

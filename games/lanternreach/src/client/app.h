@@ -58,6 +58,7 @@ typedef struct {
    
     F32 mx, my; int pressed, down, released, right_pressed; int taken, taken_last;                       /* the pointer; taken: some panel used it */
     U32 hot; F32 tip_time; char tip_title[64], tip[512]; U8 tip_color[3]; F32 tip_x, tip_y; int tip_on;
+    F32 cover[4];                   /* the last board drawn: x, y, w, h */
     F32 glow[256];                  /* one per widget, for soft highlights */
 } Ui;
 
@@ -104,7 +105,7 @@ typedef struct {
     U32 panel, person, person_type, tab, quest_open, deed_page, descend_kind, descend_depth, hero_slot; F32 panel_time, scroll; int bag_pick; U32 bind_wait; int leave_ask, show_glow; int pad, pad_use, pad_shown, pad_left, pad_right; U32 pad_mode, pad_panel; F32 pad_x, pad_y, pad_mx, pad_my;     /* pad.h; pad: the last hand was on it */
     U32 spark_seen; int spark_open; F32 spark_wait;     /* the cards of sim_spark.h */
     F32 life_ghost, foe_ghost; U32 foe_ghost_id; F32 reveal; U8 seen[DIG_N][DIG_N]; U32 seen_seed; U32 track_quest;
-    Finger fingers[8]; int touch; F32 stick_x, stick_y; U32 touch_jump;
+    Finger fingers[8]; int touch, touches, touch_id[8], pointer_id; Vector2 touch_at[8];     /* app_touches; pointer_id: the finger that presses buttons, + 1 */ F32 stick_x, stick_y; U32 touch_jump;
     int tips_done; U32 hint; F32 hint_time; U32 hint_seen;
     Tune tuner; int tuning; U32 reloads; double save_due;
     Bot bot; int bot_plays; F32 title_time; int edit_server; char status[64];

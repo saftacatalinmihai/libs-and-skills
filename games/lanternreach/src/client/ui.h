@@ -72,6 +72,7 @@ static int inside(const Ui *u, F32 x, F32 y, F32 w, F32 h) { return u->mx >= x &
 static void board(Ui *u, F32 x, F32 y, F32 w, F32 h, const char *title)
 {
     if (inside(u, x, y, w, h)) u->taken = 1;
+    u->cover[0] = x; u->cover[1] = y; u->cover[2] = w; u->cover[3] = h;
     box_round(u, x - 3, y - 2, w + 6, h + 7, 11, rgba(0, 0, 0, 0.32f));
     box_round(u, x, y, w, h, 9, rgba(31, 26, 42, 0.965f)); box_fade(u, x + 5, y + 5, w - 10, minf(120, h - 10), rgba(74, 56, 70, 0.55f), rgba(31, 26, 42, 0));
     box_line(u, x + 2, y + 2, w - 4, h - 4, 8, 1.2f, rgba(214, 170, 96, 0.75f)); box_line(u, x + 5, y + 5, w - 10, h - 10, 6, 0.8f, rgba(214, 170, 96, 0.22f));

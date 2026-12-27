@@ -111,7 +111,7 @@ static void lodge_board(App *a, F32 x, F32 y, F32 w)
         if (l->rank == 2u && button(u, px + bw - 104, py + 6, 96, 24, a->send_away == m->id ? "Really?" : "Send away", 1)) { if (a->send_away == m->id) { play_order(a, ACT_LODGE_LEAVE, 0, m->id); a->send_away = 0; } else a->send_away = m->id; }
     }
     y += 172;
-    text_shadow(u, FONT_TEXT, x, y + 8, FAINT, "/l and some words speak to the whole lodge.");
+    text_shadow(u, FONT_TEXT, x, y + 8, FAINT, a->touch ? "Behind the three dots, choose Lodge to speak to all of it." : "/l and some words speak to the whole lodge.");
     if (button(u, x + w - 150, y, 150, 32, a->send_away == 1u ? "Really leave?" : "Leave the lodge", 1)) { if (a->send_away == 1u) { play_order(a, ACT_LODGE_LEAVE, 0, 0); a->send_away = 0; } else a->send_away = 1; }
 }
 
@@ -160,7 +160,7 @@ static void creel_board(App *a, F32 x, F32 y, F32 w)
 {
     Ui *u = &a->ui;
     U32 i;
-    text_wrap(u, FONT_TEXT, x, y, w, FAINT, "Stand at any shore, look at the water and cast with E. When the float goes under, pull with E. The heaviest of each kind stays in the book.");
+    text_wrap(u, FONT_TEXT, x, y, w, FAINT, a->touch ? "Stand at any shore, look at the water and tap Cast a line. When the float goes under, tap Pull. The heaviest of each kind stays in the book." : "Stand at any shore, look at the water and cast with E. When the float goes under, pull with E. The heaviest of each kind stays in the book.");
     for (i = 0; i < FISH_COUNT; i++)
     {
         const GoodsInfo *g = goods_find(ITEM_FISH + i);

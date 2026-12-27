@@ -206,7 +206,7 @@ static void play_frame(App *a, const WireFrame *f)
 static Vector3 mouse_ground(App *a, int *hit)
 {
     const View *v = &a->gfx.v; F32 x = (a->ui.mx / a->ui.w * 2 - 1) * v->tan_x, y = (1 - a->ui.my / a->ui.h * 2) * v->tan_y, t; Vector3 d = v3_unit(v3(v->forward.x + v->right.x * x + v->up.x * y, v->forward.y + v->right.y * x + v->up.y * y, v->forward.z + v->right.z * x + v->up.z * y)), p;
-    if (a->touch) { *hit = 1; return v3(a->px + sinf(a->cam_yaw) * 10, a->py, a->pz + cosf(a->cam_yaw) * 10); }
+    if (a->touch || a->pad) { *hit = 1; return v3(a->px + sinf(a->cam_yaw) * 10, a->py, a->pz + cosf(a->cam_yaw) * 10); }
     for (t = 1; t < 70; t += 0.4f) { p = v3(v->eye.x + d.x * t, v->eye.y + d.y * t, v->eye.z + d.z * t); if (p.y <= maxf(app_ground(a, p.x, p.z), a->space ? 0 : WATER_Y)) { *hit = 1; return p; } }
     *hit = 0; return v3(a->px + sinf(a->cam_yaw) * 20, a->py, a->pz + cosf(a->cam_yaw) * 20);
 }
@@ -307,6 +307,12 @@ static void play_spark(App *a, U32 i)
     if (a->spark_wait > 0 || !a->frame.spark_offer[i]) return;
     play_order(a, ACT_SPARK, i, 0); a->spark_wait = 0.6f; sound_play(&a->sound, S_READY, 0.7f, 0);
 }
+static void play_tonic(App *a)
+{
+    U32 i;
+    for (i = 0; i < BAG_MAX; i++) if (a->frame.bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); return; }
+    note_show(a, C_RED, "No tonics left. A grocer sells them");
+}
 static void play_keys(App *a)
 {
     static const int NUM[ABILITY_SLOTS] = { KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT }; U32 i; Ui *u = &a->ui; int c;
@@ -320,7 +326,7 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_TAB)) target_next(a, 0);
     if (IsKeyPressed(KEY_F1)) a->target = a->frame.self; for (i = 0; i < PARTY_MAX - 1u; i++) if (IsKeyPressed(KEY_F2 + (int)i) && a->frame.mates[i].id) a->target = a->frame.mates[i].id;
     if (IsKeyPressed(KEY_E) && a->panel != PANEL_PERSON) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
-    if (IsKeyPressed(KEY_Q)) { for (i = 0; i < BAG_MAX; i++) if (a->frame.bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); break; } if (i == BAG_MAX) note_show(a, C_RED, "No tonics left. A grocer sells them"); }
+    if (IsKeyPressed(KEY_Q)) play_tonic(a);
     if (IsKeyPressed(KEY_R)) a->auto_attack = a->approach = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
     if (a->spark_open)
     {   /* the three keys choose while there is something to choose */
@@ -384,7 +390,7 @@ static void play_step(App *a, double now)
     MoveInput in; F32 fx = 0, fz = 0, yaw; int typing = a->chatting || a->naming; Space s = play_space(a); Actor *t = actor_find(a, a->target);
     memset(&in, 0, sizeof in);
     if (!typing && !a->touch) { if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) { fz += 1; a->auto_run = 0; } if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) { fz -= 1; a->auto_run = 0; } if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) fx += 1; if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) fx -= 1; if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && a->drag) fz = 1; }
-    if (a->touch) { fx = a->stick_x; fz = a->stick_y; } if (a->auto_run) fz = 1; if (a->demo) { fx = a->demo_x; fz = a->demo_z; }
+    if (a->touch) { fx = a->stick_x; fz = a->stick_y; } else if (a->pad && (a->pad_x != 0 || a->pad_y != 0)) { fx = a->pad_x; fz = a->pad_y; a->auto_run = 0; } if (a->auto_run) fz = 1; if (a->demo) { fx = a->demo_x; fz = a->demo_z; }
     a->moving = fx * fx + fz * fz > 0.04f;
     if (a->auto_attack && foe_is(t))
     {   /* striking goes over to another foe only if that one is in the fight already */

@@ -28,6 +28,7 @@
 #include "trip.h"
 #include "panels.h"
 #include "together.h"
+#include "pad.h"
 #include "watch.h"
 #include "lamplings.h"
 #include "title.h"
@@ -99,7 +100,7 @@ static void app_glass(App *a)
     if (a->mode == MODE_PLAY && a->has_frame) { if (!a->hide) hud_draw(a); panels_draw(a); }
     else if (a->mode == MODE_PLAY) { text_mid(u, FONT_TITLE, u->w / 2, u->h / 2 - 20, EMBER, a->net == NET_SOLO ? "Lighting the lamps" : "Looking for the island"); if (a->net != NET_SOLO && button(u, u->w / 2 - 60, u->h / 2 + 30, 120, 34, "Give up", 1)) { net_close(a); a->mode = MODE_TITLE; } }
     else if (title_world(a), a->mode == MODE_CREATE) title_create(a); else title_pick(a);
-    tip_draw(u); if (a->touch && u->h > u->w * 1.05f) { box(u, 0, 0, u->w, u->h, rgba(20, 16, 28, 0.9f)); text_mid(u, FONT_HUGE, u->w / 2, u->h / 2 - 30, EMBER, "Turn your phone sideways"); }
+    tip_draw(u); pad_draw(a); if (a->touch && u->h > u->w * 1.05f) { box(u, 0, 0, u->w, u->h, rgba(20, 16, 28, 0.9f)); text_mid(u, FONT_HUGE, u->w / 2, u->h / 2 - 30, EMBER, "Turn your phone sideways"); }
     if (a->status[0]) text_shadow(u, FONT_SMALL, 6, u->h - 16, FAINT, a->status);
 }
 
@@ -121,9 +122,9 @@ static void app_ease(App *a, F32 dt)
 static void app_step(App *a)
 {
     F32 dt = clampf(GetFrameTime(), 0.0005f, 0.1f); a->frame_count++; a->frame_ms = mixf(a->frame_ms, dt * 1000, 0.05f); app_ease(a, dt);
-    tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a);
+    tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a); pad_pointer(a, dt);
     if (IsKeyPressed(KEY_F10)) a->tuning = !a->tuning; if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
-    if (a->mode == MODE_PLAY && a->has_frame) { play_fingers(a); play_keys(a); }
+    if (a->mode == MODE_PLAY && a->has_frame) { play_fingers(a); play_keys(a); pad_play(a, dt); }
     app_time(a, dt); app_picture(a, dt); app_glass(a); if (a->mode == MODE_PLAY && a->has_frame && !a->tuning) play_pointer(a, dt);
     if (a->tuning) tune_draw(&a->tuner, GetScreenWidth(), GetScreenHeight());
     if (a->shot) { rlDrawRenderBatchActive(); { Image im; im.width = GetScreenWidth(); im.height = GetScreenHeight(); im.data = rlReadScreenPixels(im.width, im.height); im.mipmaps = 1; im.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8; ExportImage(im, a->shot_name); UnloadImage(im); } a->shot = 0; }

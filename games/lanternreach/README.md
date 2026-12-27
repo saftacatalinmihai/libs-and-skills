@@ -34,6 +34,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | G, or click an errand or a spot on the map | walk there by oneself; a fight or any step of one's own stops it |
 | B N L M P | bag, talents, quests, map, deeds and lodge |
 | Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
+| Gamepad | left stick walks, right stick looks, X Y RB RT and the same with LB held are the abilities, A talks or jumps, B rolls, LT chooses a foe; F5 lists the rest |
 | F10, F6 | radial view settings; reload the client's code (`make hot-play`) |
 
 ## What there is to do

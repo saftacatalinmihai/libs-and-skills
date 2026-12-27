@@ -163,14 +163,14 @@ static int ability_slot(App *a, U32 slot, F32 x, F32 y, F32 s, const char *key)
 }
 static void hud_bar(App *a)
 {
-    static const char *const KEYS[ABILITY_SLOTS] = { "1", "2", "3", "4", "5", "6", "7", "8" }; Ui *u = &a->ui; const WireFrame *f = &a->frame; const ClassInfo *c = &CLASSES[f->class_id % CLASS_COUNT]; F32 s = 46, gap = 5, w = 8 * s + 7 * gap, x = u->w / 2 - (w + 2 * (s + gap) + 8) / 2, y = u->h - s - 22; U32 i, tonics = 0; F32 cx;
+    static const char *const KEYS[ABILITY_SLOTS] = { "1", "2", "3", "4", "5", "6", "7", "8" }, *const PADS[ABILITY_SLOTS] = { "X", "Y", "RB", "RT", "LB X", "LB Y", "LB RB", "LB RT" }; Ui *u = &a->ui; const WireFrame *f = &a->frame; const ClassInfo *c = &CLASSES[f->class_id % CLASS_COUNT]; F32 s = 46, gap = 5, w = 8 * s + 7 * gap, x = u->w / 2 - (w + 2 * (s + gap) + 8) / 2, y = u->h - s - 22; U32 i, tonics = 0; F32 cx;
     box_round(u, x - 9, y - 8, w + 2 * (s + gap) + 26, s + 16, 9, rgba(24, 19, 32, 0.74f));
-    for (i = 0; i < ABILITY_SLOTS; i++) if (ability_slot(a, i, x + (F32)i * (s + gap), y, s, KEYS[i])) play_cast(a, i, 1);
+    for (i = 0; i < ABILITY_SLOTS; i++) if (ability_slot(a, i, x + (F32)i * (s + gap), y, s, a->pad ? PADS[i] : KEYS[i])) play_cast(a, i, 1);
     /* tonic and stag */
     cx = x + w + gap + 8; for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) tonics += f->bag[i].count;
-    icon_draw(u, ICON_GOODS, cx, y, s, tonics ? 1 : 0.35f, 1); if (f->tonic_wait) sweep(u, cx, y, s, (F32)f->tonic_wait / 200); slot_frame(u, cx, y, s, rgba(120, 96, 76, 1)); text_shadow(u, FONT_SMALL, cx + 4, y + 1, PAPER, "Q"); text_right(u, FONT_BOLD, cx + s - 4, y + s - 18, PAPER, TextFormat("%u", tonics));
+    icon_draw(u, ICON_GOODS, cx, y, s, tonics ? 1 : 0.35f, 1); if (f->tonic_wait) sweep(u, cx, y, s, (F32)f->tonic_wait / 200); slot_frame(u, cx, y, s, rgba(120, 96, 76, 1)); text_shadow(u, FONT_SMALL, cx + 4, y + 1, PAPER, a->pad ? "LB A" : "Q"); text_right(u, FONT_BOLD, cx + s - 4, y + s - 18, PAPER, TextFormat("%u", tonics));
     if (inside(u, cx, y, s, s)) { u->taken = 1; tip_set(u, cx + s / 2, y - 6, "Rosehip Tonic", GOODS[0].color, GOODS[0].text); if (u->pressed) for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); break; } }
-    cx += s + gap; icon_draw(u, ICON_MISC + MISC_STAG, cx, y, s, f->rides ? 1 : 0.35f, 1); slot_frame(u, cx, y, s, f->self_state & ES_RIDE ? EMBER : rgba(120, 96, 76, 1)); text_shadow(u, FONT_SMALL, cx + 4, y + 1, PAPER, "H"); if (inside(u, cx, y, s, s)) { u->taken = 1; tip_set(u, cx + s / 2, y - 6, "Lantern Stag", NULL, f->rides ? "Carries you almost twice as fast. Not in fights, water or descents." : "A quest at Briarhold leads to one, at level 6."); if (u->pressed) play_order(a, ACT_RIDE, 0, 0); }
+    cx += s + gap; icon_draw(u, ICON_MISC + MISC_STAG, cx, y, s, f->rides ? 1 : 0.35f, 1); slot_frame(u, cx, y, s, f->self_state & ES_RIDE ? EMBER : rgba(120, 96, 76, 1)); text_shadow(u, FONT_SMALL, cx + 4, y + 1, PAPER, a->pad ? "LB B" : "H"); if (inside(u, cx, y, s, s)) { u->taken = 1; tip_set(u, cx + s / 2, y - 6, "Lantern Stag", NULL, f->rides ? "Carries you almost twice as fast. Not in fights, water or descents." : "A quest at Briarhold leads to one, at level 6."); if (u->pressed) play_order(a, ACT_RIDE, 0, 0); }
     /* charges */
     for (i = 0; i < 5u; i++) { F32 px = u->w / 2 + ((F32)i - 2) * 21, py = y - 20, on = i < f->charges ? 1.0f : 0, r = 6.5f + (f->charges >= 5u ? 1.2f * sinf(a->time * 7) : 0); disc(u, px, py, 8.5f, rgba(12, 9, 20, 0.85f)); if (on > 0) { disc(u, px, py, r, rgb3(c->color, 1)); disc(u, px - 1.5f, py - 2, r * 0.4f, rgba(255, 255, 255, 0.75f)); } else ring(u, px, py, 5.5f, 6.8f, 0, 360, rgba(130, 120, 120, 0.7f)); }
     /* experience */
@@ -281,11 +281,11 @@ static void hud_middle(App *a)
     if (!a->near_id && (a->shore || f->fish_state) && !a->panel)
     {
         int bite = f->fish_state == FISH_BITING; const char *t = bite ? "Pull!" : f->fish_state ? "Reel it in" : "Cast a line"; F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2 + (bite ? 2 * sinf(a->time * 40) : 0), yy = u->h - (a->touch ? 118 : 172);
-        box_round(u, x, yy, w, 32, 8, bite ? rgba(150, 60, 34, 0.95f) : rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, bite ? EMBER : BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);
+        box_round(u, x, yy, w, 32, 8, bite ? rgba(150, 60, 34, 0.95f) : rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, bite ? EMBER : BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);
         if (a->scene.rain > 0.5f && !bite) text_mid(u, FONT_SMALL, u->w / 2, yy - 18, rgba(196, 214, 236, 1), "They bite sooner in the rain");
         if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_fish(a); }
     }
-    if (a->near_id && a->panel != PANEL_PERSON) { Actor *q = actor_find(a, a->near_id); if (q) { const char *t = q->t.kind == KIND_PERSON ? TextFormat("Talk to %s", actor_name(q)) : q->t.kind == KIND_CHEST ? "Open" : q->t.kind == KIND_STAIR ? "Climb back up" : TextFormat("Gather %s", actor_name(q)); F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2, yy = u->h - (a->touch ? 118 : 172); if (f->cast_left) yy -= 34; box_round(u, x, yy, w, 32, 8, rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t); if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_touch_thing(a, a->near_id); } } }
+    if (a->near_id && a->panel != PANEL_PERSON) { Actor *q = actor_find(a, a->near_id); if (q) { const char *t = q->t.kind == KIND_PERSON ? TextFormat("Talk to %s", actor_name(q)) : q->t.kind == KIND_CHEST ? "Open" : q->t.kind == KIND_STAIR ? "Climb back up" : TextFormat("Gather %s", actor_name(q)); F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2, yy = u->h - (a->touch ? 118 : 172); if (f->cast_left) yy -= 34; box_round(u, x, yy, w, 32, 8, rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t); if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_touch_thing(a, a->near_id); } } }
     /* an invitation */
     if (f->invite_from) { static const char *const INVITE_TEXT[4] = { "%s invites you to join", "%s challenges you to a duel", "%s would like to trade", "%s invites you to their lodge" }; F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.4f; board(u, x, yy, w, 92, NULL); text_mid(u, FONT_LARGE, u->w / 2, yy + 14, PAPER, TextFormat(INVITE_TEXT[f->invite_kind & 3u], f->invite)); if (button(u, x + 24, yy + 48, 138, 30, "Accept", 1)) play_order(a, ACT_ACCEPT, 0, 0); if (button(u, x + 178, yy + 48, 138, 30, "Decline", 1)) play_order(a, ACT_DECLINE, 0, 0); }
     /* the end of a descent */
@@ -304,16 +304,17 @@ static void hud_chat(App *a)
 /* small teachers: each shows until done once */
 static void hud_hint(App *a)
 {
-    static const char *const WORDS[2][9] = {
+    static const char *const WORDS[3][9] = {
         { "Hold W to walk. A, S and D work too", "Drag with the mouse to look around. The wheel zooms", "Find Maret Voss, under the golden mark, and press E", "Click the errand at the right, and you walk to the boars", "Click a boar and press 1. You walk up and strike by yourself", "Red ground is about to hurt. Walk out of it, or roll with Shift", "%u spends the marks above your bar. Build with 1, finish with %u", "Better gear lands in your bag. Press B and click it", "" },
-        { "Drag the left side to walk", "Drag the right side to look around", "Find Maret Voss, under the golden mark, and tap Talk", "Tap the errand at the right, and you walk to the boars", "Tap a boar, then tap the big button", "Red ground is about to hurt. Walk out of it, or roll", "Button %u spends the marks. Build with the big one, then finish", "Better gear lands in your bag. Tap the bag, then the item", "" } };
+        { "Drag the left side to walk", "Drag the right side to look around", "Find Maret Voss, under the golden mark, and tap Talk", "Tap the errand at the right, and you walk to the boars", "Tap a boar, then tap the big button", "Red ground is about to hurt. Walk out of it, or roll", "Button %u spends the marks. Build with the big one, then finish", "Better gear lands in your bag. Tap the bag, then the item", "" },
+        { "The left stick walks", "The right stick looks around", "Find Maret Voss, under the golden mark, and press A", "Press the cross down, and you walk to the boars", "Left trigger chooses a foe, X walks up and strikes", "Red ground is about to hurt. Walk out of it, or roll with B", "Button %u spends the marks above your bar. Build with X, then finish", "Better gear lands in your bag. Press the cross left, point and press A", "" } };
     Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i, h = a->hint, better = 0; const char *t; F32 w; U32 spend = 0; int next = 0; Actor *tg = actor_find(a, a->target); if (h >= 8u || f->level > 4u) return;
     for (i = 0; i < BAG_MAX; i++) if (item_is_gear(f->bag[i]) && item_score(f->bag[i]) > item_score(f->worn[f->bag[i].kind - ITEM_GEAR])) better = 1;
     for (i = 0; i < ABILITY_SLOTS && !spend; i++) if (ABILITIES[f->class_id * ABILITY_SLOTS + i].flags & AF_SPEND) spend = i;
     if (h == 6u && f->class_id != CLASS_CHIMEWRIGHT && f->level < ABILITIES[f->class_id * ABILITY_SLOTS + spend].level) return;
     a->hint_time += a->dt;
     switch (h) { case 0: next = (a->moving && a->hint_time > 1.2f) || a->trip || quest_held(f, 0); break; case 1: next = a->looked > 0 || a->hint_time > 9 || quest_held(f, 0); break; case 2: next = quest_held(f, 0) || quest_was_done(f, 0); break; case 3: next = distance(a->px, a->pz, QUARRY[0][0], QUARRY[0][1]) < 55 || quest_was_done(f, 0) || (foe_is(tg) && quest_wants(f, tg)); break; case 4: next = f->charges > 1u || f->xp > 0 || f->level > 1u; break; case 5: next = a->hint_time > 9; break; case 6: next = a->hint_time > 10; break; case 7: if (!better && a->hint_time > 1) { if (f->level > 1u && quest_was_done(f, 0)) next = 1; else return; } break; default: break; }
-    if (next) { a->hint++; a->hint_time = 0; return; } t = WORDS[a->touch ? 1 : 0][h]; if (h == 6u) t = f->class_id == CLASS_CHIMEWRIGHT ? "2 mends you, or the friend you have chosen" : TextFormat(t, spend + 1u, spend + 1u); w = text_width(u, FONT_LARGE, t) + 40; { F32 y = u->h - (a->touch ? 178 : 216), al = smooth01(a->hint_time * 2); if (a->panel) return; box_round(u, u->w / 2 - w / 2, y, w, 34, 9, rgba(60, 40, 34, 0.88f * al)); box_line(u, u->w / 2 - w / 2, y, w, 34, 9, 1.2f, rgba(255, 190, 100, 0.8f * al)); text_mid(u, FONT_LARGE, u->w / 2, y + 6, rgba(255, 236, 200, al), t); }
+    if (next) { a->hint++; a->hint_time = 0; return; } t = WORDS[a->touch ? 1 : a->pad ? 2 : 0][h]; if (h == 6u) t = f->class_id == CLASS_CHIMEWRIGHT ? a->pad ? "Y mends you, or the friend you have chosen" : "2 mends you, or the friend you have chosen" : TextFormat(t, spend + 1u, spend + 1u); w = text_width(u, FONT_LARGE, t) + 40; { F32 y = u->h - (a->touch ? 178 : 216), al = smooth01(a->hint_time * 2); if (a->panel) return; box_round(u, u->w / 2 - w / 2, y, w, 34, 9, rgba(60, 40, 34, 0.88f * al)); box_line(u, u->w / 2 - w / 2, y, w, 34, 9, 1.2f, rgba(255, 190, 100, 0.8f * al)); text_mid(u, FONT_LARGE, u->w / 2, y + 6, rgba(255, 236, 200, al), t); }
 }
 
 static void hud_buttons(App *a)
@@ -361,7 +362,7 @@ static void play_fingers(App *a)
 /* Three sparks to choose from. They wait quietly until the fight is over. */
 static void hud_sparks(App *a)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; F32 w = a->touch ? 168 : 192, h = 74, x, y = a->touch ? 104 : u->h - (a->near_id ? 262 : 192); static const char *const KEY[SPARK_CHOICES] = { "Z", "X", "C" };
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; F32 w = a->touch ? 168 : 192, h = 74, x, y = a->touch ? 104 : u->h - (a->near_id ? 262 : 192); static const char *const KEY[SPARK_CHOICES] = { "Z", "X", "C" }, *const CROSS[SPARK_CHOICES] = { "<", "^", ">" };
     a->spark_wait = maxf(0, a->spark_wait - a->dt);
     if (f->spark_waiting > a->spark_seen) sound_play(&a->sound, S_CHIME, 0.7f, 0);
     a->spark_seen = f->spark_waiting; a->spark_open = 0;
@@ -377,7 +378,7 @@ static void hud_sparks(App *a)
         U32 s = (f->spark_offer[i] - 1u) % SPARK_COUNT; int over = inside(u, x, y, w, h); F32 dim = a->spark_wait > 0 ? 0.5f : 1;
         box_round(u, x - 2, y - 1, w + 4, h + 5, 10, rgba(0, 0, 0, 0.3f)); box_round(u, x, y, w, h, 8, over ? rgba(78, 54, 58, 0.97f) : rgba(31, 26, 42, 0.95f)); box_line(u, x + 1, y + 1, w - 2, h - 2, 7, 1.3f, over ? EMBER : BRASS);
         icon_draw(u, ICON_SPARK + s, x + 9, y + 9, 34, dim, 1); slot_frame(u, x + 9, y + 9, 34, rgba(255, 190, 90, 0.9f)); text_shadow(u, FONT_BOLD, x + 52, y + 8, EMBER, SPARKS[s].name); text_wrap(u, FONT_SMALL, x + 52, y + 27, w - 60, PAPER, SPARKS[s].text);
-        if (f->sparks[s]) text_shadow(u, FONT_SMALL, x + 10, y + 52, FAINT, TextFormat("have %u", f->sparks[s])); if (!a->touch) { box_round(u, x + w - 24, y - 8, 20, 20, 5, rgba(238, 226, 204, 1)); text_mid(u, FONT_BOLD, x + w - 14, y - 6, INK, KEY[i]); }
+        if (f->sparks[s]) text_shadow(u, FONT_SMALL, x + 10, y + 52, FAINT, TextFormat("have %u", f->sparks[s])); if (!a->touch) { box_round(u, x + w - 24, y - 8, 20, 20, 5, rgba(238, 226, 204, 1)); text_mid(u, FONT_BOLD, x + w - 14, y - 6, INK, a->pad ? CROSS[i] : KEY[i]); }
         if (over) { u->taken = 1; if (u->pressed) play_spark(a, i); }
     }
 }

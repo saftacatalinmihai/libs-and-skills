@@ -4,7 +4,7 @@ Reusable single-header C libraries and portable AI agent skills in the Handmade 
 
 ## Quick install (skills)
 
-Install all three skills (or pick specific ones) with the [skills CLI](https://github.com/vercel-labs/skills):
+Every library comes with a skill that teaches an AI agent to use it. Install all of them (or pick specific ones) with the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
 npx skills add saftacatalinmihai/libs-and-skills -g
@@ -14,9 +14,8 @@ Without Node, clone the repo and copy or symlink any folder under `skills/` into
 
 ```sh
 git clone --depth 1 https://github.com/saftacatalinmihai/libs-and-skills
-ln -s "$PWD/libs-and-skills/skills/handmade-style"    ~/.claude/skills/handmade-style
-ln -s "$PWD/libs-and-skills/skills/marshal-raylib-ui" ~/.claude/skills/marshal-raylib-ui
-ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-stream
+mkdir -p ~/.claude/skills
+ln -s "$PWD"/libs-and-skills/skills/* ~/.claude/skills/
 ```
 
 ## What's inside
@@ -37,7 +36,9 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | :--- | :--- |
 | [skills/handmade-style](skills/handmade-style/SKILL.md) | Simple, direct, data-oriented, performance-aware coding style (Handmade, Muratori, Fleury, Steenberg's Dependable C, DOD, Bret Victor, grug). Includes compile-tested C patterns and C++/Zig/Odin/Rust notes. |
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
-| [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. |
+| [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. Covers `marshal_server.h` and `marshal_client.h` too. |
+| [skills/marshal-save](skills/marshal-save/SKILL.md) | Save files with `marshal_save.h`: field tables, defaults, changing a saved struct, and what to do with a damaged file. |
+| [skills/tiny-synth](skills/tiny-synth/SKILL.md) | Sound effects and music with `tiny_synth.h`: recipes per kind of sound, buses, audio streams, the music clock, and measuring a result that an agent cannot hear. |
 
 ### Apps (`apps/`)
 
@@ -53,6 +54,7 @@ Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
 make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
+make skills-check # every library has a skill, and the skills name real functions and files
 make together   # the one-port server example with a terminal client
 make coverage   # GCC and gcov, annotated output in build/coverage/
 make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
@@ -97,10 +99,18 @@ libs-and-skills/
 ├── skills/
 │   ├── handmade-style/
 │   ├── marshal-raylib-ui/
-│   └── marshal-stream/
+│   ├── marshal-stream/
+│   │   ├── SKILL.md
+│   │   ├── references/{api-and-gotchas.md,one-port-server.md}
+│   │   └── examples/minimal_multiplayer.c
+│   ├── marshal-save/
+│   │   ├── SKILL.md
+│   │   └── examples/minimal_save.c
+│   └── tiny-synth/
 │       ├── SKILL.md
-│       ├── references/api-and-gotchas.md
-│       └── examples/minimal_multiplayer.c
+│       └── examples/minimal_wav.c
+├── tools/
+│   └── check-skills.sh
 ├── vendor/
 │   └── marshal/
 ├── COMPATIBILITY.md

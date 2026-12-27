@@ -14,6 +14,12 @@ description: >-
 
 Build live, directly manipulable C applications backed by **Marshal** (self-describing binary schema + runtime reflection) and **`marshal_raylib_ui.h`** (an stb-style single-header Seduce-inspired radial UI for raylib).
 
+## Get the Library
+
+The headers `marshal_raylib_ui.h` and `marshal_hot_api.h`, the host and the starter app are in
+`libs/marshal_raylib_ui/` of https://github.com/saftacatalinmihai/libs-and-skills.
+If the project does not have them, copy them in with `vendor/marshal/` and note the commit. raylib 5.5 is needed too.
+
 ## Core Design Principles
 
 1. **Marshal is the single source of truth.** Never duplicate config fields in a parallel C struct unless transiently unpacked for the current frame. Read values from `MarshalHandleHeader *` every frame and write back directly when the user manipulates an element.

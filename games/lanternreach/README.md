@@ -1,0 +1,104 @@
+# Lanternreach
+
+A small online role-playing game in 3D: an island whose lamps went out, four callings, five
+lands, and stairs that lead somewhere else every time. Written in C with raylib, on top of
+[marshal_stream](../../libs/marshal_stream/README.md) for the network and
+[Marshal](../../vendor/marshal/README.md) for saves and live settings.
+
+It takes its genre from the big online RPGs of the 2000s: a trinity of tank, healer and
+fighters, quests, talents, gear, dungeons, guilds. The world, names, creatures, music and
+pictures are its own; every model, texture, icon and sound is made by code at start.
+
+| | |
+| :--- | :--- |
+| ![A town square at dusk](media/town.jpg) | ![Wrecked ships on a dried sea](media/flats.jpg) |
+| ![A glass giant about to strike along four lines](media/vault.jpg) | ![The Dark Keeper in a brick hall](media/keeper.jpg) |
+
+## Play
+
+```sh
+make play RAYLIB=/path/to/raylib/src     # raylib 6, built for the desktop
+make web  RAYLIB=/path/to/raylib/src     # build/web/index.html, one file, needs Emscripten 4 or newer
+```
+
+Without `RAYLIB=` the installed raylib is used (`pkg-config`). "Alone" on the title screen starts a
+whole world inside the client, with seven other travellers in it, who are bots. The page also works from a
+plain file server, on phones too, and keeps heroes in the browser.
+
+| Key | |
+| :--- | :--- |
+| W A S D, mouse drag, wheel | walk, look, zoom |
+| Space, Shift | jump, roll. A roll dodges everything for a moment |
+| 1 to 8, R, Q | abilities, keep striking, tonic |
+| Tab or click, E, H | choose a foe, talk or gather, ride |
+| B N L M P | bag, talents, quests, map, deeds and lodge |
+| Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
+| F10, F6 | radial view settings; reload the client's code (`make hot-play`) |
+
+## What there is to do
+
+- **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
+  Chimewright (mends with bells). Eight abilities each, four talent choices, a build-and-spend rhythm.
+- **Five lands** for levels 1 to 20 with 34 errands, gathering, wandering terrors that
+  want a group, and bounties that never run out.
+- **The Hush**: every 14 minutes fog comes in from the sea. Beacons that stay lit make their whole
+  land give more experience, so strangers have a reason to stand together.
+- **Four descents**, dug anew each time, with depths up to 60, eight omens that bend the rules, a
+  swift reward and a table of records. Hired companions fill a company that is short of people.
+- **After level 20**: deeper descents, gear to strengthen and reforge, kindled items with powers of their
+  own, 27 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
+  day that is the same for everybody.
+- **People**: companies of four, trade, duels, lodges, emotes, chat.
+
+## Run a world
+
+```sh
+make web serve                           # port 7777: UDP, WebSocket and the page itself
+./build/lanternreach-server --port 7777 --players 1000 --save world.marshal --rules rules.marshal \
+                            --web build/web --origin https://play.example.org
+```
+
+The server is one Linux process with one port. Desktop clients speak UDP; browsers load the page
+and open a WebSocket on the same number. For browsers on the internet, put a TLS proxy in front of
+the TCP port and name the page with `--origin`. UDP is not encrypted, and a hero belongs to whoever
+holds its 16-byte token, so treat it as a game among friends until that changes.
+
+The world is saved every minute and when the server stops, to a new file that then takes the old one's
+place. `rules.marshal` holds the balance (experience, health, damage, drop chance, length of the tide
+and more) and is read again whenever it changes, without a restart.
+
+## How it is put together
+
+```
+src/data.h        every number and word of the game: classes, foes, quests, people, places
+src/place.h       the island and the descents, built from a seed on both sides alike
+src/sim.c, sim_*  the world: 30 steps a second, no allocation, no raylib, no network
+src/wire.h        what travels: one flat frame per player, no pointers
+src/hall.[ch]     guests of a world: one MsSession each, heroes, joining
+src/link.h        the other end of that, used by clients and by bots
+src/server.c      sockets, page, save thread
+src/store.[ch]    Marshal files: heroes, records, lodges, rules, settings
+src/bot.h         a player made of rules, for tests, load and the wanderers in a solo world
+src/client/       the picture, the sound and the glass
+```
+
+- **The server decides.** A client sends its last few moves and orders; it gets back a frame
+  with what it can see. marshal_stream sends the difference to the last frame that arrived.
+- **Your own steps are not waited for.** Client and server run the same `motion_step`, bit for bit
+  (hence `-ffp-contract=off`), so walking, jumping and rolling answer at once. When the server
+  disagrees, the difference fades over a tenth of a second. Everybody else is drawn slightly in the past, between
+  two frames that did arrive.
+- **Crowds** are cut by distance: a frame carries the 96 bodies that matter most out of a grid. One
+  thread holds a thousand players: with all of them crowded around the first town on a 4-core cloud
+  machine it used nine tenths of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
+- **Solo is the same code** with the network left out: client, hall and bots in one process.
+- **Saves are read by name**, so a file from an older build loads and new fields keep their defaults.
+
+## Checks
+
+```sh
+make test      # rules, a bot party through a descent, trade and lodges, saves, network, nonsense orders; ASan and UBSan
+make sound     # renders every tune and effect and measures loudness and clipping
+make crowd     # five hundred bots against a server on this machine; start `make serve` first, with --local
+```
+

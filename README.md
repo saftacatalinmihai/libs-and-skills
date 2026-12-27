@@ -36,6 +36,11 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
 | [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. |
 
+### A game made with them (`games/`)
+
+- [games/lanternreach](games/lanternreach/README.md) — an original 3D online RPG in C and raylib: one server for native
+  clients and browsers over marshal_stream, saves and live rules in Marshal, hot reload, and a page that plays alone.
+
 ### Vendored runtime (`vendor/`)
 
 - [vendor/marshal/](vendor/marshal/README.md) — Eskil Steenberg's Marshal C sources (including Delve's 4 bugfixes) so Marshal tests compile standalone.

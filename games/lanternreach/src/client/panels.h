@@ -5,6 +5,7 @@
 static void panel_trade(App *a);                               /* in together.h */
 static void trade_follow(App *a);
 static void creel_board(App *a, F32 x, F32 y, F32 w);
+static void watch_board(App *a, F32 x, F32 y, F32 w);
 static void lodge_board(App *a, F32 x, F32 y, F32 w);
 static void daily_board(App *a, F32 x, F32 y, F32 w);
 static F32 panel_x(const App *a, F32 w) { return floorf((a->ui.w - w) / 2); }
@@ -107,8 +108,8 @@ static void panel_map(App *a)
     Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 s = 424, w = s + 300, x = panel_x(a, w), y = panel_y(a), mx = x + 14, my = y + 14, k = s / ISLAND_SIZE, py; U32 i; board(u, x, y, w, PANEL_H, NULL); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
     if (a->space)
     {
-        const Dig *d = &a->scene.dig; F32 c = s / DIG_N; U32 z, q; box(u, mx, my, s, s, rgba(20, 16, 28, 1)); for (z = 0; z < DIG_N; z++) for (q = 0; q < DIG_N; q++) if (d->open[z][q] && a->seen[z][q]) box(u, mx + (F32)q * c, my + (F32)z * c, c + 0.3f, c + 0.3f, rgba(150, 134, 124, 1)); for (i = 0; i < d->room_count; i++) if (a->seen[d->rooms[i].z + d->rooms[i].h / 2u][d->rooms[i].x + d->rooms[i].w / 2u]) { F32 px = mx + room_x(&d->rooms[i]) / DIG_CELL * c, pz = my + room_z(&d->rooms[i]) / DIG_CELL * c; if (d->rooms[i].kind == ROOM_LEADER || d->rooms[i].kind == ROOM_END) { disc(u, px, pz, 7, rgba(200, 50, 40, 1)); disc(u, px, pz, 3, PAPER); } }
-        map_arrow(u, mx + a->px / DIG_CELL * c, my + a->pz / DIG_CELL * c, a->face, 9, INK); map_arrow(u, mx + a->px / DIG_CELL * c, my + a->pz / DIG_CELL * c, a->face, 7, EMBER); text_shadow(u, FONT_TITLE, mx + s + 16, y + 40, EMBER, TextFormat("Depth %u", f->depth)); text_wrap(u, FONT_TEXT, mx + s + 16, y + 74, 250, PAPER, "Red marks are leaders. The last of them seals the chest. The map only knows the rooms you have seen."); return;
+        const Dig *d = &a->scene.dig; F32 c = s / DIG_N; U32 z, q; box(u, mx, my, s, s, rgba(20, 16, 28, 1)); for (z = 0; z < DIG_N; z++) for (q = 0; q < DIG_N; q++) if (d->open[z][q] && (a->seen[z][q] || !f->depth)) box(u, mx + (F32)q * c, my + (F32)z * c, c + 0.3f, c + 0.3f, rgba(150, 134, 124, 1)); for (i = 0; i < d->room_count; i++) if (a->seen[d->rooms[i].z + d->rooms[i].h / 2u][d->rooms[i].x + d->rooms[i].w / 2u]) { F32 px = mx + room_x(&d->rooms[i]) / DIG_CELL * c, pz = my + room_z(&d->rooms[i]) / DIG_CELL * c; if (d->rooms[i].kind == ROOM_LEADER || d->rooms[i].kind == ROOM_END) { disc(u, px, pz, 7, f->depth ? rgba(200, 50, 40, 1) : rgb3(WATCH_COLORS[f->watch.owner[(i + WATCH_LAMPS - WATCH_ROOM) % WATCH_LAMPS] % 3u], 1)); disc(u, px, pz, 3, f->depth ? PAPER : INK); } }
+        map_arrow(u, mx + a->px / DIG_CELL * c, my + a->pz / DIG_CELL * c, a->face, 9, INK); map_arrow(u, mx + a->px / DIG_CELL * c, my + a->pz / DIG_CELL * c, a->face, 7, EMBER); text_shadow(u, FONT_TITLE, mx + s + 16, y + 40, EMBER, f->depth ? TextFormat("Depth %u", f->depth) : "The long watch"); if (!f->depth) { text_wrap(u, FONT_TEXT, mx + s + 16, y + 74, 250, PAPER, "Three lamps, a camp at either end. A lamp shows the colour of the side that has it."); return; } text_wrap(u, FONT_TEXT, mx + s + 16, y + 74, 250, PAPER, "Red marks are leaders. The last of them seals the chest. The map only knows the rooms you have seen."); return;
     }
     DrawTexturePro(u->map, (Rectangle){ 0, 0, MAP_SIZE, MAP_SIZE }, (Rectangle){ mx * u->scale, my * u->scale, s * u->scale, s * u->scale }, (Vector2){ 0, 0 }, 0, WHITE); box_line(u, mx - 1, my - 1, s + 2, s + 2, 2, 1.5f, BRASS);
     for (i = 0; i < ZONE_COUNT; i++) { static const F32 aside[ZONE_COUNT][2] = { { 110, 10 }, { -60, 60 }, { -30, 80 }, { 20, 150 }, { -10, 40 } }; F32 px = mx + (ZONES[i].x + aside[i][0]) * k, pz = my + (ZONES[i].z + aside[i][1]) * k; Color c = ZONES[i].level_lo > f->level + 2u ? rgba(255, 160, 140, 0.95f) : rgba(255, 240, 210, 0.95f); text_mid(u, FONT_BOLD, px, pz - 30, c, ZONES[i].name); text_mid(u, FONT_SMALL, px, pz - 13, c, TextFormat("%u to %u", ZONES[i].level_lo, ZONES[i].level_hi)); }
@@ -130,10 +131,11 @@ static void panel_map(App *a)
 
 static void panel_deeds(App *a)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[5] = { "Deeds", "The deepest", "Dark of the day", "Lodge", "Creel" }, *const TABS[5] = { "Deeds", "Records", "Today", "Lodge", "Creel" }; if (a->tab > 4u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    for (i = 0; i < 5u; i++) if (tab(u, x + 270 + (F32)i * 96, y + 13, 90, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[6] = { "Deeds", "The deepest", "Dark of the day", "Lodge", "Creel", "Watch" }, *const TABS[6] = { "Deeds", "Records", "Today", "Lodge", "Creel", "Watch" }; if (a->tab > 5u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 0; i < 6u; i++) if (tab(u, x + 262 + (F32)i * 90, y + 13, 84, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; a->leave_ask = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
     if (a->tab == 2u) { daily_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 4u) { creel_board(a, x + 24, y + 56, w - 48); return; }
+    if (a->tab == 5u) { watch_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 3u) { lodge_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab)
     {
@@ -141,7 +143,7 @@ static void panel_deeds(App *a)
     }
     for (i = 0; i < DEED_COUNT; i++)
     {
-        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 39.4f; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 37), worn = f->title == i + 1u; box_round(u, px, py, 268, 37, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 3, 31, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 45, py, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 45, py + 18, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
+        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 35.8f; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 34), worn = f->title == i + 1u; box_round(u, px, py, 268, 34, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 3, 28, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 42, py - 1, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 42, py + 16, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
         if (d->title[0] && over) { tip_set(u, px + 134, py, d->name, C_VIOLET, have ? (worn ? TextFormat("You are known as \"%s\". Click to drop it", d->title) : TextFormat("Click to be known as \"%s\"", d->title)) : TextFormat("Earns the title \"%s\"", d->title)); if (have && u->pressed) play_order(a, ACT_TITLE, worn ? 0 : i + 1u, 0); }
     }
 }

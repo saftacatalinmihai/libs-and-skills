@@ -7,6 +7,10 @@ static const char *const HIRED_NAMES[CLASS_COUNT][3] = {
     { "Hob", "Marl", "Greta Stile" }, { "Sable", "Finch", "Nettle" }, { "Tinder", "Amity", "Cole" }, { "Peal", "Lark", "Dorrit" },
 };
 
+static const char *const FIGHTER_NAMES[24] = {         /* those who stand a long watch for pay */
+    "Ansel", "Briony", "Corvin", "Dilly", "Edric", "Fern", "Garrick", "Hesper", "Ivo", "Juniper", "Kestrel", "Linnet",
+    "Merrit", "Nim", "Osric", "Pike", "Quillon", "Rowan", "Sorrel", "Thatch", "Una", "Voss", "Wren", "Yarrow",
+};
 static U32 party_count(const Party *t) { U32 i, n = 0; for (i = 0; i < PARTY_MAX; i++) n += t->members[i] != 0; return n; }
 static Party *party_start(World *w, Player *p, Entity *e)
 {
@@ -137,17 +141,67 @@ static Entity *danger_at(World *w, U32 space, F32 x, F32 z)
     return NULL;
 }
 
+/* What hired hands and the fighters of the long watch have in common: mending, and coming to blows. */
+static void companion_mend(World *w, Entity *e, Companion *c, Entity *hurt)
+{
+    Caster caster;
+    U32 slot;
+    caster.self = e; caster.player = NULL; caster.charges = 3;
+    if (c->wait_all > 0 || distance(e->x, e->z, hurt->x, hurt->z) >= 30) return;
+    slot = hurt->health < hurt->health_max * 0.55f || c->cooldown[2] > 0 ? 1u : 2u;
+    c->wait_all = slot == 1u ? 1.9f : 1.2f; c->cooldown[2] = slot == 2u ? 6 : c->cooldown[2];
+    e->face = atan2f(hurt->x - e->x, hurt->z - e->z);
+    ability_release(w, &caster, c->class_id * ABILITY_SLOTS + slot, hurt, 0, 0);
+}
+static void companion_strike(World *w, Entity *e, Companion *c, Entity *foe, F32 speed, U32 level)
+{
+    F32 reach = c->class_id == CLASS_BULWARK || c->class_id == CLASS_ASHBLADE ? 2.6f + foe->size * 0.7f : 16;
+    Space s = space_of(w, e->space);
+    F32 gap = distance(e->x, e->z, foe->x, foe->z);
+    U32 base = c->class_id * ABILITY_SLOTS;
+    int busy = foe->mind == MIND_ACT || (foe->player && w->players[foe->player - 1u].cast_time > 0);
+    Caster caster;
+    caster.self = e; caster.player = NULL; caster.charges = 3;
+    if (!space_sees(&s, e->x, e->z, foe->x, foe->z)) reach = 1;
+    if (gap > reach) walk_toward(w, e, foe->x, foe->z, speed, reach * 0.8f);
+    else { e->vx = e->vz = 0; e->face = atan2f(foe->x - e->x, foe->z - e->z); }
+    if (c->wait_all <= 0 && gap <= reach + 0.7f)
+    {
+        U32 slot = 0;
+        F32 wait = 1.35f;
+        if (c->class_id == CLASS_BULWARK)
+        {
+            Entity *victim = entity_at(w, foe->target);
+            if (c->cooldown[4] <= 0 && victim != e) { slot = 4; c->cooldown[4] = 9; }
+            else if (c->cooldown[5] <= 0 && level >= 8) { slot = 5; c->cooldown[5] = 9; }
+            else if (c->cooldown[2] <= 0 && e->health < e->health_max * 0.7f) { slot = 2; c->cooldown[2] = 14; }
+            else slot = hash2(w->tick, e->id) & 1u;
+        }
+        else if (c->class_id == CLASS_ASHBLADE) slot = c->cooldown[1] <= 0 ? 1 : c->cooldown[2] <= 0 && level >= 2 ? 2 : 0;
+        else if (c->class_id == CLASS_EMBERWRIGHT) slot = c->cooldown[2] <= 0 && level >= 2 ? 2 : c->cooldown[1] <= 0 ? 1 : 0;
+        if (slot == 1 && c->class_id != CLASS_BULWARK) c->cooldown[1] = 6;
+        if (slot == 2) c->cooldown[2] = maxf(c->cooldown[2], 9);
+        if (c->class_id == CLASS_CHIMEWRIGHT) wait = 1.8f;
+        if (busy && (c->class_id == CLASS_ASHBLADE || c->class_id == CLASS_CHIMEWRIGHT) && level >= 8 && c->cooldown[5] <= 0) { slot = 5; c->cooldown[5] = 16; }
+        c->wait_all = wait;
+        ability_release(w, &caster, base + slot, foe, foe->x, foe->z);
+    }
+}
+
+static void fighter_tick(World *w, Entity *e);       /* sim_watch.h */
 static void companion_tick(World *w, Entity *e)
 {
     Companion *c = &w->companions[e->minion - 1u];
     Entity *boss = entity_at(w, e->owner), *foe = NULL, *hurt = NULL, *danger, *near[24];
     Player *p = boss ? player_of(w, boss) : NULL;
     F32 speed = RUN_SPEED * 1.08f * entity_speed_factor(e), gap;
-    U32 i, n, base = c->class_id * ABILITY_SLOTS;
+    U32 i, n;
+    int fresh;
     Party *t;
-    Caster caster;
+    if (e->side) { fighter_tick(w, e); return; }
     if (!p) { entity_free(w, e); return; }
-    e->think -= TICK_DT;
+    if (boss->side) { e->vx = e->vz = 0; return; }      /* the long watch is no place for hired hands: they wait where they were left */
+    e->think -= TICK_DT; fresh = e->think <= 0;       /* walk_toward asks for a new way by setting think to 0: do not overwrite that */
     for (i = 0; i < ABILITY_SLOTS; i++) c->cooldown[i] = maxf(0, c->cooldown[i] - TICK_DT);
     c->wait_all -= TICK_DT;
     if (!e->alive)
@@ -207,48 +261,8 @@ static void companion_tick(World *w, Entity *e)
     }
     else c->dodge = 0;
 
-    caster.self = e; caster.player = NULL; caster.charges = 3;
-    if (hurt && c->wait_all <= 0)
-    {
-        gap = distance(e->x, e->z, hurt->x, hurt->z);
-        if (gap < 30)
-        {
-            U32 slot = hurt->health < hurt->health_max * 0.55f || c->cooldown[2] > 0 ? 1u : 2u;
-            c->wait_all = slot == 1u ? 1.9f : 1.2f; c->cooldown[2] = slot == 2u ? 6 : c->cooldown[2];
-            e->face = atan2f(hurt->x - e->x, hurt->z - e->z);
-            ability_release(w, &caster, base + slot, hurt, 0, 0);
-        }
-    }
-    if (foe)
-    {
-        F32 reach = c->class_id == CLASS_BULWARK || c->class_id == CLASS_ASHBLADE ? 2.6f + foe->size * 0.7f : 16;
-        Space s = space_of(w, e->space);
-        gap = distance(e->x, e->z, foe->x, foe->z);
-        if (!space_sees(&s, e->x, e->z, foe->x, foe->z)) reach = 1;
-        if (gap > reach) walk_toward(w, e, foe->x, foe->z, speed, reach * 0.8f);
-        else { e->vx = e->vz = 0; e->face = atan2f(foe->x - e->x, foe->z - e->z); }
-        if (c->wait_all <= 0 && gap <= reach + 0.7f)
-        {
-            U32 slot = 0;
-            F32 wait = 1.35f;
-            if (c->class_id == CLASS_BULWARK)
-            {
-                Entity *victim = entity_at(w, foe->target);
-                if (c->cooldown[4] <= 0 && victim != e) { slot = 4; c->cooldown[4] = 9; }
-                else if (c->cooldown[5] <= 0 && p->hero.level >= 8) { slot = 5; c->cooldown[5] = 9; }
-                else if (c->cooldown[2] <= 0 && e->health < e->health_max * 0.7f) { slot = 2; c->cooldown[2] = 14; }
-                else slot = hash2(w->tick, e->id) & 1u;
-            }
-            else if (c->class_id == CLASS_ASHBLADE) slot = c->cooldown[1] <= 0 ? 1 : c->cooldown[2] <= 0 && p->hero.level >= 2 ? 2 : 0;
-            else if (c->class_id == CLASS_EMBERWRIGHT) slot = c->cooldown[2] <= 0 && p->hero.level >= 2 ? 2 : c->cooldown[1] <= 0 ? 1 : 0;
-            if (slot == 1 && c->class_id != CLASS_BULWARK) c->cooldown[1] = 6;
-            if (slot == 2) c->cooldown[2] = maxf(c->cooldown[2], 9);
-            if (c->class_id == CLASS_CHIMEWRIGHT) wait = 1.8f;
-            if (foe->mind == MIND_ACT && (c->class_id == CLASS_ASHBLADE || c->class_id == CLASS_CHIMEWRIGHT) && p->hero.level >= 8 && c->cooldown[5] <= 0) { slot = 5; c->cooldown[5] = 16; }
-            c->wait_all = wait;
-            ability_release(w, &caster, base + slot, foe, foe->x, foe->z);
-        }
-    }
+    if (hurt) companion_mend(w, e, c, hurt);
+    if (foe) companion_strike(w, e, c, foe, speed, p->hero.level);
     else
     {   /* stroll along behind */
         F32 a = boss->face + PI_F + ((F32)(e->minion % 3u) - 1.0f) * 0.9f, gx = boss->x + turn_sin(a) * 3.2f, gz = boss->z + turn_cos(a) * 3.2f;
@@ -257,5 +271,5 @@ static void companion_tick(World *w, Entity *e)
         else e->vx = e->vz = 0;
     }
     { Space s = space_of(w, e->space); e->y = space_height(&s, e->x, e->z); if (!s.dig && e->y < WATER_Y - 1.15f) { e->y = WATER_Y - 1.15f; e->state |= ES_SWIM; } }
-    if (e->think <= 0) e->think = 0.4f;
+    if (fresh) e->think = 0.4f;
 }

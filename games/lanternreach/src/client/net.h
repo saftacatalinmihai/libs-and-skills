@@ -85,7 +85,7 @@ static int net_open(App *a, const char *address)
     {
         if (!a->hall) { a->hall = calloc(1, sizeof *a->hall); a->wanderers = calloc(WANDERERS, sizeof *a->wanderers); }
         if (!a->hall->world) { if (!hall_init(a->hall, 16, 64, seed, save_path("solo.marshal"))) { text_copy(a->net_text, sizeof a->net_text, "Out of memory."); return 0; } }
-        a->hall->own = 1; a->guest = (U32)hall_open(a->hall, 0); a->hall_ready = 1; a->net = NET_SOLO; a->net_time = 0;
+        a->hall->own = 1; a->hall->world->rules.watch_wait = 5; a->guest = (U32)hall_open(a->hall, 0); a->hall_ready = 1; a->net = NET_SOLO; a->net_time = 0;
         for (i = 0; i < WANDERERS; i++)
         {
             Wanderer *w = &a->wanderers[i]; S32 g = hall_open(a->hall, 0); if (g < 0 || !link_init(&w->link, seed + 77u * i + 1u)) continue;
@@ -134,6 +134,7 @@ static void wanderer_talk(App *a, Wanderer *w, U32 i)
     static const char *const HELD[] = { "Still burning!", "Same time next tide, then.", "Who else needs to sit down?" };
     static const char *const UP[] = { "Ha! Level %u.", "Level %u. My mother would be proud.", "That makes %u." };
     const WireFrame *f = w->link.frame; U32 dice = hash2(a->hall->world->tick, i); int with = 0; F32 d = distance(f->motion.x, f->motion.z, a->px, a->pz); const char *t = NULL; U32 k;
+    if (a->frame.watch.waiting && !f->watch.waiting && !f->space && f->level >= WATCH_LEVEL && i % 2u == 0 && dice % 40u == 0) link_order(&w->link, ACT_WATCH, 1, 0);       /* some like to come along */
     w->quiet -= TICK_DT; if (!w->level) w->level = f->level;
     for (k = 0; k < PARTY_MAX - 1u; k++) if (f->mates[k].id && f->mates[k].id == a->frame.self) with = 1;
     if (with && !(w->known & 2u)) { w->known |= 2u; w->quiet = 20; link_say(&w->link, SAY_NEAR, dice & 1u ? "Lead on, then." : "Gladly. After you."); return; }

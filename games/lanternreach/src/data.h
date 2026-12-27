@@ -450,6 +450,17 @@ static const FishInfo FISH[FISH_COUNT] = {
 };
 enum { FISH_NONE, FISH_WAITING, FISH_BITING };
 
+/* ---- the long watch: two sides, three lamps ---- */
+#define WATCH_LAMPS     3u
+#define WATCH_SIDE      4u              /* people on a side */
+#define WATCH_ROOM      2u              /* rooms 0 and 1 are the camps, then the lamps */
+#define WATCH_REACH     7.5f            /* metres around a lamp that count */
+#define WATCH_GOAL      350.0f
+#define WATCH_LEVEL     3u
+#define WATCH_COUNTDOWN 8.0f
+static const char *const WATCH_LAMP_NAMES[WATCH_LAMPS] = { "West Lamp", "Heart Lamp", "East Lamp" };
+static const char *const WATCH_SIDES[3] = { "", "Ember", "Glass" };
+
 #define QUEST_COUNT 35u
 #define NO_ITEM 255
 static const QuestInfo QUESTS[QUEST_COUNT] = {
@@ -566,7 +577,7 @@ enum {
     DEED_FIRST_LIGHT, DEED_LEVEL5, DEED_LEVEL10, DEED_LEVEL20, DEED_KILLS100, DEED_KILLS1000, DEED_WALKER, DEED_BEACONS5, DEED_BEACONS25,
     DEED_TERROR, DEED_ALL_TERRORS, DEED_CHOIR, DEED_VAULT, DEED_KNELL, DEED_LANTERN, DEED_DEPTH5, DEED_DEPTH10, DEED_DEPTH20, DEED_KINDLED,
     DEED_PLUS10, DEED_FRIENDS, DEED_UNTOUCHED, DEED_RICH, DEED_BOUNTIES10,
-    DEED_LODGE, DEED_DAILY, DEED_DAILY7, DEED_FISH, DEED_FISH_BIG, DEED_FISH_ALL, DEED_COUNT
+    DEED_LODGE, DEED_DAILY, DEED_DAILY7, DEED_FISH, DEED_FISH_BIG, DEED_FISH_ALL, DEED_WATCH, DEED_WATCH10, DEED_COUNT   /* 32: the bits are full */
 };
 typedef struct { const char *name, *text, *title; } DeedInfo;
 static const DeedInfo DEEDS[DEED_COUNT] = {
@@ -600,6 +611,8 @@ static const DeedInfo DEEDS[DEED_COUNT] = {
     { "Gone Quiet",        "Catch a fish", "" },
     { "Longer Than the Rod", "Catch a fish of 20 kilograms", "" },
     { "The Full Creel",    "Catch all ten kinds of fish", "the Patient" },
+    { "Held the Night",    "Win a long watch", "" },
+    { "Eyes Open",         "Win ten long watches", "the Unblinking" },
 };
 
 static inline const GoodsInfo *goods_find(U32 kind)

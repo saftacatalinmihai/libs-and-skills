@@ -79,7 +79,7 @@ void world_tick(World *w)
     spawns_tick(w);
     tide_tick(w);
     if (w->online) terrors_tick(w);
-    places_tick(w);
+    places_tick(w); watches_tick(w);
     for (i = 0; i < w->player_limit; i++) if (w->players[i].entity) hero_tick(w, i);
     pending_tick(w);
     count = w->live_count;
@@ -196,8 +196,9 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
             U32 h = hash2(e->minion, e->type);
             for (i = 0; i < 4u; i++) t->look[i] = (U8)(h >> (i * 8u));
             t->flags |= TF_COMPANION; if (e->owner == p->entity) t->flags |= TF_MINE;
-            text_copy(t->name, NAME_MAX_LR, HIRED_NAMES[e->type][e->minion % 3u]);
+            text_copy(t->name, NAME_MAX_LR, e->side ? FIGHTER_NAMES[(e->minion * 7u + e->side) % 24u] : HIRED_NAMES[e->type][e->minion % 3u]);
         }
+        if (e->side) { const Entity *me = entity_at(w, p->entity); t->reserved[0] = e->side; if (me && me->side && me->side != e->side) t->flags |= TF_HOSTILE; }
         break;
     case KIND_MOB:
     {
@@ -269,7 +270,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
         f->is_leader = t->leader == e->id;
     }
     if (p->invite_from) { Entity *o = entity_at(w, p->invite_from); if (o && o->player) { memcpy(f->invite, w->players[o->player - 1u].hero.name, NAME_MAX_LR); f->invite_from = o->id; f->invite_kind = p->invite_kind; } }
-    trade_frame(w, p, f); lodge_frame(w, index, f);
+    watch_frame(w, p, e, f); trade_frame(w, p, f); lodge_frame(w, index, f);
     { U8 o[3]; daily_omens(w, o); f->daily_descent = (U8)daily_descent(w); f->daily_depth = DAILY_DEPTH; f->daily_omens[0] = o[0]; f->daily_omens[1] = o[1]; f->daily_minutes = w->daily_minutes; f->daily_done = (U16)(minu(h->dailies, 32767u) | (h->daily_day == w->today ? 32768u : 0)); memcpy(f->daily_records, w->daily_records, sizeof f->daily_records); }
     f->day = (U16)(w->day * 65535); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)w->online;
     for (i = 0; i < ZONE_COUNT; i++)

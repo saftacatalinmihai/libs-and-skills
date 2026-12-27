@@ -85,6 +85,7 @@ typedef struct {
     F32 own_action, wait_shown, looked, dragged, demo_x, demo_z; int auto_attack, hide, drag, demo; Vector3 look_at;
     U32 target; int jump_held, roll_wish, auto_run; F32 cooldown_shown[ABILITY_SLOTS], act_wait, queued_time; U32 queued;
     U32 near_id, near_kind;         /* what E would touch */
+    F32 watch_hold[WATCH_LAMPS];    /* how far the lamps have turned, as shown */
     int shore; U32 fish_seen; F32 fish_dip;      /* water to fish in, right ahead; what the line did last */
     F32 day, time, dt, hurt, fade, level_flash, zone_time; U32 zone_shown; F32 zone_flames[ZONE_COUNT];
     char big[80], small[120]; F32 big_time; U8 big_color[3];

@@ -377,6 +377,22 @@ static void dig_passage(Dig *d, const Room *a, const Room *b)
     for (i = az < bz ? az : bz; i <= (az < bz ? bz : az) + 1u; i++) for (k = 0; k < 2u; k++) if (!d->open[i][bx + k]) d->open[i][bx + k] = 2;
 }
 
+/* The field of a long watch, the same seen from either camp: rooms 0 and 1 are the camps, 2 to 4 hold the lamps. */
+static void dig_watch(Dig *d)
+{
+    static const Room ROOMS[5] = { { 20, 5, 8, 6, ROOM_ENTRY, 0 }, { 20, 37, 8, 6, ROOM_ENTRY, 1 }, { 8, 20, 8, 8, ROOM_LEADER, 2 }, { 19, 19, 10, 10, ROOM_LEADER, 3 }, { 32, 20, 8, 8, ROOM_LEADER, 4 } };
+    static const U8 WAYS[][4] = { { 11, 7, 26, 2 }, { 11, 7, 2, 34 }, { 35, 7, 2, 34 }, { 11, 39, 26, 2 }, { 23, 7, 2, 34 }, { 11, 23, 26, 2 }, { 15, 14, 18, 2 }, { 15, 32, 18, 2 }, { 15, 14, 2, 8 }, { 31, 14, 2, 8 }, { 15, 26, 2, 8 }, { 31, 26, 2, 8 } };
+    U32 i, x, z, k;
+    for (i = 0; i < COUNT_OF(WAYS); i++) for (z = 0; z < WAYS[i][3]; z++) for (x = 0; x < WAYS[i][2]; x++) d->open[WAYS[i][1] + z][WAYS[i][0] + x] = 2;
+    for (i = 0; i < 5u; i++)
+    {
+        const Room *r = &d->rooms[i];
+        d->rooms[i] = ROOMS[i];
+        for (z = r->z; z < (U32)r->z + r->h; z++) for (x = r->x; x < (U32)r->x + r->w; x++) d->open[z][x] = 1;
+        if (i >= 2u) for (k = 0; k < 4u; k++) d->open[k & 2u ? r->z + r->h - 3u : r->z + 2u][k & 1u ? r->x + r->w - 3u : r->x + 2u] = 0;
+    }
+    d->room_count = 5;
+}
 static void dig_build(Dig *d, U32 seed, U32 descent, U32 depth)
 {
     static const S32 step_x[4] = { 1, 0, -1, 0 }, step_z[4] = { 0, 1, 0, -1 };
@@ -385,6 +401,7 @@ static void dig_build(Dig *d, U32 seed, U32 descent, U32 depth)
     U8 path[16][2];
     d->seed = seed; d->descent = (U8)descent; d->depth = (U8)depth; d->room_count = 0; d->reserved = 0;
     for (z = 0; z < DIG_N; z++) for (x = 0; x < DIG_N; x++) d->open[z][x] = 0;
+    if (!depth) { dig_watch(d); return; }
     for (attempt = 0; attempt < 64u; attempt++)     /* a walk that never crosses itself */
     {
         for (z = 0; z < 4u; z++) for (x = 0; x < 4u; x++) used[z][x] = 0;
@@ -442,6 +459,33 @@ static int dig_solid(const Dig *d, F32 x, F32 z)
 {
     if (x < 0 || z < 0 || x >= (F32)DIG_N * DIG_CELL || z >= (F32)DIG_N * DIG_CELL) return 1;
     return d->open[(U32)(z / DIG_CELL)][(U32)(x / DIG_CELL)] == 0;
+}
+
+/* ---- finding the way in a descent ---- */
+static int dig_step_toward(const Dig *d, F32 x, F32 z, F32 goal_x, F32 goal_z, F32 *out_x, F32 *out_z)
+{
+    static const S32 sx[4] = { 1, 0, -1, 0 }, sz[4] = { 0, 1, 0, -1 };
+    U16 queue[DIG_N * DIG_N];
+    U8 seen[DIG_N][DIG_N];
+    U32 head = 0, tail = 0, cx = (U32)clampf(x / DIG_CELL, 0, DIG_N - 1), cz = (U32)clampf(z / DIG_CELL, 0, DIG_N - 1);
+    U32 gx = (U32)clampf(goal_x / DIG_CELL, 0, DIG_N - 1), gz = (U32)clampf(goal_z / DIG_CELL, 0, DIG_N - 1), k;
+    if ((cx == gx && cz == gz) || !d->open[gz][gx]) { *out_x = goal_x; *out_z = goal_z; return 1; }
+    memset(seen, 0, sizeof seen);
+    seen[gz][gx] = 1; queue[tail++] = (U16)(gz * DIG_N + gx);
+    while (head < tail)     /* outward from the goal; the first cell that touches us is the way */
+    {
+        U32 qx = queue[head] % DIG_N, qz = queue[head] / DIG_N;
+        head++;
+        for (k = 0; k < 4u; k++)
+        {
+            U32 nx = qx + (U32)sx[k], nz = qz + (U32)sz[k];
+            if (nx >= DIG_N || nz >= DIG_N || seen[nz][nx]) continue;
+            if (nx == cx && nz == cz) { *out_x = ((F32)qx + 0.5f) * DIG_CELL; *out_z = ((F32)qz + 0.5f) * DIG_CELL; return 1; }
+            if (!d->open[nz][nx]) continue;
+            seen[nz][nx] = 1; queue[tail++] = (U16)(nz * DIG_N + nx);
+        }
+    }
+    return 0;
 }
 
 /* ---- space: the island, or one descent ---- */

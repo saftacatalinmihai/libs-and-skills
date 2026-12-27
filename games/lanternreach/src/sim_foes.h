@@ -73,33 +73,6 @@ static void warning_burst(World *w, Entity *e)
     }
 }
 
-/* ---- finding the way in a descent ---- */
-static int dig_step_toward(const Dig *d, F32 x, F32 z, F32 goal_x, F32 goal_z, F32 *out_x, F32 *out_z)
-{
-    static const S32 sx[4] = { 1, 0, -1, 0 }, sz[4] = { 0, 1, 0, -1 };
-    U16 queue[DIG_N * DIG_N];
-    U8 seen[DIG_N][DIG_N];
-    U32 head = 0, tail = 0, cx = (U32)clampf(x / DIG_CELL, 0, DIG_N - 1), cz = (U32)clampf(z / DIG_CELL, 0, DIG_N - 1);
-    U32 gx = (U32)clampf(goal_x / DIG_CELL, 0, DIG_N - 1), gz = (U32)clampf(goal_z / DIG_CELL, 0, DIG_N - 1), k;
-    if ((cx == gx && cz == gz) || !d->open[gz][gx]) { *out_x = goal_x; *out_z = goal_z; return 1; }
-    memset(seen, 0, sizeof seen);
-    seen[gz][gx] = 1; queue[tail++] = (U16)(gz * DIG_N + gx);
-    while (head < tail)     /* outward from the goal; the first cell that touches us is the way */
-    {
-        U32 qx = queue[head] % DIG_N, qz = queue[head] / DIG_N;
-        head++;
-        for (k = 0; k < 4u; k++)
-        {
-            U32 nx = qx + (U32)sx[k], nz = qz + (U32)sz[k];
-            if (nx >= DIG_N || nz >= DIG_N || seen[nz][nx]) continue;
-            if (nx == cx && nz == cz) { *out_x = ((F32)qx + 0.5f) * DIG_CELL; *out_z = ((F32)qz + 0.5f) * DIG_CELL; return 1; }
-            if (!d->open[nz][nx]) continue;
-            seen[nz][nx] = 1; queue[tail++] = (U16)(nz * DIG_N + nx);
-        }
-    }
-    return 0;
-}
-
 /* One step toward a point, around walls and each other. */
 static void walk_toward(World *w, Entity *e, F32 x, F32 z, F32 speed, F32 stop)
 {
@@ -286,9 +259,10 @@ static void mob_tick(World *w, Entity *e)
 {
     const MobInfo *info = &MOBS[e->type];
     Entity *target = entity_at(w, e->target);
+    int fresh;
     F32 speed = info->speed * entity_speed_factor(e) * (place_has_omen(w, e->space, OMEN_SWIFT) ? 1.25f : 1.0f), leash = info->flags & MF_WORLD ? 60.0f : 42.0f;
     Space s = space_of(w, e->space);
-    e->think -= TICK_DT;
+    e->think -= TICK_DT; fresh = e->think <= 0;
     e->swing -= TICK_DT; e->move_wait -= TICK_DT;
     e->vx = e->vz = 0;
     if (aura_on(e, AURA_STUN)) { return; }
@@ -360,11 +334,10 @@ static void mob_tick(World *w, Entity *e)
                 else harm(w, e, target, e->might, 255, 0, 0);
             }
         }
-        if (e->think <= 0 && !s.dig) { F32 y = 0; (void)y; }
         break;
     }
     }
-    if (e->think <= 0) e->think = 0.35f;
+    if (fresh) e->think = 0.35f;        /* not when walk_toward asked for a new way just now */
     e->y = space_height(&s, e->x, e->z);
     if (!s.dig && e->y < WATER_Y - 0.4f) e->y = info->rig == RIG_FLOATER || info->rig == RIG_MOTH ? WATER_Y : maxf(e->y, WATER_Y - 1.0f);
 }

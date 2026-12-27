@@ -48,6 +48,8 @@ int hero_check(Hero *h)
     return 1;
 }
 
+static void watch_stats(Entity *e);                 /* sim_watch.h */
+static void watch_order(World *w, Player *p, Entity *e, U32 want);
 /* Statistics follow from level, equipment and talents; recomputed whenever one of them changes. */
 static void hero_stats(World *w, Player *p)
 {
@@ -79,6 +81,7 @@ static void hero_stats(World *w, Player *p)
     if ((t = talent_taken(p, TALENT_WARD, 255))) e->ward += t->value;
     if ((t = talent_taken(p, TALENT_LEECH, 255))) e->leech += t->value;
     e->level = p->hero.level;
+    if (e->side) watch_stats(e);
     p->stat[0] = e->might; p->stat[1] = e->health_max; p->stat[2] = e->crit; p->stat[3] = e->haste; p->stat[4] = e->ward; p->stat[5] = e->leech;
 }
 
@@ -360,16 +363,16 @@ static void hero_kindle_hit(World *w, Player *p, Entity *self, Entity *foe, F32 
     U32 n, i;
     if (p->kindle_bits >> KINDLE_FIFTH & 1u) if (++p->fifth % 5u == 0)
     {
-        n = world_near(w, foe->space, foe->x, foe->z, 5, KIND_BIT(KIND_MOB), near, 12);
+        n = world_near(w, foe->space, foe->x, foe->z, 5, FIGHTERS, near, 12);
         event_near(w, foe, EV_BLAST, 230, 0, self->id, wire_point(foe->x, foe->z), 500);
-        for (i = 0; i < n; i++) if (near[i]->alive) harm(w, self, near[i], self->might * 0.8f, 255, HF_NO_PROC, 1);
+        for (i = 0; i < n; i++) if (hostile(w, self, near[i])) harm(w, self, near[i], self->might * 0.8f, 255, HF_NO_PROC, 1);
     }
     if (!crit) return;
     if (p->kindle_bits >> KINDLE_METRONOME & 1u) for (i = 0; i < ABILITY_SLOTS; i++) p->cooldown[i] = maxf(0, p->cooldown[i] - 1);
     if (p->kindle_bits >> KINDLE_ARC & 1u)
     {
-        n = world_near(w, foe->space, foe->x, foe->z, 9, KIND_BIT(KIND_MOB), near, 12);
-        for (i = 0; i < n; i++) if (near[i] != foe && near[i]->alive)
+        n = world_near(w, foe->space, foe->x, foe->z, 9, FIGHTERS, near, 12);
+        for (i = 0; i < n; i++) if (near[i] != foe && hostile(w, self, near[i]))
         {
             event_near(w, foe, EV_BOLT, 230, 0, foe->id, near[i]->id, 120);
             harm(w, self, near[i], amount * 0.5f, 255, HF_NO_PROC, 1);
@@ -384,6 +387,7 @@ static void hero_place(World *w, Player *p, U32 space, F32 x, F32 z)
     Entity *e = entity_at(w, p->entity);
     Space s = space_of(w, space);
     if (!e) return;
+    if (!space && e->side) { e->side = 0; hero_stats(w, p); }
     space_push_out(&s, &x, &z, BODY_RADIUS);
     e->space = (U16)space; e->x = x; e->z = z; e->y = space_height(&s, x, z);
     motion_init(&p->motion, x, e->y, z);
@@ -708,7 +712,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
     case ACT_EMOTE: if (a->a >= ACTION_WAVE && a->a <= ACTION_LAUGH && e->alive) { entity_act(e, a->a); e->action_time = 3; } break;
     case ACT_TITLE: if (a->a == 0 || (a->a <= DEED_COUNT && (p->hero.deeds >> (a->a - 1u) & 1u) && DEEDS[a->a - 1u].title[0])) { p->hero.title = (U8)a->a; p->dirty = 1; } break;
     case ACT_RELEASE:
-        if (e->alive || p->dead_time < 2) break;
+        if (e->alive || p->dead_time < 2 || e->side) break;
         e->alive = 1; e->state = 0; e->health = e->health_max * 0.6f; e->combat = 0;
         if (e->space) { const Room *r = &w->places[e->space].dig.rooms[0]; hero_place(w, p, e->space, room_x(r), room_z(r)); }
         else
@@ -724,6 +728,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         break;
     case ACT_DESCEND: descend_order(w, p, e, a->a, a->b); break;
     case ACT_EXIT: descend_leave(w, p, e); break;
+    case ACT_WATCH: watch_order(w, p, e, a->a); break;
     case ACT_FISH: fish_order(w, p, e); break;
     case ACT_DAILY: descend_order(w, p, e, DESCENT_COUNT, 0); break;
     case ACT_OFFER: case ACT_OFFER_GOLD: case ACT_AGREE: case ACT_TRADE_END: case ACT_LODGE_LEAVE: lodge_order(w, p, a); break;
@@ -816,7 +821,7 @@ static void hero_tick(World *w, U32 index)
 
     /* feet: one order a tick, two when some arrived late; never more than time allows */
     p->speed = RUN_SPEED * entity_speed_factor(e) * (e->state & ES_RIDE ? 1.85f : 1.0f);
-    if (!e->alive) p->speed = 0;
+    if (!e->alive || (e->side && w->places[e->space].watch.begin > 0)) p->speed = 0;
     if (p->cast_time > 0) p->speed *= 0.35f;
     p->move_credit = minu(p->move_credit + 1u, 8);
     steps = p->move_seen - p->move_done;

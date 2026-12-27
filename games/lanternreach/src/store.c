@@ -25,7 +25,7 @@ static const Field HERO_FIELDS[] = {
     F_U32(Hero, quests_done, 2), F_U32(Hero, deeds, 1), F_U8(Hero, bounties, sizeof(Bounty) * BOUNTY_SLOTS), F_U16(Hero, best_depth, DESCENT_COUNT),
     F_U32(Hero, kills, 1), F_U32(Hero, beacons, 1), F_U32(Hero, bounties_done, 1), F_U32(Hero, lands, 1), F_U32(Hero, terrors, 1), F_U32(Hero, seconds, 1),
     F_U32(Hero, deaths, 1), F_F32(Hero, x, 1), F_F32(Hero, z, 1),
-    F_U32(Hero, lodge, 1), F_U32(Hero, lodge_rank, 1), F_U32(Hero, daily_day, 1), F_U32(Hero, dailies, 1), F_U16(Hero, fish_best, FISH_COUNT),
+    F_U32(Hero, lodge, 1), F_U32(Hero, lodge_rank, 1), F_U32(Hero, daily_day, 1), F_U32(Hero, dailies, 1), F_U16(Hero, fish_best, FISH_COUNT), F_U32(Hero, watches, 1), F_U32(Hero, watches_won, 1), F_U32(Hero, watch_streak, 1),
 };
 static const Field WORLD_FIELDS[] = { F_U8(WorldSave, records, sizeof(WireRecord) * RECORDS_MAX), F_U8(WorldSave, flames, ZONE_COUNT), F_U8(WorldSave, reserved, 3), F_U8(WorldSave, daily_records, sizeof(WireRecord) * RECORDS_MAX), F_U32(WorldSave, daily_day, 1) };
 static const Field LODGE_FIELDS[] = { F_U32(Lodge, id, 1), F_U8(Lodge, name, NAME_MAX_LR), F_U32(Lodge, light, 1), F_U32(Lodge, members, 1), F_U32(Lodge, reserved, 1) };
@@ -209,6 +209,7 @@ static const struct { const char *name, *text; size_t offset; F32 low, high; } R
     { "foe_damage", "Times the usual damage of foes", offsetof(Rules, foe_damage), 0.1f, 5 },
     { "depth_health", "Each step deeper multiplies the health of foes in a descent by this", offsetof(Rules, depth_health), 1, 1.5f },
     { "depth_damage", "Each step deeper multiplies the damage of foes in a descent by this", offsetof(Rules, depth_damage), 1, 1.5f },
+    { "watch_wait", "Seconds people wait for others before hired fighters fill a long watch", offsetof(Rules, watch_wait), 1, 300 },
 };
 int store_rules(const char *path, Rules *rules)
 {

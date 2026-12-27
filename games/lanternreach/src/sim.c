@@ -9,7 +9,7 @@ static const Entity ENTITY_NIL;     /* what a stale id refers to: nobody, never 
 void rules_init(Rules *r)
 {
     r->hush_every = 480; r->hush_length = 150; r->day_length = 1200; r->xp_rate = 1; r->loot_rate = 1;
-    r->foe_health = 1; r->foe_damage = 1; r->depth_health = 1.05f; r->depth_damage = 1.022f; r->companions = 1;
+    r->foe_health = 1; r->foe_damage = 1; r->depth_health = 1.05f; r->depth_damage = 1.022f; r->companions = 1; r->watch_wait = 20;
 }
 
 /* ================= core ================= */
@@ -113,6 +113,7 @@ static int same_party(World *w, U32 a, U32 b)
     Player *pa, *pb;
     if (a == b) return 1;
     if (!ea || !eb) return 0;
+    if (ea->side || eb->side) return ea->side == eb->side && ea->space == eb->space;
     if (ea->minion) { a = ea->owner; ea = entity_at(w, a); }
     if (eb->minion) { b = eb->owner; eb = entity_at(w, b); }
     if (a == b) return 1;
@@ -178,6 +179,7 @@ static int hostile(World *w, const Entity *a, const Entity *b)
     if (a->kind == KIND_PLAYER && b->kind == KIND_PLAYER)
     {
         Player *p = player_of(w, a);
+        if (a->side && b->side) return a->side != b->side && a->space == b->space && w->places[a->space].watch.begin <= 0 && !w->places[a->space].watch.winner;
         return p && p->duel && p->duel == b->id;
     }
     return fa != fb && (fa || a->kind == KIND_PLAYER) && (fb || b->kind == KIND_PLAYER);
@@ -196,6 +198,7 @@ static void mob_die(World *w, Entity *e, Entity *killer);
 static void hero_die(World *w, Entity *e);
 static void hero_kindle_hit(World *w, Player *p, Entity *self, Entity *foe, F32 amount, int crit);
 static void beacon_fall(World *w, U32 zone);
+static void watch_fell(World *w, Entity *e, Entity *killer);
 
 enum { HF_TICK = 1, HF_NO_PROC = 2, HF_WARNED = 4, HF_CRIT = 8, HF_NO_CRIT = 16 };
 /* The one place where health goes down. Returns what was taken. */
@@ -225,6 +228,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
         event_near(w, e, EV_MISS, 1, 0, source ? source->id : 0, e->id, 0);
         return 0;
     }
+    if (e->side) amount *= 0.9f;                        /* a watch should leave time to answer */
     if (aura_on(e, AURA_MARK)) amount *= 1.15f;
     if (aura_on(e, AURA_BRACE)) amount *= 0.5f;
     amount *= 1.0f - e->ward;
@@ -280,7 +284,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
                 e->health = 1; note(pe, NOTE_DUEL_WON, 0); note(foe, NOTE_DUEL_WON, 1);
                 pe->duel = foe->duel = 0;
             }
-            else hero_die(w, e);
+            else { hero_die(w, e); if (e->side) watch_fell(w, e, source); }
         }
     }
     return taken;
@@ -291,6 +295,7 @@ static void mend(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U
     F32 room = e->health_max - e->health;
     int crit = 0;
     if (!e->alive || amount <= 0) return;
+    if (e->side) amount *= 0.55f;                       /* and somebody has to fall */
     if (source && !(flags & HF_TICK) && rng01(&w->rng) < source->crit) { crit = 1; amount *= 1.6f; }
     if (source && aura_on(source, AURA_WELL_FED)) amount *= 1.08f;
     e->health = minf(e->health_max, e->health + amount);
@@ -351,4 +356,5 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_tide.h"
 #include "sim_company.h"
 #include "sim_lodge.h"
+#include "sim_watch.h"
 #include "sim_world.h"

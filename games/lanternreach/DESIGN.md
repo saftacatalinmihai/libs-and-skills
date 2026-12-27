@@ -34,7 +34,8 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
 | :--- | :--- |
 | seconds | build charges, spend them, step out of the red |
 | minutes | an errand, a bounty, a name with gold around it, something better to wear |
-| 14 minutes | the Hush, a reason for everybody to run to the same beacon |
+| ten minutes | the Hush, a reason for everybody to run to the same beacon |
+| four minutes | a long watch against other people, or against hired fighters who play to win |
 | half an hour | a descent with companions, one step deeper than last time |
 | a day | the dark of the day, the same for all, with its own table |
 | weeks | records, titles, +10, kindled pieces, a lodge that grows |
@@ -45,6 +46,9 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
 - Every calling clears the first depths alone at about the same pace. A company of four wears what it finds down
   to depth 10 without falling, begins to fall around 16, and needs skill beyond 20.
 - Health of foes grows 5 percent a depth and their damage 2.2 percent; both are live rules.
+
+- A long watch between eight hired fighters lasts about three and a half minutes; over 60 of them neither side won
+  more than its share (35 to 25).
 
 ## Not done
 

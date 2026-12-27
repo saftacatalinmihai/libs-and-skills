@@ -3,6 +3,7 @@
 #ifndef LR_BOT_H
 #define LR_BOT_H
 #include "wire.h"
+#include "place.h"
 
 typedef struct {
     WireInput in;
@@ -11,6 +12,7 @@ typedef struct {
     F32 last_x, last_z, side, goal_x, goal_z;
     int has_goal, hired, want_descend, no_quests;
     U32 joined;
+    U32 lamp, lamp_wait;                /* in a long watch: where to, and for how long that stands */
     /* in somebody's company: walk in their steps, which also finds the way through a descent */
     U32 friend_id, friend_wait, trade_version, trade_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
 } Bot;
@@ -78,6 +80,29 @@ static U32 bot_zone(const WireFrame *f, F32 x, F32 z)
     U32 i, best = 0; F32 d, near = 1e12f; (void)f;
     for (i = 0; i < ZONE_COUNT; i++) { d = dist2(x, z, ZONES[i].x, ZONES[i].z); if (d < near) { near = d; best = i; } }
     return best;
+}
+/* A long watch: which lamp needs somebody, and which way it is. */
+static void bot_watch(Bot *b, const WireFrame *f, F32 x, F32 z, F32 *go_x, F32 *go_z, int *moving)
+{
+    static Dig field;
+    const Room *r;
+    U32 i;
+    if (!field.room_count) dig_build(&field, 0, 0, 0);
+    if (!b->lamp_wait)
+    {
+        F32 top = -1e9f;
+        for (i = 0; i < WATCH_LAMPS; i++)
+        {
+            F32 worth = (f->watch.owner[i] != f->watch.side ? 1.0f : f->watch.fought[i] ? 0.8f : 0) - distance(x, z, room_x(&field.rooms[WATCH_ROOM + i]), room_z(&field.rooms[WATCH_ROOM + i])) / 80 + (F32)(hash3(b->state, b->tick, i) & 255u) / 400;
+            if (worth > top) { top = worth; b->lamp = i; }
+        }
+        b->lamp_wait = 90;
+    }
+    b->lamp_wait--;
+    r = &field.rooms[WATCH_ROOM + b->lamp];
+    *go_x = room_x(r) + turn_sin((F32)b->state) * 3; *go_z = room_z(r) + turn_cos((F32)b->state) * 3;
+    *moving = !f->watch.begin && dist2(x, z, *go_x, *go_z) > 2;
+    { Space s = { NULL, &field }; if (!space_sees(&s, x, z, *go_x, *go_z)) dig_step_toward(&field, x, z, *go_x, *go_z, go_x, go_z); }
 }
 static F32 bot_follow(Bot *b, const WireFrame *f, F32 x, F32 z, F32 *go_x, F32 *go_z, U32 *foe, int *lost)
 {   /* returns how far away the friend is, or -1 without one */
@@ -192,6 +217,7 @@ static void bot_think(Bot *b, const WireFrame *f)
 
     if (f->space && b->has_goal) { go_x = b->goal_x; go_z = b->goal_z; moving = dist2(x, z, go_x, go_z) > 1; }     /* the test knows the way */
 
+    if (f->watch.side) { bot_watch(b, f, x, z, &go_x, &go_z, &moving); friend_far = -1; }
     /* fight what fights us, or what the errand wants */
     for (i = 0; i < BODY_MAX; i++)
     {
@@ -202,7 +228,7 @@ static void bot_think(Bot *b, const WireFrame *f)
         if (t->kind == KIND_LOOT && d < 14 && !foe && !(f->self_state & ES_FIGHT)) { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = 1; stop = 0.5f; }
         if (t->kind == KIND_NODE && want_mob == 254u && d < 40 && !(f->self_state & ES_FIGHT))
         { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = d > 3; if (d < 5 && b->tick % 20u == 0) bot_order(b, ACT_INTERACT, 0, o->id); }
-        if (t->kind == KIND_PLAYER && t->flags & TF_HOSTILE) { best = -100; foe = o->id; continue; }     /* a duel */
+        if (t->kind == KIND_PLAYER && t->flags & TF_HOSTILE) { if (d - 100 < best && d < 22) { best = d - 100; foe = o->id; } continue; }     /* a duel, or a watch */
         if (t->kind != KIND_MOB) continue;
         if (o->id == helped) d -= 40;
         else if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;

@@ -22,6 +22,10 @@ static Actor *self_of(App *a) { return actor_find(a, a->frame.self); }
 static Space play_space(const App *a) { Space s; s.island = a->island; s.dig = a->space ? &a->scene.dig : NULL; return s; }
 static F32 actor_size(const Actor *q) { return q->t.kind == KIND_MOB ? maxf(0.4f, (F32)q->t.size / 10) : 1; }
 
+static const U8 WATCH_COLORS[3][3] = { { 214, 206, 196 }, { 255, 146, 62 }, { 96, 190, 255 } };
+static Tint watch_tint(U32 side) { const U8 *c = WATCH_COLORS[side < 3u ? side : 0]; return tint(c[0], c[1], c[2]); }
+static void watch_world(App *a, F32 dt);
+
 /* ---- words for the server's short notices ---- */
 static void notice(App *a, U32 what, S32 v)
 {
@@ -44,13 +48,24 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_TIDE_HELD: big_show(a, C_GOLD, "The beacon holds", TextFormat("%s stays lit", ZONES[(U32)v % ZONE_COUNT].name)); sound_play(&a->sound, S_HELD, 1, 0); return;
     case NOTE_TIDE_LOST: big_show(a, C_FOG, "The beacon goes out", TextFormat("%s is darker tonight", ZONES[(U32)v % ZONE_COUNT].name)); sound_play(&a->sound, S_LOST, 1, 0); return;
     case NOTE_TIDE_OVER: s = S_HELD; t = "The Hush draws back"; c = C_FOG; break;
-    case NOTE_TERROR: s = S_WARN; t = TextFormat("Something large walks in %s", ZONES[(U32)v % ZONE_COUNT].name); c = C_VIOLET; break;
+    case NOTE_TERROR: if (a->space) return; s = S_WARN; t = TextFormat("Something large walks in %s", ZONES[(U32)v % ZONE_COUNT].name); c = C_VIOLET; break;
     case NOTE_ZONE: { U32 z = (U32)v % ZONE_COUNT; big_show(a, C_GOLD, ZONES[z].name, ZONES[z].motto); a->zone_shown = z; sound_play(&a->sound, S_CHIME, 0.5f, 0); return; }
     case NOTE_NEW_DEPTH: s = S_RARE; t = TextFormat("Deepest yet. Depth %d is open to you", v + 1); c = C_GOLD; break;
     case NOTE_LODGE: s = v ? S_DONE : S_CLOSE; c = C_GREEN; t = v == 0 ? "You are no longer in a lodge" : v == 1 ? TextFormat("You belong to %s now", a->frame.lodge.name[0] ? a->frame.lodge.name : "a lodge") : "Your lodge has a new member"; break;
     case NOTE_LODGE_LEVEL: big_show(a, C_GREEN, "The lodge burns brighter", TextFormat("Level %d: %d in a hundred more experience for everybody in it", v, v)); sound_play(&a->sound, S_LEVEL, 0.7f, 0); return;
     case NOTE_LODGE_NAME: t = v == 0 ? "A lodge needs a name of at least three letters, and you can be in one only" : v == 1 ? "There is a lodge of that name already" : v == 2 ? "There is no room for another lodge" : "They already have a lodge"; break;
     case NOTE_TRADE: if (v == 2) return; s = v ? S_COIN : S_CLOSE; c = C_BLUE; t = v ? "A fair trade" : "The trade is off"; break;
+    case NOTE_WATCH:
+        switch (v)
+        {
+        case 0: s = S_CLICK; t = "You no longer wait for a watch"; break;
+        case 1: s = S_CLICK; c = C_GOLD; t = "You wait for a long watch. Go on with what you do"; break;
+        case 2: sound_play(&a->sound, S_HELD, 1, 0); return;
+        case 3: case 4: sound_play(&a->sound, S_LOST, 0.9f, 0); return;
+        default: big_show(a, C_GOLD, "Hold the lamps", "Two of the three win the night"); sound_play(&a->sound, S_PEAL, 0.9f, 0); return;
+        }
+        break;
+    case NOTE_WATCH_LAMP: { int ours = v & 256; s = ours ? S_HELD : S_LOST; c = ours ? C_GREEN : C_RED; t = TextFormat(ours ? "The %s is yours" : "They have the %s", WATCH_LAMP_NAMES[((U32)v & 255u) % WATCH_LAMPS]); } break;
     case NOTE_FISH:
     {
         U32 kind = (U32)v & 255u, grams = ((U32)v >> 8) * 10u; const GoodsInfo *g = goods_find(ITEM_FISH + kind - 1u); sound_play(&a->sound, S_SPLASH, 0.5f, 0); if (!kind || !g) { s = S_TAKE; c = C_BLUE; t = "Not a fish, but not nothing"; break; }
@@ -107,7 +122,7 @@ static void play_event(App *a, const WireEvent *e)
         if (e->target == me)
         {
             U32 lv = e->a, i; const char *more = ""; for (i = 0; i < ABILITY_SLOTS; i++) if (ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].level == lv) more = TextFormat("New: %s, on key %u", ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].name, i + 1u); for (i = 0; i < TALENT_ROWS; i++) if (TALENT_LEVEL[i] == lv) more = "A talent waits for you. Press N";
-            big_show(a, C_GOLD, TextFormat("Level %u", lv), more[0] ? more : "Stronger, and fully healed"); a->level_flash = 1; sound_play(&a->sound, S_LEVEL, 1, 0);
+            big_show(a, C_GOLD, TextFormat("Level %u", lv), lv == WATCH_LEVEL ? "You may stand a long watch now. Press P, then Watch" : more[0] ? more : "Stronger, and fully healed"); a->level_flash = 1; sound_play(&a->sound, S_LEVEL, 1, 0);
         }
         break;
     case EV_QUEST: { const QuestInfo *q = &QUESTS[e->a % QUEST_COUNT]; if (e->flags) { note_show(a, C_GOLD, TextFormat("Taken up: %s", q->name)); sound_play(&a->sound, S_QUEST, 0.7f, 0); } else note_show(a, C_PLAIN, TextFormat("%s  %u/%u", q->task, e->source, e->target)); break; }
@@ -143,6 +158,11 @@ static void play_arrive(App *a, U32 space)
     const WireFrame *f = &a->frame; memset(a->actors, 0, sizeof a->actors); memset(a->fx.p, 0, sizeof a->fx.p); memset(a->fx.marks, 0, sizeof a->fx.marks); memset(a->fx.bolts, 0, sizeof a->fx.bolts);
     a->space = space; a->scene.inside = space != 0; if (space) scene_dig(&a->scene, f->dig_seed, f->descent, f->depth);
     a->offset[0] = a->offset[1] = a->offset[2] = 0; a->motion = a->before = f->motion; a->cam_y = f->motion.y; a->target = 0; a->fade = 1; a->panel = a->panel == PANEL_PERSON ? PANEL_NONE : a->panel; a->play_tick = f->tick;
+    if (space && f->watch.side)
+    {
+        const Room *r = &a->scene.dig.rooms[f->watch.side == 1u ? 1 : 0]; a->cam_yaw = atan2f(room_x(r) - f->motion.x, room_z(r) - f->motion.z); a->face = a->cam_yaw; a->cam_pitch = 0.42f; memset(a->watch_hold, 0, sizeof a->watch_hold); a->panel = PANEL_NONE;
+        big_show(a, WATCH_COLORS[f->watch.side % 3u], "The long watch", TextFormat("You stand for %s", WATCH_SIDES[f->watch.side % 3u])); sound_play(&a->sound, S_TIDE, 0.7f, 0); return;
+    }
     if (space) { const Room *r = &a->scene.dig.rooms[1]; a->cam_yaw = atan2f(room_x(r) - f->motion.x, room_z(r) - f->motion.z); a->cam_pitch = 0.42f; big_show(a, C_GOLD, DESCENTS[f->descent % DESCENT_COUNT].name, TextFormat("Depth %u", f->depth)); sound_play(&a->sound, S_TIDE, 0.7f, 0); }
 }
 static void play_frame(App *a, const WireFrame *f)
@@ -415,7 +435,7 @@ static void play_stage(App *a, F32 dt)
         {
         case KIND_PLAYER:
         {
-            Outfit o = outfit_player(q->t.type % CLASS_COUNT, q->t.look, q->t.weapon_glow, q->t.coat_glow); F32 swim = m.swim ? 0.35f : 0; U32 k; if (m.fight && q->id == a->frame.self && a->frame.auras[0].kind == 0) m.fight = 1;
+            Outfit o = outfit_player(q->t.type % CLASS_COUNT, q->t.look, q->t.weapon_glow, q->t.coat_glow); if (q->t.reserved[0]) { Tint own = watch_tint(q->t.reserved[0]); o.main = tint_mix(o.main, tint_shade(own, 0.85f), 0.8f); o.trim = own; o.glow = own; } F32 swim = m.swim ? 0.35f : 0; U32 k; if (m.fight && q->id == a->frame.self && a->frame.auras[0].kind == 0) m.fight = 1;
             for (k = 0; k < 6u; k++) { U32 au = q->t.auras[k]; if (au == AURA_SHIELD) { s->rim = maxf(s->rim, 0.35f); fx_sprite(f, q->x, q->y + 1.05f, q->z, 1.35f, tint(150, 200, 255), 0.13f, SPRITE_RING, 0.4f, 0); } else if (au == AURA_VEIL) { if (rng01(&f->rng) < dt * 20) { Particle *p = fx_particle(f, q->x, q->y + fx_rand(f, 0.2f, 1.5f), q->z, tint(130, 120, 150), SPRITE_SMOKE, 0.7f, 0.7f); p->grow = 0.8f; p->glow = 10; } } else if (au == AURA_FRENZY || au == AURA_RAGE) s->rim = 0.6f; else if (au == AURA_HASTE && rng01(&f->rng) < dt * 14) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.4f, 0.4f), q->y + fx_rand(f, 0.1f, 1.2f), q->z + fx_rand(f, -0.4f, 0.4f), tint(255, 220, 110), SPRITE_SPARK, 0.12f, 0.5f); p->vy = 1.5f; } }
             if (q->action == ACTION_FISH && !m.dead)
             {   /* the line and the float; only the one who fishes sees it bite */
@@ -460,6 +480,7 @@ static void play_stage(App *a, F32 dt)
         }
         s->hurt = s->rim = s->shine = s->aside = 0;
     }
+    watch_world(a, a->dt);
     /* a ring under the chosen one */
     { Actor *t = actor_find(a, a->target); if (t && !(t->state & ES_DEAD) && t->id != a->frame.self) { U8 c[4] = { 255, 90, 70, 210 }; F32 r = 0.75f * maxf(0.8f, actor_size(t)) + 0.15f; if (!foe_is(t)) { c[0] = 120; c[1] = 230; c[2] = 130; } else if (t->t.kind == KIND_MOB && !(t->t.flags & TF_HOSTILE) && !(t->state & ES_FIGHT)) { c[0] = 255; c[1] = 214; c[2] = 90; } decal_ring(a, t->x, t->z, r * 0.78f, r, a->time * 0.6f, PI_F, 0, 0.5f, c, 0); } }
 }

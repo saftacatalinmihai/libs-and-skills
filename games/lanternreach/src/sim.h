@@ -29,7 +29,7 @@ typedef struct {
     F32 health, health_max, shield, might, ward, crit, haste, leech;
     F32 size, damage_scale;
     U32 target, owner, tapped;          /* owner: of loot, patches, companions; tapped: first to strike */
-    U8  action, action_count, state, flags;
+    U8  action, action_count, state, flags, side;   /* side: 1 or 2 in a long watch */
     F32 action_time;
     Aura auras[AURA_SLOTS];
     /* minds */
@@ -66,6 +66,7 @@ typedef struct {
     U32 lodge, lodge_rank;              /* id of the lodge, 0 none; 1 member, 2 keeper of the key */
     U32 daily_day, dailies;             /* the last day whose dark was finished, and how many */
     U16 fish_best[FISH_COUNT];          /* the heaviest of each kind, in 10 g */
+    U32 watches, watches_won, watch_streak;
 } Hero;
 
 #define LODGE_MAX 128u
@@ -83,6 +84,7 @@ typedef struct {
     U32 charges, target;
     F32 cooldown[ABILITY_SLOTS], wait_all, cast_time, cast_total, fish_time, fish_x, fish_z, tonic_wait, stubborn_wait, orbit_wait, say_wait;
     U32 fish_state;
+    F32 watch_wait; U32 fight_kills, fight_deaths;     /* sim_watch.h; watch_wait 0: not waiting */
     U32 cast_ability, cast_target; F32 cast_x, cast_z;
     U32 fifth, seen_zone;
     F32 stat[STAT_COUNT];
@@ -102,8 +104,10 @@ typedef struct {
 } Player;
 
 typedef struct { U32 members[PARTY_MAX]; U32 leader; } Party;   /* entity ids */
-typedef struct { U32 entity, owner; F32 wait_all, heal_wait, dodge; U8 class_id; F32 cooldown[ABILITY_SLOTS]; } Companion;
+typedef struct { U32 entity, owner; F32 wait_all, goal_wait, dodge; U8 class_id, goal; F32 cooldown[ABILITY_SLOTS]; } Companion;
 #define COMPANION_MAX 512u
+
+typedef struct { U8 on, winner, level; U8 owner[WATCH_LAMPS], fought[WATCH_LAMPS]; F32 hold[WATCH_LAMPS], score[2], begin, end; } Watch;     /* hold: 1 is side 1, -1 is side 2 */
 
 typedef struct {
     U8  used, descent, depth, done, omens[3], size;
@@ -112,11 +116,12 @@ typedef struct {
     F32 seconds, par, empty;
     U32 foes, leaders, end_boss;
     U8  hit_mask, sealed, daily;
+    Watch watch;
 } Place;                                /* one running descent */
 
 typedef struct { F32 x, z; U8 kind, type, zone, level; F32 wait; U32 entity; } Spawn;
 typedef struct { F32 time; U32 source, target; U8 ability, flags; U16 charges; F32 power, x, z; } Pending;
-typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage, depth_health, depth_damage; U32 companions; } Rules;
+typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage, depth_health, depth_damage; U32 companions; F32 watch_wait; } Rules;
 
 typedef struct World {
     Island island;
@@ -136,6 +141,7 @@ typedef struct World {
     Lodge lodges[LODGE_MAX]; U16 lodge_of[PLAYER_MAX];      /* for each player: entry + 1 */
     U32 today, daily_seed, daily_day; WireRecord daily_records[RECORDS_MAX]; U16 daily_minutes;
     Rules rules;
+    U32 watch_waiting;
     U32 tick, rng, generation;
     F32 day, tide_time; U8 tide;
     U8  flames[ZONE_COUNT];

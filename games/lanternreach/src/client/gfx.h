@@ -59,10 +59,10 @@ enum { SH_TERRAIN, SH_PROP, SH_PART, SH_GRASS, SH_WATER, SH_SKY, SH_SPRITE, SH_D
     "vec3 sway(vec3 p, float a, float time) { float s = max(a - 0.502, 0.0) * 2.0; float w = sin(time * 1.3 + p.x * 0.21 + p.z * 0.17) * 0.6 + sin(time * 2.9 + p.x * 0.7 - p.z * 0.4) * 0.25 + 0.3; return p + vec3(w * s * 0.55, 0.0, w * s * 0.3); }\n"
 
 static const char *VS_TERRAIN = GLSL_TOP
-    "layout(location=0) in vec3 at; layout(location=1) in vec3 normal; layout(location=2) in vec4 color; uniform mat4 view; out vec3 p; out vec3 n; out vec4 c;\n"
-    "void main() { p = at; n = normal; c = color; gl_Position = view * vec4(p, 1.0); }\n";
+    "layout(location=0) in vec3 at; layout(location=1) in vec4 normal; layout(location=2) in vec4 color; uniform mat4 view; out vec3 p; out vec3 n; out vec4 c; out float hot;\n"
+    "void main() { p = at; n = normal.xyz; hot = normal.w; c = color; gl_Position = view * vec4(p, 1.0); }\n";
 static const char *FS_TERRAIN = GLSL_TOP
-    "in vec3 p; in vec3 n; in vec4 c; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD
+    "in vec3 p; in vec3 n; in vec4 c; in float hot; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD
     "void main() { vec3 m = normalize(n); float broad = noise(p.xz * 0.11), mid = noise(p.xz * 0.6 + 7.0), fine = noise(p.xz * 3.1), d = length(p - eye);\n"
     "  vec3 a = c.rgb * (0.80 + 0.22 * broad + 0.16 * mid + 0.16 * mix(fine, 0.5, clamp(d / 90.0, 0.0, 1.0)));\n"
     "  float road = smoothstep(0.42, 0.62, c.a + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.12);\n"
@@ -74,7 +74,11 @@ static const char *FS_TERRAIN = GLSL_TOP
     "  if (ua.y > 0.0 && steep > 0.5) { vec2 w = vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y) / vec2(1.05, 0.5) + (vec2(fine, mid) - 0.5) * 0.10; w.x += floor(w.y) * 0.5 + 0.2 * hash21(vec2(floor(w.y), 9.0)); vec2 e = abs(fract(w) - 0.5); float gap = max(smoothstep(0.455, 0.49, e.x), smoothstep(0.41, 0.47, e.y)); float t = hash21(floor(w)); float lip = smoothstep(0.30, 0.45, fract(w.y) - 0.5);\n"
     "    a *= mix(1.0, (0.72 + 0.55 * t) * (1.0 - 0.62 * gap) + 0.16 * lip * (1.0 - gap), ua.y); }\n"
     "  float bump = noise(p.xz * 2.2) - noise(p.xz * 2.2 + vec2(0.35, 0.2)); m = normalize(m + vec3(bump, 0.0, bump) * 0.28 * clamp(1.0 - d / 70.0, 0.0, 1.0));\n"
-    "  vec3 o = light_up(a, m, p, 0.02); result = vec4(develop(far_away(o, p)), 0.0); }\n";
+    /* the mountain still glows in its cracks: the seams between cells, in patches, breathing */
+    "  float glow = 0.0; vec3 o; if (hot > 0.05) { vec2 w = p.xz * 0.17 + (vec2(mid, noise(p.zx * 0.6)) - 0.5) * 0.55 + (fine - 0.5) * 0.06, i = floor(w), near = vec2(9.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = i + vec2(x, y); float e = length(g + 0.15 + 0.7 * vec2(hash21(g), hash21(g + 17.3)) - w); if (e < near.x) near = vec2(e, near.x); else near.y = min(near.y, e); }\n"
+    "    float gap = near.y - near.x, patch_ = smoothstep(0.54, 0.74, noise(p.xz * 0.028 + 5.0)) * hot * (1.0 - road) * (1.0 - steep * 0.7), far = clamp(d / 160.0, 0.0, 1.0); float seam = (1.0 - smoothstep(0.012, 0.060 + 0.08 * far, gap)) * patch_, crust = (1.0 - smoothstep(0.05, 0.32, gap)) * patch_;\n"
+    "    a *= 1.0 - 0.55 * crust; glow = seam * (0.72 + 0.28 * sin(time * 0.7 + p.x * 0.13 + p.z * 0.09)); }\n"
+    "  o = light_up(a, m, p, 0.02) + vec3(2.4, 0.50, 0.08) * glow + vec3(0.9, 0.62, 0.06) * glow * glow; result = vec4(develop(far_away(o, p)), glow * 0.75 * exp(-d * fog.x)); }\n";
 
 static const char *VS_PROP = GLSL_TOP
     "layout(location=0) in vec3 at; layout(location=1) in vec3 normal; layout(location=2) in vec4 color; layout(location=3) in vec4 place; layout(location=4) in float yaw; layout(location=5) in vec4 tint;\n"
@@ -122,7 +126,7 @@ static const char *FS_WATER = GLSL_TOP
     "  float f = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0); vec3 sky = mix(fog_color, zenith_color, clamp(r.y * 1.6, 0.0, 1.0)); vec3 body = mix(ua.rgb * 1.7, ua.rgb * 0.55, smoothstep(0.02, 0.45, deep)) * (sky_color + sun_color * 0.5 * max(sun.y, 0.0));\n"
     "  vec3 o = mix(body, sky, f) + sun_color * pow(max(dot(r, sun), 0.0), 180.0) * 2.2; for (int i = 0; i < light_count; i++) { vec3 to = lights[i].xyz - p; float q = length(to); o += light_colors[i].rgb * pow(max(dot(r, to / q), 0.0), 60.0) * clamp(1.0 - q / (lights[i].w * 2.5), 0.0, 1.0) * 1.2; }\n"
     "  float edge = 1.0 - smoothstep(0.0, 0.085, deep + (noise(u * 1.7 + t * 0.25) - 0.5) * 0.06); float wave = smoothstep(0.55, 0.9, sin(deep * 95.0 - t * 1.5 + noise(u * 0.4) * 5.0)) * (1.0 - smoothstep(0.04, 0.2, deep)); o += (sky_color + sun_color * 0.6) * max(edge * 0.55, wave * 0.28);\n"
-    "  float seen = mix(0.55, 0.94, smoothstep(0.0, 0.3, deep)); result = vec4(develop(far_away(o, p)), max(seen, f)); }\n";
+    "  o = mix(far_away(o, p), fog_color, smoothstep(300.0, 1500.0, d)); float seen = mix(0.55, 0.94, smoothstep(0.0, 0.3, deep)); result = vec4(develop(o), max(seen, f)); }\n";
 
 static const char *VS_SKY = GLSL_TOP "layout(location=0) in vec3 at; out vec2 q; void main() { q = at.xy; gl_Position = vec4(at.xy, 0.9999, 1.0); }\n";
 static const char *FS_SKY = GLSL_TOP
@@ -149,13 +153,13 @@ static const char *FS_SPRITE = GLSL_TOP
     "in vec2 q; in vec4 c; in vec4 k; in float far; out vec4 result; uniform float time; uniform vec4 fog;\n"
     "float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); } float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }\n"
     "void main() { float r = length(q), a = 0.0; int s = int(k.x * 255.0 + 0.5); vec3 col = c.rgb;\n"
-    "  if (s == 0) { a = max(1.0 - r, 0.0); a *= a; } else if (s == 1) { a = max(1.0 - r, 0.0); a = a * a * a * 1.6; col = mix(col, vec3(1.0), a * 0.6); }\n"
+    "  if (s == 0) { a = max(1.0 - r, 0.0); a *= a; } else if (s == 1) { a = max(1.0 - r, 0.0); a = a * a * a * 1.4; col = mix(col, vec3(1.0), a * 0.35); }\n"
     "  else if (s == 2) { a = smoothstep(0.24, 0.0, abs(r - 0.76)); a *= 0.9; }\n"
     "  else if (s == 3) { vec2 p = vec2(q.x, q.y * 0.5 + 0.5); float n = ns(vec2(p.x * 3.0 + k.y * 50.0, p.y * 2.6 - time * 2.4)) * 0.7 + ns(vec2(p.x * 7.0, p.y * 6.0 - time * 4.3 + k.y * 20.0)) * 0.3; float w = (1.0 - p.y) * 0.62 * smoothstep(0.0, 0.18, p.y + 0.08); a = smoothstep(w, w * 0.25, abs(p.x + (n - 0.5) * 0.55 * p.y)) * smoothstep(1.0, 0.55, p.y + (1.0 - n) * 0.45); col = mix(c.rgb, vec3(1.0, 0.95, 0.75), smoothstep(0.55, 0.05, p.y + abs(p.x) * 1.3)); }\n"
     "  else if (s == 4) { a = pow(max(1.0 - abs(q.x), 0.0), 2.2) * smoothstep(1.0, 0.2, q.y) * smoothstep(-1.0, -0.86, q.y); col = mix(col, vec3(1.0), pow(max(1.0 - abs(q.x) * 2.5, 0.0), 2.0) * 0.7); }\n"
     "  else if (s == 5) { vec2 b = abs(q); a = max(1.0 - r, 0.0) * (0.06 / (b.x + 0.05) + 0.06 / (b.y + 0.05)) * 0.7; col = mix(col, vec3(1.0), clamp(a * 0.5, 0.0, 1.0)); }\n"
     "  else { float n = ns(q * 2.2 + k.y * 40.0 + time * 0.12); a = smoothstep(1.0, 0.2, r + (n - 0.5) * 0.8) * 0.55; col *= 0.75 + 0.5 * n; }\n"
-    "  a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x * 0.9) * smoothstep(0.25, 1.1, far); if (a < 0.004) discard; result = vec4(col * a, s == 6 ? a * 0.92 : a * max(k.z, 0.3)); }\n";
+    "  a = clamp(a, 0.0, 1.0) * c.a * exp(-far * fog.x * 0.9) * smoothstep(0.25, s == 3 || s == 4 ? 1.1 : 3.5, far); if (a < 0.004) discard; result = vec4(col * a, s == 6 ? a * 0.92 : a * max(k.z, s == 1 ? 0.6 : 0.3)); }\n";
 
 /* Things painted on the ground. ua unused; vertex color carries the tint, normal.xy the place inside the shape (-1..1), alpha strength */
 static const char *VS_DECAL = GLSL_TOP
@@ -220,7 +224,7 @@ typedef struct {
 static void vert_attributes(void)
 {
     rlSetVertexAttribute(0, 3, RL_FLOAT, 0, sizeof(Vert), 0); rlEnableVertexAttribute(0);
-    rlSetVertexAttribute(1, 3, GL_BYTE_TYPE, 1, sizeof(Vert), 12); rlEnableVertexAttribute(1);
+    rlSetVertexAttribute(1, 4, GL_BYTE_TYPE, 1, sizeof(Vert), 12); rlEnableVertexAttribute(1);
     rlSetVertexAttribute(2, 4, RL_UNSIGNED_BYTE, 1, sizeof(Vert), 16); rlEnableVertexAttribute(2);
 }
 static Buffer buffer_make(const Vert *v, U32 count)

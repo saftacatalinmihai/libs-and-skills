@@ -11,7 +11,7 @@ static const struct { const char *name, *text; size_t offset; float value, low, 
 #define V(field, value, low, high, text) { #field, text, offsetof(View_Tune, field), value, low, high }
     V(camera_distance, 7.4f, 2.6f, 20.0f, "Metres from the hero to the eye"), V(camera_height, 1.62f, 0.5f, 3.0f, "Height the eye looks at"), V(fov, 1.02f, 0.5f, 1.6f, "Field of view, radians"),
     V(look_speed, 1.0f, 0.2f, 3.0f, "How far a drag turns"), V(shake, 1.0f, 0.0f, 2.0f, "Camera shake"),
-    V(bloom, 0.75f, 0.0f, 2.0f, "Glow"), V(saturation, 1.12f, 0.0f, 2.0f, "Colour"), V(grass, 45.0f, 0.0f, 70.0f, "Metres of grass"), V(sight, 1.0f, 0.3f, 1.6f, "How far props show"), V(shadow, 55.0f, 20.0f, 120.0f, "Metres of shadow"), V(render_scale, 1.0f, 0.3f, 1.5f, "Pixels drawn per pixel shown"),
+    V(bloom, 0.75f, 0.0f, 2.0f, "Glow"), V(saturation, 1.22f, 0.0f, 2.0f, "Colour"), V(grass, 45.0f, 0.0f, 70.0f, "Metres of grass"), V(sight, 1.0f, 0.3f, 1.6f, "How far props show"), V(shadow, 55.0f, 20.0f, 120.0f, "Metres of shadow"), V(render_scale, 1.0f, 0.3f, 1.5f, "Pixels drawn per pixel shown"),
     V(lag_ticks, 4.5f, 1.0f, 12.0f, "Others are shown this many ticks late"), V(catch_up, 1.5f, 0.1f, 6.0f, "How fast that delay is corrected"), V(ui_scale, 1.0f, 0.6f, 2.0f, "Size of everything on the glass"),
 #undef V
 };

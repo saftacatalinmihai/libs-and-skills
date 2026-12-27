@@ -42,7 +42,7 @@ static const U8 GROUND[ZONE_COUNT][2][3] = {
     { { 52, 92, 70 },    { 74, 78, 108 } },
     { { 206, 194, 172 }, { 168, 190, 190 } },
     { { 84, 100, 76 },   { 98, 88, 74 } },
-    { { 78, 66, 66 },    { 112, 74, 58 } },
+    { { 58, 50, 54 },    { 92, 60, 48 } },
 };
 static const U8 GRASS_TINT[ZONE_COUNT][2][3] = { { { 104, 128, 62 }, { 172, 112, 156 } }, { { 58, 116, 84 }, { 108, 150, 160 } }, { { 190, 190, 150 }, { 170, 200, 190 } }, { { 104, 122, 78 }, { 140, 136, 86 } }, { { 110, 84, 70 }, { 160, 92, 60 } } };
 
@@ -93,7 +93,7 @@ static void chunk_build(Scene *s, U32 cx, U32 cz, Vert *v)
         U32 gx = cx * CHUNK_QUADS + x, gz = cz * CHUNK_QUADS + z, l = gx ? gx - 1u : 0u, r = minu(gx + 1u, GRID_N - 1u), u = gz ? gz - 1u : 0u, d = minu(gz + 1u, GRID_N - 1u);
         F32 h = island_grid_height(is, gx, gz), nx = island_grid_height(is, l, gz) - island_grid_height(is, r, gz), nz = island_grid_height(is, gx, u) - island_grid_height(is, gx, d), ny = 4.0f, k = 126.0f / sqrtf(nx * nx + ny * ny + nz * nz);
         Vert *p = &v[z * CHUNK_ROWS + x];
-        p->x = (F32)gx * GRID_STEP; p->y = h; p->z = (F32)gz * GRID_STEP; p->n[0] = (signed char)(nx * k); p->n[1] = (signed char)(ny * k); p->n[2] = (signed char)(nz * k); p->n[3] = 0;
+        p->x = (F32)gx * GRID_STEP; p->y = h; p->z = (F32)gz * GRID_STEP; p->n[0] = (signed char)(nx * k); p->n[1] = (signed char)(ny * k); p->n[2] = (signed char)(nz * k); p->n[3] = (signed char)(is->land[gz * GRID_N + gx][ZONE_CINDER] / 2u * (h > 0.8f));
         ground_color(is, gx, gz, h, p->c);
         c->lo = minf(c->lo, h); c->hi = maxf(c->hi, h);
     }
@@ -275,8 +275,8 @@ static const Hour HOURS[] = {
     { 0.20f, { 0.24f, 0.32f, 0.56f }, { 0.15f, 0.19f, 0.36f }, { 0.08f, 0.09f, 0.15f }, { 0.11f, 0.13f, 0.24f }, { 0.025f, 0.045f, 0.13f } },
     { 0.255f, { 1.30f, 0.62f, 0.34f }, { 0.36f, 0.32f, 0.44f }, { 0.20f, 0.16f, 0.18f }, { 0.78f, 0.42f, 0.34f }, { 0.13f, 0.17f, 0.36f } },
     { 0.31f, { 1.75f, 1.25f, 0.78f }, { 0.46f, 0.48f, 0.58f }, { 0.28f, 0.23f, 0.20f }, { 0.72f, 0.62f, 0.56f }, { 0.16f, 0.30f, 0.56f } },
-    { 0.42f, { 2.30f, 1.95f, 1.40f }, { 0.48f, 0.58f, 0.76f }, { 0.32f, 0.27f, 0.22f }, { 0.66f, 0.84f, 1.02f }, { 0.16f, 0.42f, 0.92f } },
-    { 0.60f, { 2.35f, 1.90f, 1.25f }, { 0.48f, 0.55f, 0.70f }, { 0.33f, 0.27f, 0.21f }, { 0.74f, 0.82f, 0.90f }, { 0.17f, 0.40f, 0.82f } },
+    { 0.42f, { 1.92f, 1.60f, 1.10f }, { 0.48f, 0.58f, 0.76f }, { 0.32f, 0.27f, 0.22f }, { 0.54f, 0.74f, 0.96f }, { 0.16f, 0.42f, 0.92f } },
+    { 0.60f, { 1.95f, 1.54f, 0.98f }, { 0.48f, 0.55f, 0.70f }, { 0.33f, 0.27f, 0.21f }, { 0.64f, 0.73f, 0.84f }, { 0.17f, 0.40f, 0.82f } },
     { 0.70f, { 1.90f, 1.05f, 0.52f }, { 0.44f, 0.42f, 0.54f }, { 0.28f, 0.20f, 0.19f }, { 0.84f, 0.52f, 0.34f }, { 0.16f, 0.22f, 0.46f } },
     { 0.755f, { 1.15f, 0.42f, 0.24f }, { 0.32f, 0.27f, 0.42f }, { 0.17f, 0.13f, 0.17f }, { 0.58f, 0.27f, 0.28f }, { 0.09f, 0.10f, 0.28f } },
     { 0.82f, { 0.24f, 0.32f, 0.56f }, { 0.16f, 0.20f, 0.38f }, { 0.08f, 0.09f, 0.15f }, { 0.13f, 0.14f, 0.27f }, { 0.03f, 0.05f, 0.14f } },

@@ -102,6 +102,10 @@ The game still has its own copy. Its numbers carry across, with these difference
 - Rain is four held noise notes, being indoors is `room` and `echo`, and tunes, zones and
   the limit on repeated effects stay in the game.
 
+## For AI agents
+
+[skills/tiny-synth](../../skills/tiny-synth/SKILL.md) teaches an agent to use this library.
+
 ## Tests
 
 `make synth-test` runs the tests as C89 and C++ with address and undefined-behaviour checks.

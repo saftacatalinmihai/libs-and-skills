@@ -131,6 +131,10 @@ static void sound_mix(Audio *s, short *out, U32 frames)
             x *= e; mix[n][0] += x * l; mix[n][1] += x * r; wet[n] += x * (l + r) * 0.5f * send;
         }
     }
+    if (s->rain > 0.01f) for (n = 0; n < frames; n++)
+    {   /* rain: a soft hiss on each side with a lower patter under it */
+        F32 g = 0.05f * s->rain * s->sound_volume; for (i = 0; i < 2u; i++) { F32 x; s->bar = s->bar * 1664525u + 1013904223u; x = (F32)(s->bar >> 16) / 32768.0f - 1; s->rain_low[i] += (x - s->rain_low[i]) * 0.35f; s->rain_low[i + 2u] += (x - s->rain_low[i + 2u]) * 0.03f; mix[n][i] += (s->rain_low[i] * 0.8f + s->rain_low[i + 2u] * 3.0f) * g; }
+    }
     for (n = 0; n < frames; n++)
     {   /* a small hall: four taps that feed each other */
         U32 at = s->reverb_at++ % 24000u; F32 *p = s->reverb[0], *q = s->reverb[1]; F32 a = p[(at + 24000u - 7919u) % 24000u], b = q[(at + 24000u - 10427u) % 24000u], c = p[(at + 24000u - 17317u) % 24000u], d = q[(at + 24000u - 21001u) % 24000u], l, r;

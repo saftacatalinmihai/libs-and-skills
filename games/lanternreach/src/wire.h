@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c52000fu
+#define LR_SCHEMA     0x4c520010u
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -165,7 +165,7 @@ typedef struct {
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */
-    U8 align_pad[1];
+    U8  rain;                       /* 0..255: how hard it rains; the salt stays dry */
     WireBody bodies[BODY_MAX];
     WireTraits traits[BODY_MAX];
 } WireFrame;

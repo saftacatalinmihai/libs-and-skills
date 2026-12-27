@@ -8,7 +8,12 @@ static void fish_stop(Player *p, Entity *e)
     p->fish_state = FISH_NONE;
     if (e->action == ACTION_FISH) entity_act(e, ACTION_IDLE);
 }
-static void fish_wait(World *w, Player *p) { p->fish_state = FISH_WAITING; p->fish_time = 2.5f + 6.5f * rng01(&w->rng); }
+static void fish_wait(World *w, Player *p)
+{
+    /* they bite sooner in the rain, which never reaches the salt */
+    F32 slow = w->rain > 0.5f && island_zone(p->fish_x, p->fish_z) != ZONE_SALT ? 0.5f : 1.0f;
+    p->fish_state = FISH_WAITING; p->fish_time = (2.5f + 6.5f * rng01(&w->rng)) * slow;
+}
 
 static int fish_comes(const World *w, U32 when)
 {

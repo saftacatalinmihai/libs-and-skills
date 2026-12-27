@@ -66,6 +66,12 @@ int main(void)
       EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
       act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
       hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
+    /* showers come and go by themselves, stop for the fog, and hurry the fish */
+    { U32 i, wet = 0, turns = 0; U8 was = w.raining; F32 dry = 0, soon = 0; U8 tide = w.tide; w.tide = TIDE_CALM;
+      for (i = 0; i < 30u * 60u * 60u; i++) { rain_tick(&w); EXPECT(w.rain >= 0 && w.rain <= 1); wet += w.rain > 0.5f; turns += was != w.raining; was = w.raining; }
+      EXPECT(turns > 8 && wet > 30u * 60u * 8u && wet < 30u * 60u * 25u);
+      p[0].fish_x = 292; p[0].fish_z = 1196; for (i = 0; i < 400; i++) { w.rain = 0; fish_wait(&w, &p[0]); dry += p[0].fish_time; w.rain = 1; fish_wait(&w, &p[0]); soon += p[0].fish_time; } EXPECT(soon < dry * 0.6f);
+      w.raining = 1; w.rain_time = 1000; w.tide = TIDE_HIGH; for (i = 0; i < 30u * 16u; i++) rain_tick(&w); EXPECT(w.rain == 0); w.tide = tide; w.raining = 0; p[0].fish_state = FISH_NONE; }
     /* the afterglow: experience past the last level becomes steps, no more can be spent than were earned, and all come back */
     { U32 keep = p[0].hero.level, xp = p[0].hero.xp; Entity *e = entity_at(&w, p[0].entity); F32 might, life; e->combat = 0; act(0, ACT_GLOW, 0, 1); EXPECT(!p[0].hero.glow[0]);
       p[0].hero.level = LEVEL_MAX; p[0].hero.xp = 0; hero_stats(&w, &p[0]); might = e->might; life = e->health_max; xp_give(&w, &p[0], glow_xp(0) + glow_xp(1) + glow_xp(2) + 5u);

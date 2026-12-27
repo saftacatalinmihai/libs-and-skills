@@ -152,7 +152,7 @@ typedef struct World {
     Rules rules;
     U32 watch_waiting;
     U32 tick, rng, generation;
-    F32 day, tide_time; U8 tide;
+    F32 day, tide_time, rain, rain_time; U8 tide, raining;
     U8  flames[ZONE_COUNT];
     U32 beacons[ZONE_COUNT]; F32 beacon_wave[ZONE_COUNT];
     U32 terrors[ZONE_COUNT]; F32 terror_wait[ZONE_COUNT];

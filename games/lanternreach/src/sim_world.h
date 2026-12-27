@@ -10,7 +10,7 @@ void world_init(World *w, Player *players, U32 player_limit, U32 seed)
     w->free_count = ENTITY_MAX;
     w->rng = seed; w->day = 0.42f; world_today(w, 1);
     rules_init(&w->rules);
-    w->tide = TIDE_CALM; w->tide_time = 300;
+    w->tide = TIDE_CALM; w->tide_time = 300; w->rain_time = 200;
     island_build(&w->island, w->scratch);
     spawns_make(w);
     beacons_make(w);
@@ -83,7 +83,7 @@ void world_tick(World *w)
     world_hash(w);
     world_wake(w);
     spawns_tick(w);
-    tide_tick(w);
+    tide_tick(w); rain_tick(w);
     if (w->online) terrors_tick(w);
     places_tick(w); watches_tick(w); seek_tick(w);
     for (i = 0; i < w->player_limit; i++) if (w->players[i].entity) hero_tick(w, i);
@@ -278,7 +278,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     if (p->invite_from) { Entity *o = entity_at(w, p->invite_from); if (o && o->player) { memcpy(f->invite, w->players[o->player - 1u].hero.name, NAME_MAX_LR); f->invite_from = o->id; f->invite_kind = p->invite_kind; } }
     watch_frame(w, p, e, f); trade_frame(w, p, f); lodge_frame(w, index, f);
     { U8 o[3]; daily_omens(w, o); f->daily_descent = (U8)daily_descent(w); f->daily_depth = DAILY_DEPTH; f->daily_omens[0] = o[0]; f->daily_omens[1] = o[1]; f->daily_minutes = w->daily_minutes; f->daily_done = (U16)(minu(h->dailies, 32767u) | (h->daily_day == w->today ? 32768u : 0)); memcpy(f->daily_records, w->daily_records, sizeof f->daily_records); }
-    f->day = (U16)(w->day * 65535); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)(w->online - minu(w->online, w->helpers));
+    f->day = (U16)(w->day * 65535); f->rain = (U8)(clampf(w->rain, 0, 1) * 255); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)(w->online - minu(w->online, w->helpers));
     for (i = 0; i < ZONE_COUNT; i++)
     {
         Entity *b = entity_at(w, w->beacons[i]), *t = entity_at(w, w->terrors[i]);

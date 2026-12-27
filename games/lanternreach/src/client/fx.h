@@ -227,7 +227,7 @@ static void fx_places(App *a, F32 dt)
         }
     }
     /* the air: motes by day, fireflies by night, ash over Cinderback, flakes in the Hush */
-    f->emit += dt * (a->scene.hush > 0.3f ? 60 : 24); 
+    f->emit += dt * (a->scene.hush > 0.3f ? 60 : !a->space && a->scene.rain > 0.3f && a->scene.mood[ZONE_CINDER] < 0.5f ? 0 : 24);
     while (f->emit > 1)
     {
         F32 w = fx_rand(f, 0, TAU_F), r = fx_rand(f, 2, 24), x = a->px + sinf(w) * r, z = a->pz + cosf(w) * r, y = app_ground(a, x, z); Particle *q; U32 zone = 0; f->emit -= 1;
@@ -237,6 +237,25 @@ static void fx_places(App *a, F32 dt)
         else if (zone == ZONE_CINDER) { q = fx_particle(f, x, y + fx_rand(f, 0.5f, 7), z, rng01(&f->rng) < 0.35f ? tint(255, 130, 50) : tint(120, 106, 104), SPRITE_DOT, 0.055f, 5); q->vx = fx_rand(f, 0.2f, 1.2f); q->vy = fx_rand(f, -0.7f, 0.5f); q->vz = fx_rand(f, -0.4f, 0.4f); }
         else if (v->night > 0.4f && y > 0.5f && zone != ZONE_SALT) { q = fx_particle(f, x, y + fx_rand(f, 0.3f, 2.2f), z, zone == ZONE_THISTLE ? tint(170, 240, 255) : tint(214, 255, 120), SPRITE_SPARK, 0.08f, 4); q->vx = fx_rand(f, -0.5f, 0.5f); q->vy = fx_rand(f, -0.1f, 0.4f); q->vz = fx_rand(f, -0.5f, 0.5f); }
         else if (y > 0.5f) { q = fx_particle(f, x, y + fx_rand(f, 0.4f, 4), z, zone == ZONE_THISTLE ? tint(240, 190, 255) : zone == ZONE_SALT ? tint(220, 250, 255) : tint(255, 244, 206), SPRITE_DOT, 0.04f, 6); q->vx = fx_rand(f, 0.1f, 0.7f); q->vy = fx_rand(f, -0.15f, 0.2f); q->vz = fx_rand(f, -0.3f, 0.3f); q->glow = 90; }
+    }
+}
+
+/* Drops live in a box that wraps around the eye, so that walking never leaves them behind. */
+static void fx_rain(App *a, F32 dt)
+{
+    Fx *f = &a->fx; Scene *s = &a->scene; F32 r = a->space ? 0 : s->rain * (1 - s->hush), wide = 22, high = 13; U32 i, n = (U32)(r * ((a->settings.flags & 3u) == 0 ? 300 : 700));
+    for (i = 0; i < n; i++)
+    {
+        F32 h0 = hash01(hash2(i, 51u)), h1 = hash01(hash2(i, 52u)), h2 = hash01(hash2(i, 53u)), t = h2 - a->time * (0.95f + 0.25f * h0), y, x, z; Vector3 p;
+        y = a->eye.y - 5 + (t - floorf(t)) * high; x = h0 * wide - a->eye.x + y * 0.10f; z = h1 * wide - a->eye.z;
+        x = a->eye.x + (x / wide - floorf(x / wide) - 0.5f) * wide; z = a->eye.z + (z / wide - floorf(z / wide) - 0.5f) * wide; p = v3(x, y, z);
+        fx_streak(f, p, v3(x - 0.055f, y + 0.55f, z), 0.013f, tint(186, 204, 226), 0.75f, SPRITE_DOT, 0.0f);
+    }
+    f->splash += dt * 90 * r;
+    while (f->splash > 1)
+    {
+        F32 w = fx_rand(f, 0, TAU_F), d = fx_rand(f, 1, 11), x = a->px + sinf(w) * d, z = a->pz + cosf(w) * d; Particle *q; f->splash -= 1;
+        q = fx_particle(f, x, maxf(app_ground(a, x, z), WATER_Y) + 0.03f, z, tint(190, 208, 228), SPRITE_DOT, 0.035f, 0.22f); q->vy = 1.1f; q->gravity = 9; q->glow = 0;
     }
 }
 

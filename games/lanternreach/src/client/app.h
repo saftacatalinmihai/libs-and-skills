@@ -36,7 +36,7 @@ typedef struct {
     Sprite sprites[SPRITE_MAX]; U32 sprite_count;
     DecalVert decals[DECAL_VERTS]; U32 decal_count;
     U32 sprite_vao, decal_vao, decal_vbo;
-    U32 rng; F32 emit;
+    U32 rng; F32 emit, splash;
 } Fx;
 
 /* ---- sound: voices made of a few numbers ---- */
@@ -46,7 +46,7 @@ typedef struct { F32 phase, phase2, f0, f1, age, attack, life, volume, pan, low,
 typedef struct {
     AudioStream stream; int ready; Voice voices[VOICES];
     F32 sound_volume, music_volume, reverb[2][24000]; U32 reverb_at;
-    double beat; U32 step, zone, bar, rng; F32 fight, hush, inside, night, mood; int menu;
+    double beat; U32 step, zone, bar, rng; F32 fight, hush, inside, night, mood, rain, rain_low[4]; int menu;
     F32 last[64];                   /* when a kind of sound was last played */
 } Audio;
 

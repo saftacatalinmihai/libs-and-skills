@@ -31,6 +31,18 @@ static void beacon_fall(World *w, U32 zone)
     if (b) b->alive = 0;
     for (i = 0; i < n; i++) note(player_of(w, near[i]), NOTE_TIDE_LOST, (S32)zone);
 }
+/* Showers of two or three minutes, about a quarter of the time. They pass when the fog comes in. */
+static void rain_tick(World *w)
+{
+    F32 want;
+    if ((w->rain_time -= TICK_DT) <= 0)
+    {
+        w->raining = !w->raining;
+        w->rain_time = w->raining ? rng_range(&w->rng, 110, 190) : rng_range(&w->rng, 300, 560);
+    }
+    want = w->raining && w->tide != TIDE_HIGH ? 1.0f : 0.0f;
+    w->rain += clampf(want - w->rain, -TICK_DT / 15, TICK_DT / 15);
+}
 static void tide_tick(World *w)
 {
     U32 z, i;

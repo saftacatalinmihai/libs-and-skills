@@ -85,8 +85,8 @@ static void app_picture(App *a, F32 dt)
     Gfx *g = &a->gfx; Scene *s = &a->scene; F32 w = (F32)GetScreenWidth(), h = (F32)GetScreenHeight(), fade[4] = { 0.04f, 0.03f, 0.07f, 0 }, cx, cz, sight = a->tune.sight * ((a->settings.flags & 3u) == 0 ? 0.7f : 1), reach = a->tune.shadow, hush = 0; U32 i; int play = a->mode == MODE_PLAY && a->has_frame;
     g->v.time = a->time; g->draws = g->triangles = 0; s->near_count = 0; s->light_count = 0; s->inside = play && a->space != 0; s->see_through = play; for (i = 0; i < ZONE_COUNT; i++) s->zone_flames[i] = a->zone_flames[i];
     if (play) { cx = a->px; cz = a->pz; hush = a->frame.tide == TIDE_HIGH && !a->space ? 1.0f : a->frame.tide == TIDE_WARNING ? 0.25f : 0; } else { F32 sx, sz, turn = 0.35f + 0.1f * sinf(a->title_time * 0.11f), back = a->mode == MODE_CREATE ? 4.2f : 6.0f, side = a->mode == MODE_CREATE ? 0.12f : 0.75f; Vector3 at; title_stage(a, &sx, &sz); cx = sx; cz = sz; at = v3(sx, island_height(a->island, sx, sz) + 1.25f, sz); a->eye = v3(at.x - sinf(turn) * back, at.y + 0.45f, at.z - cosf(turn) * back); a->eye.y = maxf(a->eye.y, island_height(a->island, a->eye.x, a->eye.z) + 0.6f); at.x += cosf(turn) * side; at.z -= sinf(turn) * side; at.y += 0.15f; a->look_at = at; a->day = 0.292f + 0.01f * sinf(a->title_time * 0.05f); a->px = cx; a->py = at.y - 1.4f; a->pz = cz; }
-    scene_light(s, &g->v, cx, cz, a->day, hush, a->frame_count < 3u ? 100 : dt); scene_camera(&g->v, a->eye, a->look_at, a->tune.fov * (play && a->frame.self_state & ES_RIDE ? 1.08f : 1), w / h, reach, g->shadow_size);
-    fx_step(a, dt); if (play) play_stage(a, dt); fx_places(a, dt); stage_sort(&a->stage);
+    scene_light(s, &g->v, cx, cz, a->day, hush, play ? (F32)a->frame.rain / 255.0f : 0, a->frame_count < 3u ? 100 : dt); scene_camera(&g->v, a->eye, a->look_at, a->tune.fov * (play && a->frame.self_state & ES_RIDE ? 1.08f : 1), w / h, reach, g->shadow_size);
+    fx_step(a, dt); if (play) play_stage(a, dt); fx_places(a, dt); fx_rain(a, dt); stage_sort(&a->stage);
     scene_collect(s, &g->v, cx, cz, sight); scene_sort(s); if (!s->inside) scene_grass(s, cx, cz, a->tune.grass * ((a->settings.flags & 3u) == 0 ? 0.55f : 1)); else s->grass_count = 0; scene_lamps_choose(s, &g->v, cx, cz);
     BeginDrawing(); ClearBackground(BLACK); scene_draw_shadows(s, g, &a->stage, cx, cz, reach + 5);
     BeginTextureMode(g->scene); { const F32 *q = g->v.fog_color; rlClearColor((U8)(clampf(q[0], 0, 1) * 255), (U8)(clampf(q[1], 0, 1) * 255), (U8)(clampf(q[2], 0, 1) * 255), 0); } rlClearScreenBuffers(); scene_draw(s, g, &a->stage, a->px, a->py, a->pz); fx_draw(a); EndTextureMode();
@@ -105,7 +105,7 @@ static void app_glass(App *a)
 
 static void app_listen(App *a, F32 dt)
 {
-    Audio *s = &a->sound; F32 best = 0; U32 i, zone = 0; int play = a->mode == MODE_PLAY && a->has_frame; s->sound_volume = a->settings.sound; s->music_volume = a->settings.music; s->menu = !play; s->inside = mixf(s->inside, play && a->space ? 1.0f : 0.0f, clampf(dt, 0, 1)); s->fight = mixf(s->fight, play && a->frame.self_state & ES_FIGHT ? 1.0f : 0.0f, clampf(dt * (a->frame.self_state & ES_FIGHT ? 1.5f : 0.3f), 0, 1)); s->hush = a->scene.hush; s->night = a->gfx.v.night;
+    Audio *s = &a->sound; F32 best = 0; U32 i, zone = 0; int play = a->mode == MODE_PLAY && a->has_frame; s->sound_volume = a->settings.sound; s->music_volume = a->settings.music; s->menu = !play; s->inside = mixf(s->inside, play && a->space ? 1.0f : 0.0f, clampf(dt, 0, 1)); s->fight = mixf(s->fight, play && a->frame.self_state & ES_FIGHT ? 1.0f : 0.0f, clampf(dt * (a->frame.self_state & ES_FIGHT ? 1.5f : 0.3f), 0, 1)); s->hush = a->scene.hush; s->rain = play && !a->space ? a->scene.rain * (1 - a->scene.hush) : 0; s->night = a->gfx.v.night;
     for (i = 0; i < ZONE_COUNT; i++) if (a->scene.mood[i] > best) { best = a->scene.mood[i]; zone = i; } s->zone = zone; sound_update(s, dt);
 }
 

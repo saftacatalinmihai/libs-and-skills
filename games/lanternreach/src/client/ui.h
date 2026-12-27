@@ -296,7 +296,7 @@ static void items_photograph(App *a)
         lampling_put(s, m34_move(m, 0, -FIT[rig][0] * LAMPLINGS[i].size, 0), i, &v);
     }
     stage_sort(s);
-    flat = MatrixOrtho(-1, 1, -1, 1, -10, 10); g->v.view = flat; g->v.shadow_matrix = MatrixScale(100, 100, 100); g->v.lamp_count = 0; g->v.eye = v3(0, 0, 60); g->v.fog[0] = g->v.fog[1] = g->v.fog[2] = 0;
+    flat = MatrixOrtho(-1, 1, -1, 1, -10, 10); g->v.view = flat; g->v.shadow_matrix = MatrixScale(100, 100, 100); g->v.lamp_count = 0; g->v.eye = v3(0, 0, 60); g->v.fog[0] = g->v.fog[1] = g->v.fog[2] = g->v.fog[3] = 0;
     { F32 v[7][3] = { { 0.45f, 0.62f, 0.64f }, { 1.7f, 1.55f, 1.35f }, { 0.62f, 0.64f, 0.78f }, { 0.36f, 0.32f, 0.34f }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }; memcpy(g->v.sun, v[0], 12); memcpy(g->v.sun_color, v[1], 12); memcpy(g->v.sky_color, v[2], 12); memcpy(g->v.earth_color, v[3], 12); }
     BeginTextureMode(u->items); ClearBackground((Color){ 0, 0, 0, 0 }); rlEnableDepthTest(); rlEnableDepthMask(); rlDisableBackfaceCulling();
     rlSetBlendFactorsSeparate(RL_ONE, RL_ZERO, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD); rlEnableColorBlend(); rlSetBlendFactors(RL_ONE, RL_ZERO, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM);

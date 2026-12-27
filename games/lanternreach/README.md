@@ -40,7 +40,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 
 - **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
   Chimewright (mends with bells). Eight abilities each, four talent choices, a build-and-spend rhythm.
-- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, and the heaviest you caught is remembered),
+- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, the heaviest you caught is remembered, and they bite sooner when a shower comes over),
   suppers cooked from the catch that feed everybody near, wandering terrors that
   want a group, and bounties that never run out.
 - **The Hush**: every ten minutes or so fog comes in from the sea. Beacons that stay lit make their whole

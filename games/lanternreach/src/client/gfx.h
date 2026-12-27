@@ -78,7 +78,8 @@ static const char *FS_TERRAIN = GLSL_TOP
     "  float glow = 0.0; vec3 o; if (hot > 0.05) { vec2 w = p.xz * 0.17 + (vec2(mid, noise(p.zx * 0.6)) - 0.5) * 0.55 + (fine - 0.5) * 0.06, i = floor(w), near = vec2(9.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = i + vec2(x, y); float e = length(g + 0.15 + 0.7 * vec2(hash21(g), hash21(g + 17.3)) - w); if (e < near.x) near = vec2(e, near.x); else near.y = min(near.y, e); }\n"
     "    float gap = near.y - near.x, patch_ = smoothstep(0.54, 0.74, noise(p.xz * 0.028 + 5.0)) * hot * (1.0 - road) * (1.0 - steep * 0.7), far = clamp(d / 160.0, 0.0, 1.0); float seam = (1.0 - smoothstep(0.012, 0.060 + 0.08 * far, gap)) * patch_, crust = (1.0 - smoothstep(0.05, 0.32, gap)) * patch_;\n"
     "    a *= 1.0 - 0.55 * crust; glow = seam * (0.72 + 0.28 * sin(time * 0.7 + p.x * 0.13 + p.z * 0.09)); }\n"
-    "  o = light_up(a, m, p, 0.02) + vec3(2.4, 0.50, 0.08) * glow + vec3(0.9, 0.62, 0.06) * glow * glow; result = vec4(develop(far_away(o, p)), glow * 0.75 * exp(-d * fog.x)); }\n";
+    "  float pool = fog.w * (1.0 - steep) * smoothstep(0.35, 0.75, mid + 0.25 * road); a *= 1.0 - fog.w * 0.30; o = light_up(a, m, p, 0.02 + 0.10 * fog.w); if (pool > 0.01) { vec3 v = normalize(eye - p); o = mix(o, mix(fog_color, zenith_color, 0.4) * 0.9, pool * (0.10 + 0.55 * pow(1.0 - clamp(v.y, 0.0, 1.0), 3.0))); }\n"
+    "  o += vec3(2.4, 0.50, 0.08) * glow + vec3(0.9, 0.62, 0.06) * glow * glow; result = vec4(develop(far_away(o, p)), glow * 0.75 * exp(-d * fog.x)); }\n";
 
 static const char *VS_PROP = GLSL_TOP
     "layout(location=0) in vec3 at; layout(location=1) in vec3 normal; layout(location=2) in vec4 color; layout(location=3) in vec4 place; layout(location=4) in float yaw; layout(location=5) in vec4 tint;\n"
@@ -138,7 +139,7 @@ static const char *FS_SKY = GLSL_TOP
     "  c = mix(c, fog_color * 0.55 + sun_color * 0.45, pow(s, 7.0) * 0.55 * (1.0 - h)); float size = mix(0.9994, 0.99925, uc.w); float body = smoothstep(size, size + 0.0004, s); c += disc * (pow(s, 380.0) * 0.45 + body * 2.0); glow = body * 0.8 + pow(s, 200.0) * 0.25;\n"
     "  if (uc.w > 0.02 && d.y > 0.0) { vec3 a = abs(d); vec2 g = d.xz / (0.25 + d.y) * 64.0; vec2 id = floor(g); float r = hash21(id); vec2 o = fract(g) - 0.5 - (vec2(hash21(id + 7.0), hash21(id + 13.0)) - 0.5) * 0.6; float star = smoothstep(0.10 * r, 0.0, length(o)) * step(0.80, r) * (0.6 + 0.4 * sin(time * 2.0 + r * 90.0)); c += vec3(0.8, 0.88, 1.0) * star * uc.w * smoothstep(0.02, 0.25, d.y);\n"
     "    float band = exp(-pow(dot(d, normalize(vec3(0.6, 0.25, -0.5))) * 3.2, 2.0)); c += vec3(0.16, 0.20, 0.34) * band * uc.w * noise(d.xz * 7.0 + d.y * 4.0) * 0.5; }\n"
-    "  if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.12) * 1.15 + vec2(time * 0.006, time * 0.003); float k = smoothstep(0.50, 0.78, cloud(p)); float thick = smoothstep(0.5, 0.95, cloud(p + sun.xz * 0.12)); vec3 light = mix(sky_color * 0.9 + sun_color * 0.55, fog_color * 0.75, thick); c = mix(c, light, k * 0.75 * smoothstep(0.015, 0.2, d.y)); glow *= 1.0 - k; }\n"
+    "  if (d.y > 0.015) { vec2 p = d.xz / (d.y + 0.12) * 1.15 + vec2(time * 0.006, time * 0.003); float k = smoothstep(0.50 - 0.42 * fog.w, 0.78 - 0.36 * fog.w, cloud(p)); float thick = smoothstep(0.5, 0.95, cloud(p + sun.xz * 0.12)); vec3 light = mix(sky_color * 0.9 + sun_color * 0.55, fog_color * 0.75, thick); c = mix(c, light, k * 0.75 * smoothstep(0.015, 0.2, d.y)); glow *= 1.0 - k; }\n"
     "  c = mix(c, fog_color, clamp(fog.z * 45.0, 0.0, 0.96) * exp(-h * 2.0)); result = vec4(develop(c), glow); }\n";
 
 /* Sprites: particles, flames, glows. shape in tint2.x: 0 soft dot, 1 spark, 2 ring, 3 flame, 4 beam, 5 star, 6 smoke */

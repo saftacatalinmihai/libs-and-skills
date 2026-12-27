@@ -31,7 +31,7 @@ typedef struct {
     Lamp *lights; U32 light_count;                  /* offered this frame; the nearest sixteen shine */
     /* a descent */
     Dig dig; Buffer dig_mesh; U32 dig_seed, dig_theme; int inside, see_through; Prop dig_props[1400]; U32 dig_prop_count; Lamp dig_lamps[80]; U32 dig_lamp_count;
-    F32 mood[ZONE_COUNT], hush, wet;                /* smoothed */
+    F32 mood[ZONE_COUNT], hush, rain, wet;          /* smoothed; the ground dries slowly */
     F32 zone_flames[ZONE_COUNT];
     U32 seen_chunks, seen_props;
 } Scene;
@@ -288,7 +288,7 @@ static const F32 ZONE_FOG[ZONE_COUNT] = { 1.0f, 1.5f, 0.8f, 1.7f, 1.55f };
 static const F32 ZONE_DIM[ZONE_COUNT] = { 1.0f, 0.90f, 1.08f, 0.88f, 0.85f };
 
 /* day 0..1 with dawn at 0.25; hush 0..1 while the grey tide is in */
-static void scene_light(Scene *s, View *v, F32 x, F32 z, F32 day, F32 hush, F32 dt)
+static void scene_light(Scene *s, View *v, F32 x, F32 z, F32 day, F32 hush, F32 rain, F32 dt)
 {
     U32 i, k; const Hour *a = HOURS, *b = HOURS + 1; F32 t, tint[3] = { 0, 0, 0 }, thick = 0, dim = 0, turn, low, blend = dt > 5 ? 1 : clampf(dt * 0.7f, 0, 1);
     s->hush = mixf(s->hush, hush, blend);
@@ -310,6 +310,9 @@ static void scene_light(Scene *s, View *v, F32 x, F32 z, F32 day, F32 hush, F32 
         v->earth_color[k] = mixf(mixf(a->earth[k], b->earth[k], t) * tint[k], pale[2][k], h); v->fog_color[k] = mixf(mixf(a->fog[k], b->fog[k], t) * mixf(1, tint[k], 0.9f) * (0.55f + 0.45f * dim), pale[3][k] * day_part, h); v->zenith[k] = mixf(mixf(a->zenith[k], b->zenith[k], t) * mixf(1, tint[k], 0.7f), pale[4][k] * day_part, h);
     }
     v->fog[0] = (0.00125f + 0.0004f * v->night) * thick * (1 + 2.6f * s->hush); v->fog[1] = 0.055f; v->fog[2] = 0.0011f * (thick - 0.55f) * (1 + 1.2f * v->night) + 0.004f * s->hush; v->fog[3] = 0;
+    /* rain: the sun goes, the grey comes down, and the ground turns dark and shiny */
+    rain *= clampf(1 - s->mood[ZONE_SALT] * 1.4f, 0, 1) * (1 - 0.6f * s->mood[ZONE_CINDER]); s->wet = mixf(s->wet, rain, dt > 5 ? 1 : clampf(dt * (rain > s->wet ? 0.35f : 0.12f), 0, 1)); s->rain = mixf(s->rain, rain, blend); v->fog[3] = s->wet;
+    { F32 r = s->rain * (1 - s->hush), grey = (v->fog_color[0] + v->fog_color[1] + v->fog_color[2]) / 3; for (k = 0; k < 3u; k++) { v->sun_color[k] *= 1 - 0.62f * r; v->sky_color[k] *= 1 - 0.12f * r; v->fog_color[k] = mixf(v->fog_color[k], grey * (k == 2u ? 0.86f : 0.76f), 0.7f * r); v->zenith[k] = mixf(v->zenith[k], grey * (k == 2u ? 0.66f : 0.54f), 0.75f * r); } v->fog[0] *= 1 + 0.9f * r; }
     /* the sun by day, the moon by night; both kept high enough for a usable shadow */
     turn = v->night > 0.5f ? (day > 0.5f ? day - 0.77f : day + 0.23f) / 0.47f : (day - 0.25f) / 0.5f; low = clampf(sinf(turn * PI_F), 0.0f, 1.0f);
     v->sun[0] = cosf(turn * PI_F); v->sun[1] = 0.20f + 0.95f * low; v->sun[2] = 0.42f; { F32 l = 1.0f / sqrtf(v->sun[0] * v->sun[0] + v->sun[1] * v->sun[1] + v->sun[2] * v->sun[2]); for (k = 0; k < 3u; k++) v->sun[k] *= l; }

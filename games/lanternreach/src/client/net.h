@@ -136,6 +136,7 @@ static void wanderer_talk(App *a, Wanderer *w, U32 i)
     static const char *const UP[] = { "Ha! Level %u.", "Level %u. My mother would be proud.", "That makes %u." };
     const WireFrame *f = w->link.frame; U32 dice = hash2(a->hall->world->tick, i); int with = 0; F32 d = distance(f->motion.x, f->motion.z, a->px, a->pz); const char *t = NULL; U32 k;
     if (a->frame.watch.waiting && !f->watch.waiting && !f->space && f->level >= WATCH_LEVEL && i % 2u == 0 && dice % 40u == 0) link_order(&w->link, ACT_WATCH, 1, 0);       /* some like to come along */
+    if (i >= 2u && f->level < 4u + i % 4u) { solo_keep_up(a->hall, w->guest, 4u + i % 4u); w->level = 0; }
     if (a->has_frame && a->frame.level > 3u && f->level + 1u + i % 3u < a->frame.level && w->quiet < 0) { solo_keep_up(a->hall, w->guest, a->frame.level - 1u - i % 3u); w->level = 0; }
     if (a->frame.seek && !f->seek && !f->watch.waiting && !f->space && !f->mates[0].id && f->level + 1u >= DESCENTS[(a->frame.seek - 1u) % DESCENT_COUNT].level && a->hall->world->tick % 40u == i * 5u && dice % 3u == 0) link_order(&w->link, ACT_SEEK, a->frame.seek, a->frame.seek_depth);
     w->quiet -= TICK_DT; if (!w->level) w->level = f->level;
@@ -155,6 +156,7 @@ static void wanderer_step(App *a, Wanderer *w, U32 i, double now)
     if (w->link.self && w->link.frame)
     {
         { U32 n = a->hall->guests[w->guest].player; Player *p = n ? &a->hall->world->players[n - 1u] : NULL; if (p && !p->hero.lamplings && p->hero.level > 1u && i % 3u != 0) { p->hero.lampling = 2u + (i * 7u) % (LAMPLING_COUNT - 1u); p->hero.lamplings = 1u << (p->hero.lampling - 1u); } }      /* seasoned travellers do not come alone */
+        w->bot.shy = a->has_frame && !a->space && a->frame.level < 6u && a->frame.tide != TIDE_HIGH; w->bot.shy_x = a->px; w->bot.shy_z = a->pz;
         if ((a->hall->world->tick + i) % 2u == 0) { bot_think(&w->bot, w->link.frame); while (w->bot.queue_count) { WireAction *q = &w->bot.queue[w->bot.queue_first % 16u]; link_order(&w->link, q->type, q->a, q->b); w->bot.queue_first++; w->bot.queue_count--; } }
         wanderer_talk(a, w, i); move = w->bot.in.moves[INPUT_MOVES - 1u];
     }

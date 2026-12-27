@@ -13,6 +13,8 @@ void solo_keep_up(Hall *h, U32 guest, U32 level)
     if (!e || p->hero.level >= level) return;
     p->hero.level = (U8)level; p->hero.xp = 0;
     for (i = 0; i < SLOT_COUNT; i++) if (p->hero.worn[i].level + 2u < level) p->hero.worn[i] = item_make(w, i, level, i & 1u ? RARE_FINE : RARE_BRIGHT);
+    for (i = 0; i < QUEST_COUNT; i++) if (QUESTS[i].level + 1u < level) { WireQuest *q = quest_active(p, i); if (q) memset(q, 0, sizeof *q); p->hero.quests_done[i / 32u] |= 1u << (i % 32u); }       /* and have seen to the small errands, which leaves the boars to beginners */
+    if (level >= 6u) p->hero.rides = 1;
     hero_stats(w, p); e->health = e->health_max; p->dirty = 1;
 }
 #if defined(LR_CHEATS)

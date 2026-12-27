@@ -12,6 +12,7 @@ typedef struct {
     F32 last_x, last_z, side, goal_x, goal_z;
     int has_goal, hired, want_descend, no_quests;
     U32 joined;
+    int shy; F32 shy_x, shy_z;          /* leaves the foes around this place to somebody new */
     U32 lamp, lamp_wait;                /* in a long watch: where to, and for how long that stands */
     /* in somebody's company: walk in their steps, which also finds the way through a descent */
     U32 friend_id, friend_wait, trade_version, trade_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
@@ -239,7 +240,7 @@ static void bot_think(Bot *b, const WireFrame *f)
         else if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;
         else if (friend_far >= 0 && !(want_mob == 252u && d < 14)) continue;
         else if (f->space) { if (d > 12) continue; }
-        else if (!(want_mob == t->type || (want_mob == 253u && t->level <= f->level + 1u) || (want_mob == 252u && MOBS[t->type % MOB_COUNT].flags & MF_HUSH)) || (t->flags & (TF_USED | TF_ELITE | TF_GLEAM)) || t->level > f->level + 3u || d > 38) continue;
+        else if (!(want_mob == t->type || (want_mob == 253u && t->level <= f->level + 1u) || (want_mob == 252u && MOBS[t->type % MOB_COUNT].flags & MF_HUSH)) || (t->flags & (TF_ELITE | TF_GLEAM)) || (o->state & ES_FIGHT) || (b->shy && dist2(place_unwire(o->x), place_unwire(o->z), b->shy_x, b->shy_z) < 45 * 45) || t->level > f->level + 3u || d > 38) continue;
         if (d < best) { best = d; foe = o->id; }
     }
     if (foe && (f->self_state & ES_RIDE) && friend_far < 0) foe = 0;

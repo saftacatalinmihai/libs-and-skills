@@ -204,7 +204,6 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
     {
         U32 f = MOBS[e->type].flags;
         t->flags = (U8)((f & MF_ELITE ? TF_ELITE : 0) | (f & MF_BOSS ? TF_BOSS : 0) | (f & MF_WORLD ? TF_WORLD : 0) | (e->flags & 1 ? TF_GLEAM : 0) | (f & MF_HOSTILE ? TF_HOSTILE : 0));
-        if (e->tapped && !same_party(w, e->tapped, p->entity) && !(f & (MF_WORLD | MF_HUSH))) t->flags |= TF_USED;
         break;
     }
     case KIND_WARNING: t->health = (U32)(e->radius * 100); t->health_max = (U32)(e->width * 100); break;

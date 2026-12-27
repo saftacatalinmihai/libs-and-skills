@@ -8,6 +8,8 @@ static void trade_tick(World *w, Player *p, Entity *e);
 static void trade_end(World *w, Player *p);
 static U32 daily_descent(const World *w);
 static void daily_omens(const World *w, U8 omens[3]);
+static void hold_order(World *w, Player *p, Entity *e);        /* sim_hold.h */
+static void hold_get_up(World *w, Player *p, Entity *e);
 static void daily_finish(World *w, Player *p);
 
 static const char *const HERO_STARTER_NOTE = "";
@@ -754,6 +756,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         break;
     case ACT_SPARK: spark_take(w, p, e, a->a); break;
     case ACT_MARKET_LOOK: case ACT_MARKET_OFFER: case ACT_MARKET_BUY: case ACT_MARKET_BACK: market_order(w, p, e, a); break;
+    case ACT_HOLD: hold_order(w, p, e); break;
     case ACT_FRIEND: friend_order(w, p, a); break;
     case ACT_LOOK:
     {   /* b: skin, hair, its colour, cloth and build, a byte each */
@@ -802,7 +805,8 @@ static void hero_act(World *w, Player *p, const WireAction *a)
     case ACT_RELEASE:
         if (e->alive || p->dead_time < 2 || e->side) break;
         e->alive = 1; e->state = 0; e->health = e->health_max * 0.6f; e->combat = 0;
-        if (e->space) { const Room *r = &w->places[e->space].dig.rooms[0]; hero_place(w, p, e->space, room_x(r), room_z(r)); }
+        if (e->space && w->places[e->space].hold) hold_get_up(w, p, e);
+        else if (e->space) { const Room *r = &w->places[e->space].dig.rooms[0]; hero_place(w, p, e->space, room_x(r), room_z(r)); }
         else
         {   /* the nearest lamp */
             U32 i, best = 0;

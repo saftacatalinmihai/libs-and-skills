@@ -362,6 +362,7 @@ static const SparkInfo SPARKS[SPARK_COUNT] = {
 };
 
 #define DAILY_LEVEL 4u
+#define HOLD_LEVEL  3u      /* the last lamp */
 #define DAILY_DEPTH 4u
 
 /* ---- things ---- */

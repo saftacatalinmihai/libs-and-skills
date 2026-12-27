@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c520013u
+#define LR_SCHEMA     0x4c520014u
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -16,7 +16,7 @@ enum {
     ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
     ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
     ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL,
-    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_SPARK, ACT_LOOK, ACT_MARKET_LOOK, ACT_MARKET_OFFER, ACT_MARKET_BUY, ACT_MARKET_BACK, ACT_FRIEND, ACT_COUNT
+    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_SPARK, ACT_LOOK, ACT_MARKET_LOOK, ACT_MARKET_OFFER, ACT_MARKET_BUY, ACT_MARKET_BACK, ACT_FRIEND, ACT_HOLD, ACT_COUNT
 };
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
 enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND, SAY_WHISPER };       /* SAY_FOUND: the name of a new lodge; SAY_WHISPER: a name, then the words */
@@ -147,7 +147,7 @@ typedef struct {
     U16 best_depth[DESCENT_COUNT];
     /* where */
     U32 space, dig_seed;
-    U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;
+    U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;    /* at the last lamp: depth DIG_HOLD, omens[0] the gates in use, leaders_left the wave */
     U16 descent_seconds, descent_par;
     U8  sparks[SPARK_COUNT], spark_offer[SPARK_CHOICES], spark_waiting;     /* how many of each; what lies ready, + 1 */
     WireWatch watch;                /* the long watch */
@@ -170,10 +170,10 @@ typedef struct {
     U16 day;                        /* 0..65535 is one day */
     U8  tide, tide_flags;
     U16 tide_seconds, online;
-    U8  flames[ZONE_COUNT], reserved1[3];
+    U8  flames[ZONE_COUNT], hold_best, reserved1[2];
     U16 beacon_life[ZONE_COUNT], reserved2;
     WireTerror terrors[ZONE_COUNT];
-    WireRecord records[RECORDS_MAX];
+    WireRecord records[RECORDS_MAX], hold_records[RECORDS_MAX];
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */

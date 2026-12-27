@@ -218,7 +218,7 @@ static void companion_tick(World *w, Entity *e)
     if (aura_on(e, AURA_STUN)) return;
     t = party_of(w, p);
     /* whom to fight: the leader's target once the fight is on, or whoever is on us */
-    if (boss->combat > 0 || e->combat > 0)
+    if (boss->combat > 0 || e->combat > 0 || (e->space && w->places[e->space].hold))
     {
         foe = entity_at(w, p->target);
         if (foe && (!hostile(w, boss, foe) || foe->space != e->space || (foe->combat <= 0 && !foe->tapped))) foe = NULL;
@@ -228,7 +228,7 @@ static void companion_tick(World *w, Entity *e)
             Entity *m = near[i], *victim;
             if (!m->alive || (m->mind != MIND_CHASE && m->mind != MIND_ACT)) continue;
             victim = entity_at(w, m->target);
-            if (!victim || !same_party(w, victim->id, e->id)) continue;
+            if (!victim || (!same_party(w, victim->id, e->id) && victim->kind != KIND_BEACON)) continue;
             if (!foe) foe = m;
             if (c->class_id == CLASS_BULWARK && victim != e && victim->kind == KIND_PLAYER) { foe = m; if (c->cooldown[4] <= 0) break; }     /* a guard goes where it hurts */
         }

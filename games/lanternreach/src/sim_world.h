@@ -147,7 +147,7 @@ void world_tick(World *w)
             if (e->type == CHEST_BURIED && e->kind == KIND_CHEST && letter_forgotten(w, e)) break;
             if (!e->alive && (e->time -= TICK_DT) <= 0) entity_free(w, e); break;
         case KIND_BEACON:
-            if (!e->alive && w->tide != TIDE_HIGH) { e->alive = 1; e->health = e->health_max; }
+            if (!e->alive && !e->space && w->tide != TIDE_HIGH) { e->alive = 1; e->health = e->health_max; }
             break;
         default: break;
         }
@@ -219,7 +219,7 @@ static void frame_traits(World *w, const Entity *e, WireTraits *t)
     case KIND_PATCH: t->health = (U32)(e->radius * 100); break;
     case KIND_LOOT: t->type = e->item.kind ? (U8)(1 + e->item.rarity) : 0; t->level = (U8)e->item.kind; t->flags = TF_MINE; break;
     case KIND_CHEST: t->flags = (U8)(e->alive ? 0 : TF_USED); break;
-    case KIND_BEACON: t->type = w->flames[e->type]; break;
+    case KIND_BEACON: t->type = e->space ? 0 : w->flames[e->type]; break;
     default: break;
     }
 }
@@ -299,6 +299,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
         f->dig_seed = place->seed; f->descent = place->descent; f->depth = place->depth; memcpy(f->omens, place->omens, 3); memcpy(f->sparks, p->sparks, sizeof f->sparks); memcpy(f->spark_offer, p->spark_offer, sizeof f->spark_offer); f->spark_waiting = p->spark_waiting;
         f->foes_left = (U8)minu(place->foes, 255); f->leaders_left = (U8)place->leaders; f->dig_done = place->done;
         f->descent_seconds = (U16)place->seconds; f->descent_par = (U16)place->par;
+        if (place->hold) { f->depth = DIG_HOLD; f->omens[0] = (U8)hold_gate_bits(place, place->wave); f->leaders_left = (U8)minu(place->wave, 255); f->foes_left = (U8)minu(place->foes + place->rising, 255); f->descent_par = (U16)(place->hold_time < 0 ? 1 - place->hold_time : 0); }
     }
     if (p->party)
     {
@@ -327,7 +328,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
         /* where a terror roams is told to about 16 m: enough for a map */
         if (t && t->alive) { f->terrors[i].alive = 1; f->terrors[i].zone = (U8)i; f->terrors[i].x = (U16)(wire_place(t->x) & ~639u); f->terrors[i].z = (U16)(wire_place(t->z) & ~639u); }
     }
-    memcpy(f->records, w->records, sizeof f->records); memcpy(f->said, p->said, sizeof f->said); memcpy(f->events, p->events, sizeof f->events);
+    memcpy(f->records, w->records, sizeof f->records); memcpy(f->hold_records, w->hold_records, sizeof f->hold_records); f->hold_best = (U8)minu(h->best_hold, 255); memcpy(f->said, p->said, sizeof f->said); memcpy(f->events, p->events, sizeof f->events);
 
     /* who is near: the most important ones, each keeping its slot */
     n = frame_near(w, p, e, 75, near);

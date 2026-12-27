@@ -42,7 +42,7 @@ int hall_init(Hall *h, U32 players, U32 heroes, U64 random, const char *save_pat
     {
         S32 n = store_read(save_path, h->heroes, heroes, &h->save);
         if (n > 0) h->hero_count = (U32)n;
-        if (n >= 0) { market_restore(h->world, h->save.market); memcpy(h->world->lodges, h->save.lodges, sizeof h->save.lodges); h->world->daily_day = h->save.daily_day; memcpy(h->world->daily_records, h->save.daily_records, sizeof h->save.daily_records); memcpy(h->world->records, h->save.records, sizeof h->save.records); for (i = 0; i < ZONE_COUNT; i++) h->world->flames[i] = (U8)minu(h->save.flames[i], 3); }
+        if (n >= 0) { market_restore(h->world, h->save.market); memcpy(h->world->lodges, h->save.lodges, sizeof h->save.lodges); h->world->daily_day = h->save.daily_day; memcpy(h->world->daily_records, h->save.daily_records, sizeof h->save.daily_records); memcpy(h->world->hold_records, h->save.hold_records, sizeof h->save.hold_records); memcpy(h->world->records, h->save.records, sizeof h->save.records); for (i = 0; i < ZONE_COUNT; i++) h->world->flames[i] = (U8)minu(h->save.flames[i], 3); }
         for (i = 0; i < h->hero_count; i++) h->hero_index[token_slot(h, h->heroes[i].token)] = i + 1u;
     }
     ms_session_config_init(&h->config);
@@ -200,6 +200,6 @@ void hall_collect(Hall *h)
     for (i = 0; i < h->player_limit; i++) hall_keep(h, i);
     memcpy(h->save.records, h->world->records, sizeof h->save.records);
     memcpy(h->save.flames, h->world->flames, sizeof h->save.flames);
-    memcpy(h->save.market, h->world->market, sizeof h->save.market); memcpy(h->save.lodges, h->world->lodges, sizeof h->save.lodges); memcpy(h->save.daily_records, h->world->daily_records, sizeof h->save.daily_records); h->save.daily_day = h->world->daily_day;
+    memcpy(h->save.market, h->world->market, sizeof h->save.market); memcpy(h->save.lodges, h->world->lodges, sizeof h->save.lodges); memcpy(h->save.daily_records, h->world->daily_records, sizeof h->save.daily_records); memcpy(h->save.hold_records, h->world->hold_records, sizeof h->save.hold_records); h->save.daily_day = h->world->daily_day;
     h->changed = 0;
 }

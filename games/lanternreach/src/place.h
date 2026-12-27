@@ -425,6 +425,18 @@ static void dig_watch(Dig *d)
     }
     d->room_count = 5;
 }
+/* The hall of the last lamp: room 0 is the hall, 1 to 4 are where the dark comes from. */
+#define DIG_HOLD 255u
+static void dig_hold(Dig *d)
+{
+    static const Room ROOMS[5] = { { 18, 18, 12, 12, ROOM_ENTRY, 0 }, { 21, 9, 6, 4, ROOM_PACK, 1 }, { 21, 35, 6, 4, ROOM_PACK, 2 }, { 9, 21, 4, 6, ROOM_PACK, 3 }, { 35, 21, 4, 6, ROOM_PACK, 4 } };
+    static const U8 WAYS[4][4] = { { 23, 13, 2, 5 }, { 23, 30, 2, 5 }, { 13, 23, 5, 2 }, { 30, 23, 5, 2 } };
+    U32 i, x, z;
+    for (i = 0; i < 4u; i++) for (z = 0; z < WAYS[i][3]; z++) for (x = 0; x < WAYS[i][2]; x++) d->open[WAYS[i][1] + z][WAYS[i][0] + x] = 2;
+    for (i = 0; i < 5u; i++) { const Room *r = &ROOMS[i]; d->rooms[i] = *r; for (z = r->z; z < (U32)r->z + r->h; z++) for (x = r->x; x < (U32)r->x + r->w; x++) d->open[z][x] = 1; }
+    for (i = 0; i < 4u; i++) d->open[i & 2u ? 27 : 20][i & 1u ? 27 : 20] = 0;       /* four pillars */
+    d->room_count = 5;
+}
 static void dig_build(Dig *d, U32 seed, U32 descent, U32 depth)
 {
     static const S32 step_x[4] = { 1, 0, -1, 0 }, step_z[4] = { 0, 1, 0, -1 };
@@ -434,6 +446,7 @@ static void dig_build(Dig *d, U32 seed, U32 descent, U32 depth)
     d->seed = seed; d->descent = (U8)descent; d->depth = (U8)depth; d->room_count = 0; d->reserved = 0;
     for (z = 0; z < DIG_N; z++) for (x = 0; x < DIG_N; x++) d->open[z][x] = 0;
     if (!depth) { dig_watch(d); return; }
+    if (depth == DIG_HOLD) { dig_hold(d); return; }
     for (attempt = 0; attempt < 64u; attempt++)     /* a walk that never crosses itself */
     {
         for (z = 0; z < 4u; z++) for (x = 0; x < 4u; x++) used[z][x] = 0;

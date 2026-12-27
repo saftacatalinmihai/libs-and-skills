@@ -291,7 +291,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
     {
         e->health = 0;
         if (e->kind == KIND_MOB) mob_die(w, e, source);
-        else if (e->kind == KIND_BEACON) { U32 z; for (z = 0; z < ZONE_COUNT; z++) if (w->beacons[z] == e->id) beacon_fall(w, z); }
+        else if (e->kind == KIND_BEACON) { U32 z; for (z = 0; z < ZONE_COUNT; z++) if (w->beacons[z] == e->id) beacon_fall(w, z); if (e->space) e->alive = 0;  }
         else if (e->kind == KIND_PLAYER)
         {
             Player *foe = source ? player_of(w, source) : NULL;
@@ -372,6 +372,7 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_fish.h"
 #include "sim_spark.h"
 #include "sim_descent.h"
+#include "sim_hold.h"
 #include "sim_tide.h"
 #include "sim_company.h"
 #include "sim_lodge.h"

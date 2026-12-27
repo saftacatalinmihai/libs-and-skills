@@ -145,7 +145,7 @@ static void play_event(App *a, const WireEvent *e)
         if (e->target == me && e->value)
         {
             U32 lv = e->a, i; const char *more = ""; for (i = 0; i < ABILITY_SLOTS; i++) if (ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].level == lv) more = a->touch || a->pad ? TextFormat("New: %s", ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].name) : TextFormat("New: %s, on key %u", ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].name, i + 1u); for (i = 0; i < TALENT_ROWS; i++) if (TALENT_LEVEL[i] == lv) more = a->touch ? "A talent waits behind the second button above" : a->pad ? "A talent waits for you. Press the cross up" : "A talent waits for you. Press N";
-            big_show(a, C_GOLD, TextFormat("Level %u", lv), lv == WATCH_LEVEL ? a->touch || a->pad ? "You may stand a long watch now. Look among the deeds" : "You may stand a long watch now. Press P, then Watch" : more[0] ? more : "Stronger, and fully healed"); a->level_flash = 1; sound_play(&a->sound, S_LEVEL, 1, 0);
+            big_show(a, C_GOLD, TextFormat("Level %u", lv), lv == WATCH_LEVEL ? a->touch || a->pad ? "You may stand a long watch now. Look among the deeds" : "You may stand a long watch now. Press P, then Watch" : more[0] ? more : "Stronger, and fully healed"); if (lv == HOLD_LEVEL) chat_add(a, "", C_GOLD, "Any keeper of descents will let you keep the last lamp now: wave after wave, and one light"); a->level_flash = 1; sound_play(&a->sound, S_LEVEL, 1, 0);
         }
         break;
     case EV_QUEST: { const QuestInfo *q = &QUESTS[e->a % QUEST_COUNT]; if (e->flags) { note_show(a, C_GOLD, TextFormat("Taken up: %s", q->name)); sound_play(&a->sound, S_QUEST, 0.7f, 0); } else note_show(a, C_PLAIN, TextFormat("%s  %u/%u", q->task, e->source, e->target)); break; }
@@ -155,7 +155,7 @@ static void play_event(App *a, const WireEvent *e)
     case EV_NOTICE: notice(a, e->a, e->value); break;
     case EV_BLAST: { F32 x = place_unwire((U16)(e->target & 65535u)), z = place_unwire((U16)(e->target >> 16)); fx_blast(a, e->a, x, z, (F32)e->value / 100); sound_at(a, e->a == 21 ? S_ICE : e->a >= 232 && e->a <= 235 ? S_CHIME : S_BOOM, e->a == 23 ? 1 : 0.55f, x, z); break; }
     case EV_BOUNTY: note_show(a, e->source >= e->target ? C_GREEN : C_PLAIN, e->source >= e->target ? "Bounty done" : TextFormat("Bounty  %u/%u", e->source, e->target)); if (e->source >= e->target) sound_play(&a->sound, S_READY, 0.7f, 0); break;
-    case EV_RESULT: a->result.on = 1; a->result.age = 0; a->result.descent = e->a; a->result.swift = e->flags; a->result.depth = e->source; a->result.seconds = e->target; a->result.par = (U32)e->value; sound_play(&a->sound, S_HELD, 1, 0); break;
+    case EV_RESULT: a->result.on = 1; a->result.age = 0; a->result.descent = e->a; a->result.swift = e->flags; a->result.depth = e->source; a->result.seconds = e->target; a->result.par = (U32)e->value; if (a->result.swift == 2) a->records_of = 1; sound_play(&a->sound, a->result.swift == 2 ? S_LOST : S_HELD, 1, 0); break;
     case EV_TAKE: if (e->a > 100) { if (s) { Tint c = e->a == 102 ? tint(130, 210, 255) : e->a == 103 ? tint(200, 255, 210) : tint(255, 190, 100); fx_burst(f, s->x, s->y + 1.6f, s->z, 60, 6, c, SPRITE_STAR, 0.35f, 1.1f, -5); fx_mark(f, s->x, s->y, s->z, 0.5f, 11, 1.0f, c, 0); sound_at(a, e->a == 103 ? S_BIG : e->a == 102 ? S_SPLASH : S_FIRE, 0.9f, s->x, s->z); } } else if (e->a == 100) { if (s) { fx_burst(f, s->x, s->y + 0.8f, s->z, 40, 7, tint(255, 214, 120), SPRITE_STAR, 0.35f, 0.9f, -8); sound_at(a, S_CHEST, 0.9f, s->x, s->z); } } else { if (s) fx_burst(f, s->x, s->y + 0.6f, s->z, 14, 3.5f, e->a == ITEM_BLOOM ? tint(255, 130, 110) : tint(150, 230, 255), SPRITE_STAR, 0.22f, 0.7f, -4); sound_play(&a->sound, S_TAKE, 0.7f, 0); } break;
     default: break;
     }
@@ -176,6 +176,7 @@ static void actor_put(App *a, const WireBody *b, const WireTraits *t, U32 tick)
     q->newest = q->count ? (q->newest + 1u) % SAMPLES : 0; if (q->count < SAMPLES) q->count++;
     s = &q->s[q->newest]; s->tick = tick; s->x = place_unwire(b->x); s->y = (F32)b->y * 0.025f; s->z = place_unwire(b->z); s->face = (F32)b->face * TAU_F / 256; s->state = b->state; s->life = b->life; s->progress = b->progress; s->action = b->action; s->action_count = b->action_count;
 }
+#include "lamp.h"
 static void play_arrive(App *a, U32 space)
 {   /* a new place: nothing from the old one stays */
     const WireFrame *f = &a->frame; memset(a->actors, 0, sizeof a->actors); memset(a->fx.p, 0, sizeof a->fx.p); memset(a->fx.marks, 0, sizeof a->fx.marks); memset(a->fx.bolts, 0, sizeof a->fx.bolts);
@@ -186,6 +187,7 @@ static void play_arrive(App *a, U32 space)
         const Room *r = &a->scene.dig.rooms[f->watch.side == 1u ? 1 : 0]; a->cam_yaw = atan2f(room_x(r) - f->motion.x, room_z(r) - f->motion.z); a->face = a->cam_yaw; a->cam_pitch = 0.42f; memset(a->watch_hold, 0, sizeof a->watch_hold); a->panel = PANEL_NONE;
         big_show(a, WATCH_COLORS[f->watch.side % 3u], "The long watch", TextFormat("You stand for %s", WATCH_SIDES[f->watch.side % 3u])); sound_play(&a->sound, S_TIDE, 0.7f, 0); return;
     }
+    if (space && f->depth == DIG_HOLD) { a->cam_yaw = PI_F; a->face = PI_F; a->cam_pitch = 0.42f; big_show(a, C_GOLD, "The last lamp", TextFormat("Keep it burning. They come %s", hold_gates_text(f->omens[0]))); sound_play(&a->sound, S_PEAL, 0.8f, 0); return; }
     if (space) { const Room *r = &a->scene.dig.rooms[1]; a->cam_yaw = atan2f(room_x(r) - f->motion.x, room_z(r) - f->motion.z); a->cam_pitch = 0.42f; big_show(a, C_GOLD, DESCENTS[f->descent % DESCENT_COUNT].name, TextFormat("Depth %u", f->depth)); sound_play(&a->sound, S_TIDE, 0.7f, 0); }
 }
 /* Who of the friends has come, and who went to sleep */
@@ -205,7 +207,7 @@ static void play_frame(App *a, const WireFrame *f)
     a->frame = *f; a->frame_tick = f->tick; a->silence = 0;
     if (!f->self) { a->has_frame = 0; return; }
     a->has_frame = 1;
-    friends_look(a, f, first);
+    friends_look(a, f, first); hold_follow(a, f);
     if (first) { a->event_seen = f->event_count; a->said_seen = f->said_count; a->cam_yaw = PI_F; a->cam_pitch = 0.32f; a->face = PI_F; play_arrive(a, f->space); a->zone_shown = f->space ? 99 : island_zone(f->motion.x, f->motion.z); if (!f->space) big_show(a, C_GOLD, ZONES[a->zone_shown].name, ZONES[a->zone_shown].motto); }
     else if (moved) play_arrive(a, f->space);
     for (i = 0; i < BODY_MAX; i++) if (f->bodies[i].id) actor_put(a, &f->bodies[i], &f->traits[i], f->tick);
@@ -521,7 +523,7 @@ static void play_camera(App *a, F32 dt)
 static void play_stage(App *a, F32 dt)
 {
     Stage *s = &a->stage; U32 i; Fx *f = &a->fx;
-    s->count = 0;
+    s->count = 0; hold_draw_gates(a);
     for (i = 0; i < ACTOR_MAX; i++)
     {
         Actor *q = &a->actors[i]; Moves m; M34 root; F32 far; if (!q->id) continue; far = distance(q->x, q->z, a->px, a->pz); memset(&m, 0, sizeof m);
@@ -579,7 +581,7 @@ static void play_stage(App *a, F32 dt)
             break;
         }
         scene_put_simple(&a->scene, q->t.flags & TF_USED ? MORE_CHEST_OPEN : MORE_CHEST, q->x, q->y, q->z, q->face, 1.15f); if (!(q->t.flags & TF_USED)) { fx_sprite(f, q->x, q->y + 0.8f, q->z, 1.8f, tint(255, 210, 120), 0.28f, SPRITE_DOT, 0.4f, 0); if (rng01(&f->rng) < dt * 3) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.7f, 0.7f), q->y + fx_rand(f, 0.5f, 1.2f), q->z + fx_rand(f, -0.5f, 0.5f), tint(255, 226, 150), SPRITE_STAR, 0.2f, 0.9f); p->vy = 0.3f; } } q->top = q->y + 1.4f; break;
-        case KIND_BEACON: q->top = q->y + 8.5f; break;
+        case KIND_BEACON: if (a->space) hold_draw_lamp(a, q, (F32)i); else q->top = q->y + 8.5f; break;
         case KIND_STAIR: scene_put_simple(&a->scene, MORE_STAIR, q->x, q->y, q->z, q->face, 1); fx_streak(f, v3(q->x, q->y, q->z), v3(q->x, q->y + 6, q->z), 1.6f, tint(255, 224, 160), 0.4f, SPRITE_BEAM, 0.5f); scene_lamp(&a->scene, q->x, q->y + 1.5f, q->z, 9, 1.0f, 0.8f, 0.5f); q->top = q->y + 2.2f; break;
         default: break;
         }

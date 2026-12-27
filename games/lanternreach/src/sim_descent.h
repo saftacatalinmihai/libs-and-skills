@@ -2,6 +2,8 @@
 
 static Party *party_of(World *w, const Player *p) { return p->party ? &w->parties[p->party - 1u] : NULL; }
 
+static void hold_begin(World *w, U32 space);        /* sim_hold.h */
+static void hold_tick(World *w, U32 space);
 static void descent_fill(World *w, U32 space)
 {
     Place *p = &w->places[space];
@@ -115,6 +117,7 @@ static void descend_begin(World *w, Player *p, Entity *e, U32 descent, U32 depth
     place->used = 1; place->descent = (U8)descent; place->depth = (U8)depth; place->seed = seed;
     dig_build(&place->dig, seed, descent, depth);
     entry = &place->dig.rooms[0];
+    if (depth == DIG_HOLD) { place->hold = 1; place->depth = 1; depth = 0; }
     place->daily = (U8)daily;
     if (daily) daily_omens(w, place->omens);
     else for (i = 0; i < 3u; i++)
@@ -128,30 +131,35 @@ static void descend_begin(World *w, Player *p, Entity *e, U32 descent, U32 depth
     {
         Entity *m = entity_at(w, members[i]);
         Player *q = m ? player_of(w, m) : NULL;
-        F32 a = (F32)i * 1.6f;
+        F32 a = (F32)i * 1.6f, ez = room_z(entry) + (place->hold ? 6 : 0);
         if (!m || m->space || (!m->minion && !from_anywhere && dist2(m->x, m->z, e->x, e->z) > 60 * 60)) continue;
         if (!m->alive) { if (!m->minion) continue; m->alive = 1; m->health = m->health_max; m->state = 0; }
         place->size++;
         if (q)
         {
             q->seek = 0; q->return_x = m->x; q->return_z = m->z; q->untouched = 1;
-            hero_place(w, q, space, room_x(entry) + turn_sin(a), room_z(entry) + turn_cos(a));
+            hero_place(w, q, space, room_x(entry) + turn_sin(a), ez + turn_cos(a));
             m->state &= (U8)~ES_RIDE;
         }
-        else { m->space = (U16)space; m->x = room_x(entry) + turn_sin(a); m->z = room_z(entry) + turn_cos(a); m->y = 0; m->target = 0; }
+        else { m->space = (U16)space; m->x = room_x(entry) + turn_sin(a); m->z = ez + turn_cos(a); m->y = 0; m->target = 0; }
     }
     place->par = (320 + 10.0f * (F32)depth) * (descent == 3u ? 1.35f : descent == 2u ? 1.15f : 1.0f);
-    descent_fill(w, space);
+    if (place->hold) hold_begin(w, space); else descent_fill(w, space);
     spark_everyone(w, space);
 }
 
+static void record_put(WireRecord *table, WireRecord r);
 static void record_add(WireRecord *table, const Player *p, const Place *place)
 {
     WireRecord r;
-    U32 i, k;
     memset(&r, 0, sizeof r);
     text_copy(r.name, sizeof r.name, p->hero.name);
     r.class_id = p->hero.class_id; r.descent = place->descent; r.depth = place->depth; r.seconds = (U16)minf(place->seconds, 65535);
+    record_put(table, r);
+}
+static void record_put(WireRecord *table, WireRecord r)
+{
+    U32 i, k;
     for (i = 0; i < RECORDS_MAX; i++) if (!strcmp(table[i].name, r.name))
     {   /* one line for each name */
         if (table[i].depth > r.depth || (table[i].depth == r.depth && table[i].seconds <= r.seconds)) return;
@@ -169,6 +177,7 @@ static void descent_foe_died(World *w, Entity *e)
 {
     Place *p = &w->places[e->space];
     U32 i, people = 0;
+    if (p->hold) { if (!(e->flags & 2) && p->foes) p->foes--; return; }
     if (MOBS[e->type].flags & MF_BOSS) { if (p->leaders) p->leaders--; }
     else if (!(e->flags & 2) && p->foes) p->foes--;
     /* a spark at each quarter of the way, and one for a leader */
@@ -235,7 +244,7 @@ static void places_tick(World *w)
         Place *p = &w->places[s];
         if (!p->used) continue;
         if (!p->done) p->seconds += TICK_DT;
-        if (count[s]) { p->empty = 0; continue; }
+        if (count[s]) { p->empty = 0; if (p->hold) hold_tick(w, s); continue; }
         p->empty += TICK_DT;
         if (p->empty < 1) continue;     /* nobody left: the stairs move on */
         for (i = 0; i < w->live_count; i++)

@@ -96,7 +96,7 @@ static void hud_heads(App *a)
         }
         case KIND_PLAYER: { Color c = q->t.flags & TF_HOSTILE ? BAD : q->t.flags & TF_COMPANION ? rgba(176, 226, 190, 1) : rgba(160, 210, 255, 1); const char *t = q->t.title && q->t.title <= DEED_COUNT ? DEEDS[q->t.title - 1u].title : q->t.flags & TF_USED ? "traveller" : ""; c.a = (U8)(255 * fade); if (q->state & ES_DEAD) c = FAINT; if (q->life < 0.995f || q->t.flags & TF_HOSTILE) { bar(u, sx - 28, y - 5, 56, 5, q->life, 0, life_color(q)); y -= 8; } if (!name_free(u, FONT_BOLD, sx, y - 16, q->t.name)) break; if (t[0]) { Color e = c; e.a = (U8)(e.a * 0.8f); text_mid(u, FONT_SMALL, sx, y - 13, e, t); y -= 12; } if (q->t.lodge[0] && far[i] < 24) { Color e = !strcmp(q->t.lodge, a->frame.lodge.name) ? rgba(240, 200, 120, 0.9f * fade) : c; e.a = (U8)(e.a * 0.8f); text_mid(u, FONT_SMALL, sx, y - 13, e, q->t.lodge); y -= 12; } text_mid(u, FONT_BOLD, sx, y - 16, c, q->t.name); break; }
         case KIND_PERSON: { const PersonInfo *p = &PEOPLE[q->t.type % PERSON_COUNT]; U32 mark = person_mark(&a->frame, q->t.type % PERSON_COUNT); Color c = rgba(190, 240, 170, fade), e = rgba(200, 200, 180, fade * 0.85f); if (far[i] < 34 && name_free(u, FONT_BOLD, sx, y - 20, p->name)) { text_mid(u, FONT_SMALL, sx, y - 13, e, p->title); text_mid(u, FONT_BOLD, sx, y - 28, c, p->name); y -= 30; } if (mark) quest_glyph(u, sx, y - 16 - 2 * sinf(a->time * 3), clampf(26 / far[i], 0.9f, 1.7f), mark); break; }
-        case KIND_BEACON: if (a->frame.tide == TIDE_HIGH || q->life < 0.99f) { bar(u, sx - 60, y - 6, 120, 8, q->life, 0, EMBER); text_mid(u, FONT_BOLD, sx, y - 24, EMBER, TextFormat("Beacon %d%%", (int)(q->life * 100 + 0.5f))); } break;
+        case KIND_BEACON: if (!a->space && (a->frame.tide == TIDE_HIGH || q->life < 0.99f)) { bar(u, sx - 60, y - 6, 120, 8, q->life, 0, EMBER); text_mid(u, FONT_BOLD, sx, y - 24, EMBER, TextFormat("Beacon %d%%", (int)(q->life * 100 + 0.5f))); } break;
         case KIND_STAIR: text_mid(u, FONT_BOLD, sx, y - 16, EMBER, "The way up"); break;
         default: break;
         }
@@ -193,8 +193,8 @@ static void map_arrow(const Ui *u, F32 x, F32 y, F32 face, F32 s, Color c) { F32
 /* rooms seen so far, in a descent */
 static void dig_look(App *a)
 {
-    const Dig *d = &a->scene.dig; S32 x, z, cx = (S32)(a->px / DIG_CELL), cz = (S32)(a->pz / DIG_CELL), reach = d->depth ? 5 : (S32)DIG_N; if (a->seen_seed != d->seed + a->space) { memset(a->seen, 0, sizeof a->seen); a->seen_seed = d->seed + a->space; }
-    for (z = cz - reach; z <= cz + reach; z++) for (x = cx - reach; x <= cx + reach; x++) if (x >= 0 && z >= 0 && x < (S32)DIG_N && z < (S32)DIG_N && ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 28 || !d->depth)) a->seen[z][x] = 1;
+    const Dig *d = &a->scene.dig; S32 x, z, cx = (S32)(a->px / DIG_CELL), cz = (S32)(a->pz / DIG_CELL), all = !d->depth || d->depth == DIG_HOLD, reach = all ? (S32)DIG_N : 5; if (a->seen_seed != d->seed + a->space) { memset(a->seen, 0, sizeof a->seen); a->seen_seed = d->seed + a->space; }
+    for (z = cz - reach; z <= cz + reach; z++) for (x = cx - reach; x <= cx + reach; x++) if (x >= 0 && z >= 0 && x < (S32)DIG_N && z < (S32)DIG_N && ((x - cx) * (x - cx) + (z - cz) * (z - cz) < 28 || all)) a->seen[z][x] = 1;
 }
 static void dig_map(App *a, F32 cx, F32 cy, F32 r, F32 cell)
 {
@@ -228,16 +228,21 @@ static void hud_map(App *a)
     #undef SPOT
     map_arrow(u, cx, cy, a->face, 8, INK); map_arrow(u, cx, cy, a->face, 6, rgba(255, 240, 210, 1)); text_mid(u, FONT_SMALL, cx, cy - r - 1, EMBER, "N");
     if (inside(u, cx - r, cy - r, 2 * r, 2 * r)) { u->taken = 1; if (u->pressed) panel_toggle(a, PANEL_MAP); }
-    y = cy + r + 9; box_round(u, cx - 62, y - 1, 124, 34, 7, rgba(24, 19, 32, 0.6f)); text_mid(u, FONT_BOLD, cx, y, PAPER, f->watch.side ? "The long watch" : a->space ? DESCENTS[f->descent % DESCENT_COUNT].name : ZONES[island_zone(a->px, a->pz)].name); y += 17;
-    if (a->space) { text_mid(u, FONT_SMALL, cx, y, EMBER, f->watch.side ? clock_text(f->descent_seconds) : TextFormat("Depth %u", f->depth)); y += 15; } else { text_mid(u, FONT_SMALL, cx, y, FAINT, TextFormat("%02d:%02d%s", (int)hours, (int)(hours * 60) % 60, a->net == NET_SOLO ? "" : TextFormat("  ·  %u awake", f->online))); y += 15; }
+    y = cy + r + 9; box_round(u, cx - 62, y - 1, 124, 34, 7, rgba(24, 19, 32, 0.6f)); text_mid(u, FONT_BOLD, cx, y, PAPER, f->watch.side ? "The long watch" : hold_on(a) ? "The last lamp" : a->space ? DESCENTS[f->descent % DESCENT_COUNT].name : ZONES[island_zone(a->px, a->pz)].name); y += 17;
+    if (a->space) { text_mid(u, FONT_SMALL, cx, y, EMBER, f->watch.side ? clock_text(f->descent_seconds) : f->depth == DIG_HOLD ? TextFormat("Kept for %s", clock_text(f->descent_seconds)) : TextFormat("Depth %u", f->depth)); y += 15; } else { text_mid(u, FONT_SMALL, cx, y, FAINT, TextFormat("%02d:%02d%s", (int)hours, (int)(hours * 60) % 60, a->net == NET_SOLO ? "" : TextFormat("  ·  %u awake", f->online))); y += 15; }
     /* what one is here to do */
     y += 8; if (a->touch) { edge -= 124; y = 52; }       /* beside the small map: the pads are below it */
     if (f->watch.side) { watch_side_list(a, edge - 178, y); return; }
     if (a->space)
     {
-        F32 x = edge - 178; const char *t; U32 left = f->descent_par > f->descent_seconds ? f->descent_par - f->descent_seconds : 0; box_round(u, x - 10, y, 178, f->dig_done ? 30 : 62, 7, rgba(24, 19, 32, 0.7f));
+        F32 x = edge - 178; const char *t; U32 left = f->descent_par > f->descent_seconds ? f->descent_par - f->descent_seconds : 0;
+        if (hold_on(a)) y += hold_tracker(a, x, y);
+        else
+        {
+        box_round(u, x - 10, y, 178, f->dig_done ? 30 : 62, 7, rgba(24, 19, 32, 0.7f));
         if (f->dig_done) text_shadow(u, FONT_BOLD, x, y + 6, GOOD, "Done. Find the stair"); else { text_shadow(u, FONT_BOLD, x, y + 4, PAPER, TextFormat("Leaders left: %u", f->leaders_left)); text_shadow(u, FONT_TEXT, x, y + 21, FAINT, TextFormat("Foes left: %u", f->foes_left)); t = left ? TextFormat("Swift reward: %s", clock_text(left)) : "Swift reward: too late"; text_shadow(u, FONT_TEXT, x, y + 38, left > 60 ? EMBER : left ? BAD : FAINT, t); } y += f->dig_done ? 36 : 68;
         for (i = 0; i < 3u; i++) if (f->omens[i]) { const OmenInfo *o = &OMENS[f->omens[i] - 1u]; F32 h; h = 21 + text_wrap(u, FONT_SMALL, 0, 0, 160, rgba(0, 0, 0, 0), o->text); box_round(u, x - 10, y, 178, h, 7, rgba(44, 22, 40, 0.72f)); text_shadow(u, FONT_BOLD, x, y + 2, rgba(236, 150, 200, 1), o->name); text_wrap(u, FONT_SMALL, x, y + 18, 160, FAINT, o->text); y += h + 4; }
+        }
         for (i = 0, shown = 0; i < SPARK_COUNT; i++) if (f->sparks[i])
         {   /* the sparks one carries */
             F32 px = x - 10 + (F32)(shown % 6u) * 30, py = y + 2 + (F32)(shown / 6u) * 30; icon_draw(u, ICON_SPARK + i, px, py, 25, 1, 1); slot_frame(u, px, py, 25, rgba(255, 190, 90, 0.9f)); if (f->sparks[i] > 1u) text_shadow(u, FONT_BOLD, px + 16, py + 10, PAPER, TextFormat("%u", f->sparks[i]));
@@ -311,8 +316,14 @@ static void hud_middle(App *a)
     /* an invitation */
     if (f->invite_from) { static const char *const INVITE_TEXT[4] = { "%s invites you to join", "%s challenges you to a duel", "%s would like to trade", "%s invites you to their lodge" }; F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.4f; board(u, x, yy, w, 92, NULL); text_mid(u, FONT_LARGE, u->w / 2, yy + 14, PAPER, TextFormat(INVITE_TEXT[f->invite_kind & 3u], f->invite)); if (button(u, x + 24, yy + 48, 138, 30, "Accept", 1)) play_order(a, ACT_ACCEPT, 0, 0); if (button(u, x + 178, yy + 48, 138, 30, "Decline", 1)) play_order(a, ACT_DECLINE, 0, 0); }
     /* the end of a descent */
-    if (a->result.on) { F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.3f, t = a->result.age; if (t > 14) a->result.on = 0; board(u, x, yy, w, 134, NULL); text_mid(u, FONT_TITLE, u->w / 2, yy + 12, EMBER, DESCENTS[a->result.descent % DESCENT_COUNT].name); text_mid(u, FONT_LARGE, u->w / 2, yy + 44, PAPER, TextFormat("Depth %u in %s", a->result.depth, clock_text(a->result.seconds))); text_mid(u, FONT_TEXT, u->w / 2, yy + 69, a->result.swift ? GOOD : FAINT, a->result.swift ? TextFormat("Faster than %s: a richer chest", clock_text(a->result.par)) : TextFormat("Under %s earns a richer chest", clock_text(a->result.par))); text_mid(u, FONT_TEXT, u->w / 2, yy + 90, FAINT, "Open the chest, then climb the stair"); if (close_button(u, x + w - 34, yy + 4)) a->result.on = 0; }
-    if (!f->health) { Actor *m = self_of(a); F32 t = m ? m->dead : 0; text_mid(u, FONT_HUGE, u->w / 2, u->h * 0.32f, rgba(255, 150, 130, clampf(t, 0, 1)), "You have fallen"); text_mid(u, FONT_LARGE, u->w / 2, u->h * 0.32f + 50, rgba(230, 215, 205, clampf(t - 0.5f, 0, 1)), "Nothing is lost but a little time"); if (f->watch.side) text_mid(u, FONT_LARGE, u->w / 2, u->h * 0.32f + 84, EMBER, TextFormat("Up again in %u", f->watch.rise)); else if (t > 2 && button(u, u->w / 2 - 110, u->h * 0.32f + 88, 220, 40, a->space ? "Rise at the stair" : "Rise at the nearest lamp", 1)) play_order(a, ACT_RELEASE, 0, 0); }
+    if (a->result.on && a->result.swift == 2)
+    {   /* the last lamp went out */
+        F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.3f; U32 held = a->result.depth, best = a->result.par; if (a->result.age > 14) a->result.on = 0; board(u, x, yy, w, 134, NULL); text_mid(u, FONT_TITLE, u->w / 2, yy + 12, EMBER, "The last lamp is out");
+        text_mid(u, FONT_LARGE, u->w / 2, yy + 44, PAPER, TextFormat("It stood %u wave%s, %s", held, held == 1u ? "" : "s", clock_text(a->result.seconds))); text_mid(u, FONT_TEXT, u->w / 2, yy + 69, held > best ? GOOD : FAINT, held > best ? best ? TextFormat("Longer than ever: it was %u", best) : "Your first. Now you know how it goes" : TextFormat("Your best stands at %u", best));
+        text_mid(u, FONT_TEXT, u->w / 2, yy + 90, FAINT, held ? "Open the chest, then climb the stair" : "Climb the stair, and try again"); if (close_button(u, x + w - 34, yy + 4)) a->result.on = 0;
+    }
+    else if (a->result.on) { F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.3f, t = a->result.age; if (t > 14) a->result.on = 0; board(u, x, yy, w, 134, NULL); text_mid(u, FONT_TITLE, u->w / 2, yy + 12, EMBER, DESCENTS[a->result.descent % DESCENT_COUNT].name); text_mid(u, FONT_LARGE, u->w / 2, yy + 44, PAPER, TextFormat("Depth %u in %s", a->result.depth, clock_text(a->result.seconds))); text_mid(u, FONT_TEXT, u->w / 2, yy + 69, a->result.swift ? GOOD : FAINT, a->result.swift ? TextFormat("Faster than %s: a richer chest", clock_text(a->result.par)) : TextFormat("Under %s earns a richer chest", clock_text(a->result.par))); text_mid(u, FONT_TEXT, u->w / 2, yy + 90, FAINT, "Open the chest, then climb the stair"); if (close_button(u, x + w - 34, yy + 4)) a->result.on = 0; }
+    if (!f->health) { Actor *m = self_of(a); F32 t = m ? m->dead : 0; text_mid(u, FONT_HUGE, u->w / 2, u->h * 0.32f, rgba(255, 150, 130, clampf(t, 0, 1)), "You have fallen"); text_mid(u, FONT_LARGE, u->w / 2, u->h * 0.32f + 50, rgba(230, 215, 205, clampf(t - 0.5f, 0, 1)), "Nothing is lost but a little time"); if (f->watch.side) text_mid(u, FONT_LARGE, u->w / 2, u->h * 0.32f + 84, EMBER, TextFormat("Up again in %u", f->watch.rise)); else if (t > 2 && button(u, u->w / 2 - 110, u->h * 0.32f + 88, 220, 40, hold_on(a) ? "Rise. It costs the lamp light" : a->space ? "Rise at the stair" : "Rise at the nearest lamp", 1)) play_order(a, ACT_RELEASE, 0, 0); }
 }
 
 static void hud_chat(App *a)
@@ -399,7 +410,7 @@ static void hud_sparks(App *a)
         const char *t = f->spark_waiting > 1u ? TextFormat("%u sparks wait for the end of the fight", f->spark_waiting) : "A spark waits for the end of the fight"; w = text_width(u, FONT_BOLD, t) + 24; x = u->w / 2 - w / 2; y = a->touch ? 104 : u->h - 206;
         box_round(u, x, y, w, 24, 7, rgba(24, 19, 32, 0.75f)); text_mid(u, FONT_BOLD, u->w / 2, y + 3, EMBER, t); return;
     }
-    a->spark_open = 1; x = u->w / 2 - (w * 3 + 20) / 2; text_mid(u, FONT_LARGE, u->w / 2, y - 24, EMBER, f->spark_waiting > 1u ? TextFormat("Pick a spark (%u)", f->spark_waiting) : "Pick a spark");
+    a->spark_open = 1; x = u->w / 2 - (w * 3 + 20) / 2; if (a->touch) x = maxf(8, minf(x, u->w - 320 - (w * 3 + 20))); /* beside what one is here to do */ text_mid(u, FONT_LARGE, x + (w * 3 + 20) / 2, y - 24, EMBER, f->spark_waiting > 1u ? TextFormat("Pick a spark (%u)", f->spark_waiting) : "Pick a spark");
     for (i = 0; i < SPARK_CHOICES; i++, x += w + 10) if (f->spark_offer[i])
     {
         U32 s = (f->spark_offer[i] - 1u) % SPARK_COUNT; int over = inside(u, x, y, w, h); F32 dim = a->spark_wait > 0 ? 0.5f : 1;

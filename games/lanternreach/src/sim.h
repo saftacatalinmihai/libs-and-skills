@@ -72,6 +72,7 @@ typedef struct {
     U32 afterglow; U8 glow[8];          /* steps taken after the last level, and where they went, by statistic */
     U32 seen, rested;                   /* the minute of the last visit since 1970, and experience from foes that will count twice */
     char friends[FRIEND_MAX][NAME_MAX_LR];      /* sim_friend.h; no gaps */
+    U32 best_hold;                      /* waves stood at the last lamp */
 } Hero;
 CHECK_SIZE(lamplings_fit, LAMPLING_COUNT <= 20);
 
@@ -129,6 +130,7 @@ typedef struct {
     F32 seconds, par, empty;
     U32 foes, leaders, end_boss;
     U8  hit_mask, sealed, daily, offered; U32 foes_first;
+    U32 wave, rising; F32 hold_wait, hold_time; U8 hold, hold_level, fought;     /* sim_hold.h; end_boss is the lamp there */
     Watch watch;
 } Place;                                /* one running descent */
 
@@ -158,6 +160,7 @@ typedef struct World {
     U32 helpers;                        /* how many of those online the game plays */
     U32 minute;                         /* since 1970, from whoever runs the world; 0: unknown */
     U32 today, daily_seed, daily_day; WireRecord daily_records[RECORDS_MAX]; U16 daily_minutes;
+    WireRecord hold_records[RECORDS_MAX];
     Rules rules;
     U32 watch_waiting;
     U32 tick, rng, generation;

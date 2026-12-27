@@ -357,11 +357,14 @@ static void play_actors(App *a, F32 dt, F32 part)
 /* The descent and the island both push the camera in rather than let it through a wall. */
 static F32 camera_room(App *a, Vector3 at, Vector3 dir, F32 want)
 {
-    F32 t; Space s = play_space(a);
+    F32 t; Space s = play_space(a); int solid = 0;
     for (t = 0.5f; t <= want; t += 0.25f)
     {
         F32 x = at.x + dir.x * t, y = at.y + dir.y * t, z = at.z + dir.z * t;
-        if (a->space) { if (y < WALL_HIGH && (dig_solid(&a->scene.dig, x + 0.45f, z) || dig_solid(&a->scene.dig, x - 0.45f, z) || dig_solid(&a->scene.dig, x, z + 0.45f) || dig_solid(&a->scene.dig, x, z - 0.45f))) return maxf(0.6f, t - 0.45f); }
+        if (a->space)
+        {   /* walls are seen through from behind, so the eye may stand inside one, but not in the room beyond it */
+            int now = dig_solid(&a->scene.dig, x, z); if (y < WALL_HIGH && solid && (!now || !dig_solid(&a->scene.dig, x + dir.x * 0.6f, z + dir.z * 0.6f))) return maxf(0.6f, t - 0.25f); solid |= now;
+        }
         else { F32 g = island_height(a->island, x, z); if (y < g + 0.25f && t > 1.2f) return maxf(1.0f, t - 0.2f);
             { U32 cx = (U32)clampf(x / PROP_CELL, 0, PROP_CELLS - 1u), cz = (U32)clampf(z / PROP_CELL, 0, PROP_CELLS - 1u), c, i; S32 ox, oz; for (oz = -1; oz <= 1; oz++) for (ox = -1; ox <= 1; ox++) { S32 qx = (S32)cx + ox, qz = (S32)cz + oz; if (qx < 0 || qz < 0 || qx >= (S32)PROP_CELLS || qz >= (S32)PROP_CELLS) continue; c = (U32)qz * PROP_CELLS + (U32)qx; for (i = a->island->cell_first[c]; i < a->island->cell_first[c + 1u]; i++) { const Prop *p = &a->island->props[i]; F32 hx, hz, dx, dz, lx, lz, high; if (p->kind == PROP_HOUSE) high = 6.4f; else if (p->kind == PROP_TOWER) high = 60; else if (p->kind == PROP_BELLTOWER) high = 16; else if (p->kind == PROP_ROCK || p->kind == PROP_SLAG) high = 1.7f; else continue; dx = x - p->x; dz = z - p->z; high *= p->scale; if (y > p->y + high) continue; if (p->kind == PROP_HOUSE) { hx = PROP_BOX[p->kind][0] * p->scale + 0.3f; hz = PROP_BOX[p->kind][1] * p->scale + 0.3f; lx = dx * cosf(p->yaw) - dz * sinf(p->yaw); lz = dx * sinf(p->yaw) + dz * cosf(p->yaw); { F32 up = (y - p->y) / high; if (up > 0.5f) hx *= 1.25f - (up - 0.5f) * 2.2f; } if (fabsf(lx) < hx && fabsf(lz) < hz) return maxf(0.6f, t - 0.4f); } else if (dx * dx + dz * dz < powf(PROP_RADIUS[p->kind] * p->scale + 0.25f, 2)) return maxf(0.6f, t - 0.4f); } } } }
     }
@@ -369,13 +372,15 @@ static F32 camera_room(App *a, Vector3 at, Vector3 dir, F32 want)
 }
 static void play_camera(App *a, F32 dt)
 {
-    F32 want = a->cam_dist, room, k, high; Vector3 at, dir; Actor *m = self_of(a);
+    F32 want = a->cam_dist, room, k, high, pitch; Vector3 at, dir; Actor *m = self_of(a);
     a->looked = maxf(0, a->looked - dt);
     /* on touch and when running with the camera left alone, it drifts behind the runner */
     if (a->moving && a->looked <= 0 && !a->drag && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) < 2.4f && fabsf(angle_wrap(a->walk_yaw - a->cam_yaw)) > 0.05f) a->cam_yaw = angle_wrap(a->cam_yaw + clampf(angle_wrap(a->walk_yaw - a->cam_yaw), -1, 1) * dt * (a->touch ? 1.1f : 0.55f));
     a->cam_y = mixf(a->cam_y, a->py, 1 - exp2f(-dt / (a->motion.on_ground ? 0.045f : 0.12f))); if (fabsf(a->cam_y - a->py) > 3) a->cam_y = a->py + clampf(a->cam_y - a->py, -3, 3);
     high = a->tune.camera_height + (m && m->state & ES_RIDE ? 0.9f : 0) - (m && m->state & ES_DEAD ? 0.7f : 0); at = v3(a->px, a->cam_y + high, a->pz);
-    dir = v3(-sinf(a->cam_yaw) * cosf(a->cam_pitch), sinf(a->cam_pitch), -cosf(a->cam_yaw) * cosf(a->cam_pitch)); room = camera_room(a, at, dir, want); if (a->space) room = minf(room, 13);
+    /* with a wall or a hillside close behind, look down from higher up instead of crawling into the hero's back */
+    { F32 lift, best = 0, most = -1, enough = minf(want, 4.5f); room = 0; for (lift = 0; lift < 1.01f && a->cam_pitch + lift < 1.3f; lift += 0.2f) { F32 p = a->cam_pitch + lift, r = camera_room(a, at, v3(-sinf(a->cam_yaw) * cosf(p), sinf(p), -cosf(a->cam_yaw) * cosf(p)), want); if (r > most + 0.4f) { most = r; best = lift; } if (r >= enough) break; } a->cam_lift = mixf(a->cam_lift, best, 1 - exp2f(-dt / (best > a->cam_lift ? 0.07f : 0.25f))); }
+    pitch = a->cam_pitch + a->cam_lift; dir = v3(-sinf(a->cam_yaw) * cosf(pitch), sinf(pitch), -cosf(a->cam_yaw) * cosf(pitch)); room = camera_room(a, at, dir, want); if (a->space) room = minf(room, 13);
     a->cam_now = room < a->cam_now ? mixf(a->cam_now, room, 1 - exp2f(-dt / 0.03f)) : mixf(a->cam_now, room, 1 - exp2f(-dt / 0.22f)); if (a->cam_now > room + 0.5f) a->cam_now = room + 0.5f;
     a->eye = v3(at.x + dir.x * a->cam_now, at.y + dir.y * a->cam_now, at.z + dir.z * a->cam_now); if (!a->space) a->eye.y = maxf(a->eye.y, maxf(island_height(a->island, a->eye.x, a->eye.z), 0) + 0.35f); else a->eye.y = maxf(a->eye.y, 0.3f);
     a->shake = maxf(0, a->shake - dt * (0.6f + a->shake * 3)); k = a->shake * a->shake * 0.9f * a->tune.shake; a->eye.x += k * sinf(a->time * 61); a->eye.y += k * sinf(a->time * 73 + 1); at.x += k * 0.4f * sinf(a->time * 57 + 2); a->look_at = at;

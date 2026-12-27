@@ -109,7 +109,7 @@ static void hud_self(App *a)
 }
 static void hud_target(App *a)
 {
-    Ui *u = &a->ui; Actor *t = actor_find(a, a->target); F32 w = a->touch ? 196 : 236, x = u->w / 2 - w / 2, y = 12; const char *name; Color c; if (!t || t->id == a->frame.self) return;
+    Ui *u = &a->ui; Actor *t = actor_find(a, a->target); F32 w = a->touch ? 196 : 236, x = u->w / 2 - w / 2, y = a->touch ? 50 : 12; const char *name; Color c; if (!t || t->id == a->frame.self) return;
     if (a->foe_ghost_id != t->id) { a->foe_ghost_id = t->id; a->foe_ghost = t->life; } a->foe_ghost = t->life > a->foe_ghost ? t->life : maxf(t->life, a->foe_ghost - a->dt * 0.4f);
     name = actor_name(t); c = foe_is(t) ? rgba(255, 196, 180, 1) : rgba(190, 236, 190, 1);
     box_round(u, x, y, w, 46, 8, rgba(24, 19, 32, 0.8f)); if (t->t.flags & (TF_ELITE | TF_BOSS | TF_WORLD)) box_line(u, x, y, w, 46, 8, 1.6f, t->t.flags & (TF_BOSS | TF_WORLD) ? EMBER : rgba(200, 204, 220, 1));
@@ -124,7 +124,7 @@ static void hud_target(App *a)
 static void sweep(const Ui *u, F32 x, F32 y, F32 s, F32 part)
 {   /* a dark clock hand over a slot */
     U32 i; F32 cx = x + s / 2, cy = y + s / 2, px = cx, py = y; Color c = rgba(10, 8, 18, 0.72f); part = clampf(part, 0, 1);
-    for (i = 1; i <= 24u; i++) { F32 t = 1 - part + part * (F32)i / 24, ang = t * TAU_F, dx = sinf(ang), dy = -cosf(ang), k = 0.5f * s / maxf(fabsf(dx), fabsf(dy)), qx = cx + dx * k, qy = cy + dy * k; if (i == 1u) { F32 t0 = 1 - part, a0 = t0 * TAU_F, ex = sinf(a0), ey = -cosf(a0), k0 = 0.5f * s / maxf(fabsf(ex), fabsf(ey)); px = cx + ex * k0; py = cy + ey * k0; } DrawTriangle((Vector2){ cx * u->scale, cy * u->scale }, (Vector2){ qx * u->scale, qy * u->scale }, (Vector2){ px * u->scale, py * u->scale }, c); DrawTriangle((Vector2){ cx * u->scale, cy * u->scale }, (Vector2){ px * u->scale, py * u->scale }, (Vector2){ qx * u->scale, qy * u->scale }, c); px = qx; py = qy; }
+    for (i = 1; i <= 24u; i++) { F32 t = 1 - part + part * (F32)i / 24, ang = t * TAU_F, dx = sinf(ang), dy = -cosf(ang), k = 0.5f * s / (u->round ? 1 : maxf(fabsf(dx), fabsf(dy))), qx = cx + dx * k, qy = cy + dy * k; if (i == 1u) { F32 t0 = 1 - part, a0 = t0 * TAU_F, ex = sinf(a0), ey = -cosf(a0), k0 = 0.5f * s / (u->round ? 1 : maxf(fabsf(ex), fabsf(ey))); px = cx + ex * k0; py = cy + ey * k0; } DrawTriangle((Vector2){ cx * u->scale, cy * u->scale }, (Vector2){ qx * u->scale, qy * u->scale }, (Vector2){ px * u->scale, py * u->scale }, c); DrawTriangle((Vector2){ cx * u->scale, cy * u->scale }, (Vector2){ px * u->scale, py * u->scale }, (Vector2){ qx * u->scale, qy * u->scale }, c); px = qx; py = qy; }
 }
 static const char *ability_text(const App *a, U32 index)
 {
@@ -133,11 +133,11 @@ static const char *ability_text(const App *a, U32 index)
     if (q->cost > 0) n += (U32)snprintf(t + n, sizeof t - n, "\nCosts %d %s", (int)q->cost, c->resource); if (q->cooldown > 0) n += (U32)snprintf(t + n, sizeof t - n, "\nReady again after %d seconds", (int)q->cooldown); if (q->cast > 0) n += (U32)snprintf(t + n, sizeof t - n, "\nTakes %.1f seconds to cast", q->cast); if (q->level > a->frame.level) snprintf(t + n, sizeof t - n, "\nLearned at level %u", q->level); return t;
 }
 /* One slot of the bar. Returns 1 when pressed. */
-static int ability_slot(App *a, U32 slot, F32 x, F32 y, F32 s, const char *key, int round)
+static int ability_slot(App *a, U32 slot, F32 x, F32 y, F32 s, const char *key)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 index = f->class_id * ABILITY_SLOTS + slot; const AbilityInfo *q = &ABILITIES[index]; int known = f->level >= q->level, poor = (F32)f->resource / 10 < q->cost || (q->flags & AF_SPEND && !f->charges), over = inside(u, x, y, s, s); F32 cd = a->cooldown_shown[slot], gcd = q->flags & AF_NO_GCD ? 0 : a->wait_shown, light = known ? (poor ? 0.45f : 1) : 0.25f; Color edge = rgba(120, 96, 76, 1); (void)round;
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 index = f->class_id * ABILITY_SLOTS + slot; const AbilityInfo *q = &ABILITIES[index]; int known = f->level >= q->level, poor = (F32)f->resource / 10 < q->cost || (q->flags & AF_SPEND && !f->charges), over = inside(u, x, y, s, s); F32 cd = a->cooldown_shown[slot], gcd = q->flags & AF_NO_GCD ? 0 : a->wait_shown, light = known ? (poor ? 0.45f : 1) : 0.25f; Color edge = rgba(120, 96, 76, 1);
     Actor *t = actor_find(a, a->target); int far = known && t && foe_is(t) && (q->shape == SHAPE_FOE || q->shape == SHAPE_BOLT || q->shape == SHAPE_LEAP) && distance(a->px, a->pz, t->x, t->z) > q->range + (F32)t->t.size * 0.07f + 0.9f;
-    icon_draw(u, index, x, y, s, light, 1); if (far) box(u, x, y, s, s, rgba(150, 20, 16, 0.38f)); if (known) { if (cd > 0.05f && cd >= gcd) { sweep(u, x, y, s, cd / maxf(q->cooldown, cd)); if (cd > 1) text_mid(u, FONT_LARGE, x + s / 2, y + s / 2 - 12, WHITE, TextFormat("%d", (int)ceilf(cd))); } else if (gcd > 0.02f) sweep(u, x, y, s, gcd); }
+    icon_draw(u, index, x, y, s, light, 1); if (far) { if (u->round) disc(u, x + s / 2, y + s / 2, s / 2, rgba(150, 20, 16, 0.38f)); else box(u, x, y, s, s, rgba(150, 20, 16, 0.38f)); } if (known) { if (cd > 0.05f && cd >= gcd) { sweep(u, x, y, s, cd / maxf(q->cooldown, cd)); if (cd > 1) text_mid(u, FONT_LARGE, x + s / 2, y + s / 2 - 12, WHITE, TextFormat("%d", (int)ceilf(cd))); } else if (gcd > 0.02f) sweep(u, x, y, s, gcd); }
     if (known && q->flags & AF_SPEND && f->charges >= 4u && !poor) edge = rgba(255, (U32)(200 + 50 * sinf(a->time * 8)), 110, 1); if (over) edge = PAPER; if (slot == 0 && a->auto_attack) edge = rgba(255, 90, 70, 1); slot_frame(u, x, y, s, edge);
     if (!known) text_mid(u, FONT_BOLD, x + s / 2, y + s / 2 - 9, FAINT, TextFormat("%u", q->level)); if (key) text_shadow(u, FONT_SMALL, x + 4, y + 1, PAPER, key);
     if (over && !a->touch) { u->taken = 1; tip_set(u, x + s / 2, y - 6, q->name, CLASSES[f->class_id].color, ability_text(a, index)); if (u->pressed) return 1; } return 0;
@@ -146,7 +146,7 @@ static void hud_bar(App *a)
 {
     static const char *const KEYS[ABILITY_SLOTS] = { "1", "2", "3", "4", "5", "6", "7", "8" }; Ui *u = &a->ui; const WireFrame *f = &a->frame; const ClassInfo *c = &CLASSES[f->class_id % CLASS_COUNT]; F32 s = 46, gap = 5, w = 8 * s + 7 * gap, x = u->w / 2 - (w + 2 * (s + gap) + 8) / 2, y = u->h - s - 22; U32 i, tonics = 0; F32 cx;
     box_round(u, x - 9, y - 8, w + 2 * (s + gap) + 26, s + 16, 9, rgba(24, 19, 32, 0.74f));
-    for (i = 0; i < ABILITY_SLOTS; i++) if (ability_slot(a, i, x + (F32)i * (s + gap), y, s, KEYS[i], 0)) play_cast(a, i, 1);
+    for (i = 0; i < ABILITY_SLOTS; i++) if (ability_slot(a, i, x + (F32)i * (s + gap), y, s, KEYS[i])) play_cast(a, i, 1);
     /* tonic and stag */
     cx = x + w + gap + 8; for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) tonics += f->bag[i].count;
     icon_draw(u, ICON_GOODS, cx, y, s, tonics ? 1 : 0.35f, 1); if (f->tonic_wait) sweep(u, cx, y, s, (F32)f->tonic_wait / 200); slot_frame(u, cx, y, s, rgba(120, 96, 76, 1)); text_shadow(u, FONT_SMALL, cx + 4, y + 1, PAPER, "Q"); text_right(u, FONT_BOLD, cx + s - 4, y + s - 18, PAPER, TextFormat("%u", tonics));
@@ -282,13 +282,14 @@ static void pads_place(const App *a, Pad p[PADS])
 }
 static void hud_pads(App *a)
 {
-    Pad p[PADS]; Ui *u = &a->ui; U32 i, k; const WireFrame *f = &a->frame; pads_place(a, p);
+    Pad p[PADS]; Ui *u = &a->ui; U32 i, k; const WireFrame *f = &a->frame; pads_place(a, p); u->round = 1;
     for (i = 0; i < PADS; i++)
     {
-        F32 s = p[i].r * 1.72f, x = p[i].x - s / 2, y = p[i].y - s / 2; int held = 0; for (k = 0; k < 8u; k++) if (a->fingers[k].live && a->fingers[k].role == 10 + (int)i) held = 1; if (i < 8u && f->level < ABILITIES[f->class_id * ABILITY_SLOTS + i].level && i > 3u) continue; if (i == 12u && !f->rides) continue;
-        disc(u, p[i].x, p[i].y, p[i].r + 3, rgba(20, 15, 28, 0.55f)); if (i < 8u) ability_slot(a, i, x, y, s, NULL, 1); else if (i == 10u) { U32 n = 0; for (k = 0; k < BAG_MAX; k++) if (f->bag[k].kind == ITEM_TONIC) n += f->bag[k].count; icon_draw(u, ICON_GOODS, x, y, s, n ? 1 : 0.4f, 1); if (f->tonic_wait) sweep(u, x, y, s, (F32)f->tonic_wait / 200); text_right(u, FONT_SMALL, x + s, y + s - 14, PAPER, TextFormat("%u", n)); } else if (i == 11u) { icon_draw(u, ICON_AURA + AURA_MARK, x, y, s, 1, 1); } else { icon_draw(u, ICON_MISC + (i == 8u ? MISC_ROLL : i == 9u ? MISC_JUMP : MISC_STAG), x, y, s, 1, 1); if (i == 8u && a->motion.roll_wait > 0) sweep(u, x, y, s, a->motion.roll_wait / ROLL_WAIT); }
+        F32 s = p[i].r * 2.0f, x = p[i].x - s / 2, y = p[i].y - s / 2; int held = 0; for (k = 0; k < 8u; k++) if (a->fingers[k].live && a->fingers[k].role == 10 + (int)i) held = 1; if (i < 8u && f->level < ABILITIES[f->class_id * ABILITY_SLOTS + i].level && i > 3u) continue; if (i == 12u && !f->rides) continue;
+        disc(u, p[i].x, p[i].y, p[i].r + 3, rgba(20, 15, 28, 0.55f)); if (i < 8u) ability_slot(a, i, x, y, s, NULL); else if (i == 10u) { U32 n = 0; for (k = 0; k < BAG_MAX; k++) if (f->bag[k].kind == ITEM_TONIC) n += f->bag[k].count; icon_draw(u, ICON_GOODS, x, y, s, n ? 1 : 0.4f, 1); if (f->tonic_wait) sweep(u, x, y, s, (F32)f->tonic_wait / 200); text_right(u, FONT_SMALL, x + s, y + s - 14, PAPER, TextFormat("%u", n)); } else if (i == 11u) { icon_draw(u, ICON_AURA + AURA_MARK, x, y, s, 1, 1); } else { icon_draw(u, ICON_MISC + (i == 8u ? MISC_ROLL : i == 9u ? MISC_JUMP : MISC_STAG), x, y, s, 1, 1); if (i == 8u && a->motion.roll_wait > 0) sweep(u, x, y, s, a->motion.roll_wait / ROLL_WAIT); }
         ring(u, p[i].x, p[i].y, p[i].r + 1, p[i].r + 3, 0, 360, held ? EMBER : rgba(170, 140, 110, 0.8f));
     }
+    u->round = 0;
     for (k = 0; k < 8u; k++) if (a->fingers[k].live && a->fingers[k].role == 1) { Finger *q = &a->fingers[k]; ring(u, q->start_x, q->start_y, 46, 49, 0, 360, rgba(240, 226, 200, 0.5f)); disc(u, q->start_x + a->stick_x * 40, q->start_y - a->stick_y * 40, 21, rgba(240, 226, 200, 0.45f)); }
     for (k = 0; k < 8u; k++) if (a->fingers[k].live && a->fingers[k].role == 1) return; ring(u, 86, u->h - 86, 46, 48, 0, 360, rgba(240, 226, 200, 0.25f)); disc(u, 86, u->h - 86, 18, rgba(240, 226, 200, 0.18f));
 }

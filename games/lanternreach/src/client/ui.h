@@ -230,10 +230,21 @@ static void icons_paint(Ui *u)
 static void icon_draw(const Ui *u, U32 icon, F32 x, F32 y, F32 size, F32 light, F32 alpha)
 {
     U8 l = (U8)(clampf(light, 0, 1) * 255); Color c = { l, l, l, (U8)(alpha * 255) };
+    if (u->round)
+    {
+        F32 tx = (F32)(icon % ICON_COLUMNS) * ICON_SIZE, ty = (F32)(icon / ICON_COLUMNS) * ICON_SIZE, tw = (F32)u->icons.width, th = (F32)u->icons.height, r = size / 2; U32 i, k;
+        rlSetTexture(u->icons.id); rlBegin(RL_QUADS); rlColor4ub(c.r, c.g, c.b, c.a);
+        for (i = 0; i < 32u; i++)
+        {
+            F32 a0 = (F32)i / 32 * TAU_F, a1 = (F32)(i + 1u) / 32 * TAU_F, at[4][2] = { { 0, 0 }, { sinf(a0), cosf(a0) }, { sinf(a1), cosf(a1) }, { sinf(a1), cosf(a1) } };
+            for (k = 0; k < 4u; k++) { rlTexCoord2f((tx + ICON_SIZE * (0.5f + 0.47f * at[k][0])) / tw, (ty + ICON_SIZE * (0.5f + 0.47f * at[k][1])) / th); rlVertex2f((x + r + at[k][0] * r) * u->scale, (y + r + at[k][1] * r) * u->scale); }
+        }
+        rlEnd(); rlSetTexture(0); return;
+    }
     DrawTexturePro(u->icons, (Rectangle){ (F32)(icon % ICON_COLUMNS) * ICON_SIZE + 1, (F32)(icon / ICON_COLUMNS) * ICON_SIZE + 1, ICON_SIZE - 2, ICON_SIZE - 2 }, (Rectangle){ x * u->scale, y * u->scale, size * u->scale, size * u->scale }, (Vector2){ 0, 0 }, 0, c);
 }
 /* A square well with a frame. */
-static void slot_frame(const Ui *u, F32 x, F32 y, F32 size, Color edge) { box_line(u, x, y, size, size, 4, 1.6f, edge); }
+static void slot_frame(const Ui *u, F32 x, F32 y, F32 size, Color edge) { if (u->round) ring(u, x + size / 2, y + size / 2, size / 2 - 0.5f, size / 2 + 1.5f, 0, 360, edge); else box_line(u, x, y, size, size, 4, 1.6f, edge); }
 
 /* ---- equipment is photographed once from its own model ---- */
 #define ITEM_PICTURES (CLASS_COUNT + (SLOT_COUNT - 1u) * RARE_COUNT)

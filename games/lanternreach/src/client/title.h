@@ -13,7 +13,7 @@ static void title_enter(App *a, U32 slot, int shared)
     if (!net_open(a, shared ? a->settings.server : "")) return;
     memcpy(a->link.me.token, c->token, 16); memcpy(a->link.me.name, c->name, NAME_MAX_LR); a->link.me.class_id = c->class_id; memcpy(a->link.me.look, c->look, 4);
     a->slot = slot; a->mode = MODE_PLAY; a->panel = PANEL_NONE; a->hint = 0; a->hint_time = 0; a->chat_count = 0; a->big_time = 0; a->fade = 1; a->has_frame = 0; memset(a->notes, 0, sizeof a->notes); memset(a->loot, 0, sizeof a->loot);
-    chat_add(a, "", C_GREY, "Welcome. Press F5 for the keys, Enter to talk."); sound_play(&a->sound, S_DONE, 0.6f, 0);
+    chat_add(a, "", C_GREY, a->touch ? "Welcome. Help lies behind the button with three lines." : "Welcome. Press F5 for the keys, Enter to talk."); sound_play(&a->sound, S_DONE, 0.6f, 0);
 }
 static int text_field(App *a, F32 x, F32 y, F32 w, char *text, U32 capacity, int active)
 {

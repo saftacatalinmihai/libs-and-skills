@@ -11,6 +11,8 @@ typedef struct {
     F32 last_x, last_z, side, goal_x, goal_z;
     int has_goal, hired, want_descend, no_quests;
     U32 joined;
+    /* in somebody's company: walk in their steps, which also finds the way through a descent */
+    U32 friend_id, friend_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
 } Bot;
 
 static void bot_init(Bot *b, U32 seed)
@@ -51,12 +53,40 @@ static int bot_warned(const WireFrame *f, F32 x, F32 z, F32 *away)
     return 0;
 }
 
+static U32 bot_zone(const WireFrame *f, F32 x, F32 z)
+{   /* the zone whose middle is nearest; good enough to choose a beacon */
+    U32 i, best = 0; F32 d, near = 1e12f; (void)f;
+    for (i = 0; i < ZONE_COUNT; i++) { d = dist2(x, z, ZONES[i].x, ZONES[i].z); if (d < near) { near = d; best = i; } }
+    return best;
+}
+static F32 bot_follow(Bot *b, const WireFrame *f, F32 x, F32 z, F32 *go_x, F32 *go_z, U32 *foe, int *lost)
+{   /* returns how far away the friend is, or -1 without one */
+    U32 i, last; const WireMate *m = NULL; F32 fx, fz, d; const WireTraits *t = NULL; const WireBody *o;
+    if (!b->friend_id || f->is_leader) return -1;
+    for (i = 0; i < PARTY_MAX - 1u; i++) if (f->mates[i].id == b->friend_id) m = &f->mates[i];
+    if (!m) return -1;
+    if (!m->space_same) { *lost = 1; return -1; }
+    fx = place_unwire(m->x); fz = place_unwire(m->z); d = distance(x, z, fx, fz);
+    if (b->trail_space != f->space || d < 4) { b->trail_space = f->space; b->trail_count = 0; }
+    last = (b->trail_first + b->trail_count + 23u) % 24u;
+    if (!b->trail_count || dist2(b->trail[last][0], b->trail[last][1], fx, fz) > 2.5f)
+    {
+        if (b->trail_count == 24u) { b->trail_first = (b->trail_first + 1u) % 24u; b->trail_count--; }
+        last = (b->trail_first + b->trail_count++) % 24u; b->trail[last][0] = fx; b->trail[last][1] = fz;
+    }
+    while (b->trail_count > 1u && dist2(b->trail[b->trail_first][0], b->trail[b->trail_first][1], x, z) < 2.6f) { b->trail_first = (b->trail_first + 1u) % 24u; b->trail_count--; }
+    *go_x = b->trail[b->trail_first][0]; *go_z = b->trail[b->trail_first][1];
+    o = bot_body(f, b->friend_id, &t);
+    if (o && o->state & ES_FIGHT && t->target) { const WireTraits *q = NULL; const WireBody *e = bot_body(f, t->target, &q); if (e && q->kind == KIND_MOB && !(e->state & ES_DEAD)) *foe = t->target; }
+    return d;
+}
+
 /* Fills b->in for one tick. */
 static void bot_think(Bot *b, const WireFrame *f)
 {
     MoveInput m;
     F32 x = f->motion.x, z = f->motion.z, go_x = x, go_z = z, best = 1e9f, away, stop = 0.8f;
-    U32 i, foe = 0, want_mob = 255, base = f->class_id * ABILITY_SLOTS, k;
+    U32 i, foe = 0, want_mob = 255, base = f->class_id * ABILITY_SLOTS, k, helped = 0; F32 friend_far; int lost = 0;
     const WireBody *tb; const WireTraits *tt = NULL;
     int moving = 0;
     b->tick++;
@@ -74,8 +104,18 @@ static void bot_think(Bot *b, const WireFrame *f)
     }
     if (f->health * 10u < f->health_max * 4u && !f->tonic_wait && b->tick % 15u == 0) for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) { bot_order(b, ACT_USE, i, 0); break; }
 
-    /* what to do: errands first */
-    if (!f->space)
+    if (f->invite_from) { if (++b->friend_wait > 24u) { b->friend_wait = 0; if (!f->invite_kind) b->friend_id = f->invite_from; bot_order(b, ACT_ACCEPT, 0, 0); } } else b->friend_wait = 0;
+    friend_far = bot_follow(b, f, x, z, &go_x, &go_z, &helped, &lost);
+    if (lost && f->space && b->tick % 40u == 0) bot_order(b, ACT_EXIT, 0, 0);
+    /* what to do: a friend's plans, then the beacon when the fog is in, then errands */
+    if (friend_far >= 0) { moving = friend_far > 4.5f; stop = 1; if (f->tide == TIDE_HIGH && !f->space) want_mob = 252; }
+    else if (!f->space && f->tide == TIDE_HIGH && f->beacon_life[bot_zone(f, x, z)] && f->level + 2u >= ZONES[bot_zone(f, x, z)].level_lo)
+    {
+        static const U8 AT[ZONE_COUNT] = { AT_BEACON_MOOR, AT_BEACON_THISTLE, AT_BEACON_SALT, AT_BEACON_BELFRY, AT_BEACON_CINDER };
+        const PlaceInfo *place = &PLACES[AT[bot_zone(f, x, z)]]; F32 a = (F32)(b->state * 7u % 13u) * 0.48f;
+        go_x = place->x + turn_sin(a) * 9; go_z = place->z + turn_cos(a) * 9; stop = 3; want_mob = 252; moving = dist2(x, z, go_x, go_z) > stop * stop;
+    }
+    else if (!f->space)
     {
         int found = 0; U32 q;
         for (i = 0; i < QUEST_SLOTS && !found; i++) if (f->quests[i].id && (f->quests[i].state & QS_READY))
@@ -141,13 +181,16 @@ static void bot_think(Bot *b, const WireFrame *f)
         if (t->kind == KIND_LOOT && d < 14 && !foe && !(f->self_state & ES_FIGHT)) { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = 1; stop = 0.5f; }
         if (t->kind == KIND_NODE && want_mob == 254u && d < 40 && !(f->self_state & ES_FIGHT))
         { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = d > 3; if (d < 5 && b->tick % 20u == 0) bot_order(b, ACT_INTERACT, 0, o->id); }
+        if (t->kind == KIND_PLAYER && t->flags & TF_HOSTILE) { best = -100; foe = o->id; continue; }     /* a duel */
         if (t->kind != KIND_MOB) continue;
-        if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;
+        if (o->id == helped) d -= 40;
+        else if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;
+        else if (friend_far >= 0 && !(want_mob == 252u && d < 14)) continue;
         else if (f->space) { if (d > 12) continue; }
-        else if (!(want_mob == t->type || (want_mob == 253u && t->level <= f->level + 1u)) || (t->flags & (TF_USED | TF_ELITE | TF_GLEAM)) || t->level > f->level + 3u || d > 38) continue;
+        else if (!(want_mob == t->type || (want_mob == 253u && t->level <= f->level + 1u) || (want_mob == 252u && MOBS[t->type % MOB_COUNT].flags & MF_HUSH)) || (t->flags & (TF_USED | TF_ELITE | TF_GLEAM)) || t->level > f->level + 3u || d > 38) continue;
         if (d < best) { best = d; foe = o->id; }
     }
-    if (foe && (f->self_state & ES_RIDE)) foe = 0;
+    if (foe && (f->self_state & ES_RIDE) && friend_far < 0) foe = 0;
     b->in.target = foe;
     tb = bot_body(f, foe, &tt);
     if (tb)
@@ -162,7 +205,7 @@ static void bot_think(Bot *b, const WireFrame *f)
                 const AbilityInfo *a = &ABILITIES[base + slot];
                 if (f->level < a->level || f->cooldown[slot] || f->resource < a->cost * 10) continue;
                 if ((a->flags & AF_SPEND) && f->charges < 4u) continue;
-                if ((a->flags & AF_TAUNT) || (a->flags & AF_FORWARD) || a->shape == SHAPE_PARTY) continue;
+                if ((a->flags & AF_TAUNT) || (a->flags & AF_FORWARD) || (a->shape == SHAPE_PARTY && friend_far < 0)) continue;
                 if (a->shape == SHAPE_FRIEND) { if (f->health * 10u > f->health_max * 6u) continue; }
                 else if (a->shape == SHAPE_SELF) { if (f->health * 10u > f->health_max * 7u) continue; }
                 else if (a->shape == SHAPE_AROUND) { if (d > a->radius) continue; }
@@ -171,8 +214,8 @@ static void bot_think(Bot *b, const WireFrame *f)
                 break;
             }
     }
-    else if (!f->space && f->rides && !(f->self_state & (ES_RIDE | ES_FIGHT)) && dist2(x, z, go_x, go_z) > 80 * 80 && b->tick % 60u == 0) bot_order(b, ACT_RIDE, 0, 0);
-    else if ((f->self_state & ES_RIDE) && (dist2(x, z, go_x, go_z) < 45 * 45) && b->tick % 30u == 0) bot_order(b, ACT_RIDE, 0, 0);
+    else if (!f->space && f->rides && !(f->self_state & (ES_RIDE | ES_FIGHT)) && (friend_far >= 0 ? friend_far > 30 : dist2(x, z, go_x, go_z) > 80 * 80) && b->tick % 60u == 0) bot_order(b, ACT_RIDE, 0, 0);
+    else if ((f->self_state & ES_RIDE) && (friend_far >= 0 ? friend_far < 12 : dist2(x, z, go_x, go_z) < 45 * 45) && b->tick % 30u == 0) bot_order(b, ACT_RIDE, 0, 0);
 
     if (moving)
     {

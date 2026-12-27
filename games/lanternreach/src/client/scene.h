@@ -303,8 +303,8 @@ static void scene_light(Scene *s, View *v, F32 x, F32 z, F32 day, F32 hush, F32 
     v->night = 1.0f - stepf(0.23f, 0.29f, day) * (1.0f - stepf(0.73f, 0.80f, day));
     for (k = 0; k < 3u; k++)
     {
-        static const F32 pale[5][3] = { { 0.50f, 0.54f, 0.62f }, { 0.44f, 0.47f, 0.54f }, { 0.22f, 0.23f, 0.27f }, { 0.52f, 0.55f, 0.61f }, { 0.40f, 0.43f, 0.50f } }; F32 h = s->hush * 0.85f;
-        F32 day_part = 1.0f - 0.45f * v->night;
+        static const F32 pale[5][3] = { { 0.60f, 0.82f, 0.90f }, { 0.44f, 0.62f, 0.76f }, { 0.27f, 0.31f, 0.36f }, { 0.40f, 0.57f, 0.66f }, { 0.22f, 0.31f, 0.44f } }; F32 h = s->hush * 0.85f;
+        F32 day_part = 1.0f - 0.35f * v->night;
         v->sun_color[k] = mixf(mixf(a->sun[k], b->sun[k], t) * mixf(1, tint[k], 0.35f) * dim, pale[0][k], h); v->sky_color[k] = mixf(mixf(a->sky[k], b->sky[k], t) * tint[k] * (0.6f + 0.4f * dim), pale[1][k] * day_part, h);
         v->earth_color[k] = mixf(mixf(a->earth[k], b->earth[k], t) * tint[k], pale[2][k], h); v->fog_color[k] = mixf(mixf(a->fog[k], b->fog[k], t) * mixf(1, tint[k], 0.9f) * (0.55f + 0.45f * dim), pale[3][k] * day_part, h); v->zenith[k] = mixf(mixf(a->zenith[k], b->zenith[k], t) * mixf(1, tint[k], 0.7f), pale[4][k] * day_part, h);
     }

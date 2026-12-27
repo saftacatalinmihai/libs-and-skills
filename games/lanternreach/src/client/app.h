@@ -18,6 +18,7 @@ typedef struct {
 
 /* ---- effects ---- */
 enum { SPRITE_DOT, SPRITE_SPARK, SPRITE_RING, SPRITE_FLAME, SPRITE_BEAM, SPRITE_STAR, SPRITE_SMOKE };
+static const U8 BEACON_PLACE[ZONE_COUNT] = { AT_BEACON_MOOR, AT_BEACON_THISTLE, AT_BEACON_SALT, AT_BEACON_BELFRY, AT_BEACON_CINDER };
 typedef struct { F32 x, y, z, size, sx, sy, sz, spin; U8 color[4], kind[4]; } Sprite;
 CHECK_SIZE(sprite_is_forty_bytes, sizeof(Sprite) == 40);
 typedef struct { F32 x, y, z; F32 inside[4]; U8 color[4]; } DecalVert;

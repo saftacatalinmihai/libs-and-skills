@@ -40,7 +40,7 @@ static void title_pick(App *a)
     if (n && s->characters[a->slot % CHARACTER_MAX].name[0] && tab(u, x + 14, y + 344, 86, a->leave_ask ? "Sure?" : "Forget", 0)) { if (a->leave_ask) { memset(&s->characters[a->slot], 0, sizeof s->characters[0]); for (i = 0; i < CHARACTER_MAX; i++) if (s->characters[i].name[0]) { a->slot = i; break; } a->leave_ask = 0; a->save_settings = 1; } else a->leave_ask = 1; }
     if (n && s->characters[a->slot % CHARACTER_MAX].name[0])
     {
-        F32 cx = u->w * 0.62f; if (button(u, cx - 130, u->h - 74, 260, 48, "Light the lamp", 1) || (IsKeyPressed(KEY_ENTER) && !a->edit_server)) title_enter(a, a->slot, 0); text_mid(u, FONT_SMALL, cx, u->h - 22, FAINT, "Your own island, with a few fellow travellers");
+        F32 cx = u->w * 0.62f; if (button(u, cx - 130, u->h - 74, 260, 48, "Light the lamp", 1) || (IsKeyPressed(KEY_ENTER) && !a->edit_server)) title_enter(a, a->slot, 0); text_mid(u, FONT_SMALL, cx, u->h - 22, FAINT, "Your own island, with seven travellers the game itself plays");
         cx = u->w - 170; { F32 by = u->w > 1000 ? u->h - 150 : 112; board(u, cx - 140, by, 290, 124, NULL); text_shadow(u, FONT_BOLD, cx - 124, by + 10, PAPER, "Play with others"); if (text_field(a, cx - 124, by + 34, 258, s->server, sizeof s->server, a->edit_server)) {
 #if defined(PLATFORM_WEB)
             if (a->touch) web_ask("Server address", s->server, sizeof s->server); else

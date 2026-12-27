@@ -204,6 +204,8 @@ static void fx_places(App *a, F32 dt)
     else
     {
         S32 cx = (S32)(a->px / PROP_CELL), cz = (S32)(a->pz / PROP_CELL), x, z, r = 7;
+        /* in the fog a beacon that still burns throws a column of light, which is how one finds it */
+        if (a->mode == MODE_PLAY && a->frame.tide != TIDE_CALM) for (i = 0; i < ZONE_COUNT; i++) { const PlaceInfo *p = &PLACES[BEACON_PLACE[i]]; F32 by; if ((a->frame.tide == TIDE_HIGH && !a->frame.beacon_life[i]) || dist2(p->x, p->z, a->px, a->pz) > 700 * 700) continue; by = is->place_y[BEACON_PLACE[i]] + 6; fx_streak(f, v3(p->x, by, p->z), v3(p->x, by + 90, p->z), 3.5f, warm, 0.5f + 0.1f * sinf(a->time * 3), SPRITE_BEAM, 0.6f); }
         for (z = cz - r; z <= cz + r; z++) for (x = cx - r; x <= cx + r; x++)
         {
             U32 cell; if (x < 0 || z < 0 || x >= (S32)PROP_CELLS || z >= (S32)PROP_CELLS) continue; cell = (U32)z * PROP_CELLS + (U32)x;

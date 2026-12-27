@@ -30,6 +30,7 @@ typedef struct {
     U64 random;
     MsSessionConfig config; U64 session_size;
     double save_due;
+    int own;                                        /* one person's world: names may be used again */
     U32 changed;                                    /* something is worth saving */
 } Hall;
 

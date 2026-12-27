@@ -18,7 +18,7 @@ static WebQueue web_queue;
 static int web_failed(const App *a) { (void)a; return web_queue.failed; }
 
 #define WANDERERS 7u
-typedef struct Wanderer { Link link; Bot bot; U32 guest; int live; } Wanderer;       /* solo worlds are not empty: rule-made travellers share them */
+typedef struct Wanderer { Link link; Bot bot; U32 guest; int live; F32 quiet; U32 level, tide, known; } Wanderer;       /* solo worlds are not empty: rule-made travellers share them */
 static const char *const WANDERER_NAMES[WANDERERS] = { "Corwin", "Ysolde", "Tamsin", "Brindle", "Oswin", "Marigold", "Fenn" };
 
 /* Saves live in one folder: ~/.local/share/lanternreach, or the browser's own storage. */
@@ -85,11 +85,11 @@ static int net_open(App *a, const char *address)
     {
         if (!a->hall) { a->hall = calloc(1, sizeof *a->hall); a->wanderers = calloc(WANDERERS, sizeof *a->wanderers); }
         if (!a->hall->world) { if (!hall_init(a->hall, 16, 64, seed, save_path("solo.marshal"))) { text_copy(a->net_text, sizeof a->net_text, "Out of memory."); return 0; } }
-        a->guest = (U32)hall_open(a->hall, 0); a->hall_ready = 1; a->net = NET_SOLO; a->net_time = 0;
+        a->hall->own = 1; a->guest = (U32)hall_open(a->hall, 0); a->hall_ready = 1; a->net = NET_SOLO; a->net_time = 0;
         for (i = 0; i < WANDERERS; i++)
         {
             Wanderer *w = &a->wanderers[i]; S32 g = hall_open(a->hall, 0); if (g < 0 || !link_init(&w->link, seed + 77u * i + 1u)) continue;
-            w->guest = (U32)g; w->live = 1; bot_init(&w->bot, 500u + i); w->link.me.token[0] = (U8)(i + 1u); w->link.me.token[15] = 0x77; w->link.me.class_id = (U8)((i + 1u) % CLASS_COUNT); w->link.me.look[0] = (U8)(i * 3u); w->link.me.look[1] = (U8)(i & 7u); w->link.me.look[2] = (U8)(i * 5u); w->link.me.look[3] = (U8)(1u + i); text_copy(w->link.me.name, NAME_MAX_LR, WANDERER_NAMES[i]);
+            w->guest = (U32)g; w->live = 1; w->quiet = 8; w->level = w->tide = w->known = 0; bot_init(&w->bot, 500u + i); w->link.me.token[0] = (U8)(i + 1u); w->link.me.token[15] = 0x77; w->link.me.class_id = (U8)((i + 1u) % CLASS_COUNT); w->link.me.look[0] = (U8)(i * 3u); w->link.me.look[1] = (U8)(i & 7u); w->link.me.look[2] = (U8)(i * 5u); w->link.me.look[3] = (U8)(1u + i); text_copy(w->link.me.name, NAME_MAX_LR, WANDERER_NAMES[i]);
         }
         return 1;
     }
@@ -126,6 +126,23 @@ static void net_receive(App *a, double now)
     else if (a->net == NET_WEB) while (web_queue.tail != web_queue.head) { U32 i = web_queue.tail++ & 63u; a->bytes_in += web_queue.length[i]; link_receive(&a->link, web_queue.bytes[i], web_queue.length[i], now); }
 }
 
+/* What the travellers say: little, and only when something happened. */
+static void wanderer_talk(App *a, Wanderer *w, U32 i)
+{
+    static const char *const HELLO[] = { "Evening. Or morning. Hard to say here.", "Mind the boars past the bridge.", "Lamp still lit? Good.", "If you want company, just ask.", "I heard a bell under the ground. Did you?", "My boots are full of heather.", "The stairs were different yesterday." };
+    static const char *const FOG[] = { "Fog's coming in. To the beacon!", "Not again. Beacon, everybody.", "I can smell it. Get to a light." };
+    static const char *const HELD[] = { "Still burning!", "Same time next tide, then.", "Who else needs to sit down?" };
+    static const char *const UP[] = { "Ha! Level %u.", "Level %u. My mother would be proud.", "That makes %u." };
+    const WireFrame *f = w->link.frame; U32 dice = hash2(a->hall->world->tick, i); int with = 0; F32 d = distance(f->motion.x, f->motion.z, a->px, a->pz); const char *t = NULL; U32 k;
+    w->quiet -= TICK_DT; if (!w->level) w->level = f->level;
+    for (k = 0; k < PARTY_MAX - 1u; k++) if (f->mates[k].id && f->mates[k].id == a->frame.self) with = 1;
+    if (with && !(w->known & 2u)) { w->known |= 2u; w->quiet = 20; link_say(&w->link, SAY_NEAR, dice & 1u ? "Lead on, then." : "Gladly. After you."); return; }
+    if (!with) w->known &= ~2u;
+    if (f->level > w->level) { w->level = f->level; if (w->quiet <= 0) t = TextFormat(UP[dice % 3u], f->level); }
+    else if (f->tide != w->tide) { if (f->tide == TIDE_WARNING && dice % 4u == 0) t = FOG[dice / 4u % 3u]; else if (w->tide == TIDE_HIGH && f->tide == TIDE_CALM && dice % 4u == 0) t = HELD[dice / 4u % 3u]; w->tide = f->tide; if (t) { link_say(&w->link, SAY_ALL, t); w->quiet = 60; return; } }
+    else if (w->quiet <= 0 && d < 7 && a->has_frame && !a->space && !f->space && !(w->known & 1u) && !(f->self_state & ES_FIGHT)) { w->known |= 1u; t = HELLO[(i + dice) % COUNT_OF(HELLO)]; link_order(&w->link, ACT_EMOTE, ACTION_WAVE, 0); }
+    if (t && w->quiet <= 0) { link_say(&w->link, SAY_NEAR, t); w->quiet = 45; }
+}
 static void wanderer_step(App *a, Wanderer *w, U32 i, double now)
 {
     U8 b[MS_DATAGRAM]; U32 k; MoveInput move = { 0, 0, 0 };
@@ -134,7 +151,7 @@ static void wanderer_step(App *a, Wanderer *w, U32 i, double now)
     if (w->link.self && w->link.frame)
     {
         if ((a->hall->world->tick + i) % 2u == 0) { bot_think(&w->bot, w->link.frame); while (w->bot.queue_count) { WireAction *q = &w->bot.queue[w->bot.queue_first % 16u]; link_order(&w->link, q->type, q->a, q->b); w->bot.queue_first++; w->bot.queue_count--; } }
-        move = w->bot.in.moves[INPUT_MOVES - 1u];
+        wanderer_talk(a, w, i); move = w->bot.in.moves[INPUT_MOVES - 1u];
     }
     link_step(&w->link, move, w->bot.in.target);
     while ((k = link_pop(&w->link, b, sizeof b)) != 0) hall_receive(a->hall, w->guest, b, k, now);

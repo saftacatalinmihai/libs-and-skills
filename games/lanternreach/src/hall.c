@@ -117,10 +117,16 @@ static void hall_join(Hall *h, U32 guest, const WireInput *in)
         hero_init(&hero, join.name, join.class_id, join.look);
         memcpy(hero.token, join.token, 16);
         if (!hero_check(&hero)) { g->denied = DENIED_NAME; return; }
-        for (i = 0; i < h->hero_count; i++) if (name_equal(h->heroes[i].name, hero.name)) { g->denied = DENIED_TAKEN; return; }
-        if (h->hero_count == h->hero_limit) { g->denied = DENIED_FULL; return; }
-        h->heroes[h->hero_count++] = hero;
-        h->hero_index[slot] = h->hero_count;
+        for (i = 0; i < h->hero_count; i++) if (name_equal(h->heroes[i].name, hero.name)) break;
+        if (i < h->hero_count)
+        {   /* in one's own world, somebody who was forgotten makes room for a namesake */
+            for (player = 0; player < h->player_limit; player++) if (h->players[player].entity && h->player_hero[player] == i) break;
+            if (!h->own || player < h->player_limit) { g->denied = DENIED_TAKEN; return; }
+        }
+        else if (h->hero_count == h->hero_limit) { g->denied = DENIED_FULL; return; }
+        else h->hero_count++;
+        h->heroes[i] = hero;
+        h->hero_index[slot] = i + 1u;
     }
     at = h->hero_index[slot] - 1u;
     /* the same character from another window: this one takes over */

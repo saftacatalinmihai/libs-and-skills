@@ -1,5 +1,5 @@
 /* The last lamp: every class with three hired companions, and once all alone, for as long as they last.
-   build/hold_test [level] [rarity] [alone]   Prints how far each came; fails when the rules break. */
+   build/hold_test [level] [rarity] [alone] [seed]   Prints how far each came; fails when the rules break. */
 #include "../src/sim.c"
 #include "bot.h"
 static World world;
@@ -11,7 +11,7 @@ int main(int argc, char **argv)
     Bot bots[CLASS_COUNT];
     U32 over[CLASS_COUNT] = { 0 }, wave[CLASS_COUNT] = { 0 };
     WireFrame *frame = malloc(sizeof *frame);
-    world_init(&world, players, CLASS_COUNT, 5);
+    world_init(&world, players, CLASS_COUNT, argc > 4 ? (U32)atoi(argv[4]) : 5);
     for (c = 0; c < CLASS_COUNT; c++)
     {
         Hero h; U8 look[4] = { 0 }; char name[16]; const PersonInfo *who = NULL;

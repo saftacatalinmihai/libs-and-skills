@@ -58,7 +58,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
 - **The last lamp**: one hall, one light and four ways in for the dark. Waves grow until the light goes out, usually after
-  five to ten minutes; the chest and the table of the best count how many it stood. From level 3 on, alone, in company or with strangers.
+  five to ten minutes; omens bend some of them, and the chest and the table of the best count how many it stood. From level 3 on, alone, in company or with strangers.
 - **Lamplings**: nineteen small creatures with a light of their own, each found by doing one thing often enough.
   One of them trots along behind you, and others see it.
 - **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their

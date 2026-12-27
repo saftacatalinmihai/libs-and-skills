@@ -15,7 +15,7 @@ static void hold_follow(App *a, const WireFrame *f)
 {   /* what the new frame says that the last one did not */
     const Actor *lamp = hold_lamp(a); U32 low = lamp ? lamp->life < 0.25f ? 2u : lamp->life < 0.5f ? 1u : 0u : 0u;
     if (f->depth != DIG_HOLD || !f->space) { a->hold_wave = a->hold_low = 0; return; }
-    if (f->leaders_left != a->hold_wave) { a->hold_wave = f->leaders_left; if (a->hold_wave > 1u && !f->dig_done) { big_show(a, C_GOLD, TextFormat("Wave %u", a->hold_wave), TextFormat("They come %s%s", hold_gates_text(f->omens[0]), a->hold_wave % 5u ? "" : ", and somebody leads them")); sound_play(&a->sound, a->hold_wave % 5u ? S_CHIME : S_TIDE, 0.8f, 0); } }
+    if (f->leaders_left != a->hold_wave) { a->hold_wave = f->leaders_left; if (a->hold_wave > 1u && !f->dig_done) { big_show(a, C_GOLD, TextFormat("Wave %u", a->hold_wave), TextFormat("They come %s%s%s%s", hold_gates_text(f->omens[0]), a->hold_wave % 5u ? "" : ", and somebody leads them", f->omens[1] ? ". " : "", f->omens[1] ? OMENS[(f->omens[1] - 1u) % OMEN_COUNT].name : "")); sound_play(&a->sound, a->hold_wave % 5u ? S_CHIME : S_TIDE, 0.8f, 0); } }
     if (low > a->hold_low && !f->dig_done) { big_show(a, C_RED, low == 2u ? "The lamp is nearly out" : "The lamp gutters", "Turn them away from it"); sound_play(&a->sound, S_WARN, 0.9f, 0); }
     a->hold_low = low;
 }
@@ -46,6 +46,7 @@ static F32 hold_tracker(App *a, F32 x, F32 y)
     if (f->dig_done) { text_shadow(u, FONT_BOLD, x, y + 6, GOOD, "It is dark. Find the stair"); return 36; }
     text_shadow(u, FONT_BOLD, x, y + 4, PAPER, TextFormat("Wave %u", f->leaders_left)); if (f->hold_best) text_right(u, FONT_SMALL, x + 160, y + 6, FAINT, TextFormat("best %u", f->hold_best));
     text_shadow(u, FONT_TEXT, x, y + 21, f->descent_par ? EMBER : FAINT, f->descent_par ? TextFormat("They come in %u", f->descent_par) : TextFormat("Foes left: %u", f->foes_left));
-    text_shadow(u, FONT_TEXT, x, y + 39, life < 0.25f ? BAD : EMBER, TextFormat("The lamp: %d%%", (int)(life * 100 + 0.5f))); bar(u, x, y + 59, 158, 8, life, 0, life < 0.25f ? BAD : EMBER);
+    text_shadow(u, FONT_TEXT, x, y + 39, life < 0.25f ? BAD : EMBER, TextFormat("The lamp: %d%%", (int)(life * 100 + 0.5f))); if (f->omens[2]) text_right(u, FONT_SMALL, x + 160, y + 41, rgb3(CLASSES[CLASS_BULWARK].color, 1), "shielded"); bar(u, x, y + 59, 158, 8, life, 0, life < 0.25f ? BAD : EMBER);
+    if (f->omens[1]) { const OmenInfo *o = &OMENS[(f->omens[1] - 1u) % OMEN_COUNT]; F32 h = 21 + text_wrap(u, FONT_SMALL, 0, 0, 160, rgba(0, 0, 0, 0), o->text); box_round(u, x - 10, y + 80, 178, h, 7, rgba(44, 22, 40, 0.72f)); text_shadow(u, FONT_BOLD, x, y + 82, rgba(236, 150, 200, 1), o->name); text_wrap(u, FONT_SMALL, x, y + 98, 160, FAINT, o->text); return 84 + h; }
     return 80;
 }

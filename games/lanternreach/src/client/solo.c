@@ -22,7 +22,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b)
     else if (!strcmp(what, "hold"))
     {   /* the last lamp, from wave a on, with b in a hundred of its light */
         if (!e->space) descend_begin(w, p, e, 1, DIG_HOLD, 0, 0);
-        if (e->space && w->places[e->space].hold) { Place *place = &w->places[e->space]; Entity *lamp = entity_at(w, place->end_boss); place->wave = maxu(1, (U32)a); if (lamp && b) lamp->health = lamp->health_max * b / 100; }
+        if (e->space && w->places[e->space].hold) { Place *place = &w->places[e->space]; Entity *lamp = entity_at(w, place->end_boss); place->wave = maxu(1, (U32)a); place->omens[0] = (U8)hold_omen(place, place->wave); if (lamp && b) lamp->health = lamp->health_max * b / 100; }
     }
     else if (!strcmp(what, "deep")) { for (i = 0; i < DESCENT_COUNT; i++) p->hero.best_depth[i] = 30; hero_place(w, p, 0, PLACES[DESCENTS[(U32)a].place].x + 2, PLACES[DESCENTS[(U32)a].place].z + 2); for (i = 0; i < ENTITY_MAX; i++) if (w->entities[i].id && w->entities[i].kind == KIND_PERSON && (PEOPLE[w->entities[i].type].flags & NF_DESCENT) && PEOPLE[w->entities[i].type].place == DESCENTS[(U32)a].place) hero_place(w, p, 0, w->entities[i].x + 1, w->entities[i].z + 1); descend_order(w, p, e, (U32)a, (U32)b); }
     else if (!strcmp(what, "boss")) { const Place *q = &w->places[e->space]; U32 i; for (i = 0; i < q->dig.room_count; i++) if (q->dig.rooms[i].kind == ((U32)a ? ROOM_LEADER : ROOM_END)) hero_place(w, p, e->space, room_x(&q->dig.rooms[i]) + b, room_z(&q->dig.rooms[i])); }

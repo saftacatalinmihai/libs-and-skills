@@ -5,11 +5,20 @@
 
 #define HOLD_REST      9.0f         /* seconds between waves */
 #define HOLD_PATIENCE  70.0f        /* a wave that is not beaten by then is joined by the next */
+#define HOLD_SHIELD      0.35f      /* less harm to the lamp while a Bulwark stands beside it */
+#define HOLD_SHIELD_NEAR 9.0f
 #define HOLD_RISE_COST 0.12f        /* of the lamp, for each time somebody gets up again; less for each when there are more of them */
 
 static U32 hold_gates(U32 wave) { return wave < 3u ? 1u : wave < 6u ? 2u : wave < 11u ? 3u : 4u; }
 static U32 hold_gate(const Place *p, U32 wave, U32 k) { return (p->seed + wave + k % hold_gates(wave)) % 4u; }
 static U32 hold_gate_bits(const Place *p, U32 wave) { U32 k, bits = 0; for (k = 0; k < hold_gates(wave); k++) bits |= 1u << hold_gate(p, wave, k); return bits; }
+/* From the fourth wave on every other one is bent by an omen, and so is a leader's from the tenth. Omen + 1, or 0. */
+static U32 hold_omen(const Place *p, U32 wave)
+{
+    static const U8 WAVE[4] = { OMEN_SWIFT, OMEN_THORNS, OMEN_SPLIT, OMEN_FERVOR }, LEADER[2] = { OMEN_ECHO, OMEN_IRON };
+    U32 roll = hash2(p->seed, wave);
+    return wave >= 10u && wave % 5u == 0 ? LEADER[roll % 2u] + 1u : wave >= 4u && wave % 2u == 0 ? WAVE[roll % 4u] + 1u : 0u;
+}
 
 static void hold_begin(World *w, U32 space)
 {
@@ -73,6 +82,11 @@ static void hold_tick(World *w, U32 space)
     if (p->done || !lamp) return;
     if (!lamp->alive) { hold_over(w, space); return; }
     p->hold_time += TICK_DT;
+    if (w->tick % 15u == 0)
+    {   /* a Bulwark beside it holds the door over the lamp as well */
+        Entity *near[16]; U32 n = world_near(w, space, lamp->x, lamp->z, HOLD_SHIELD_NEAR, KIND_BIT(KIND_PLAYER), near, 16), i;
+        for (lamp->ward = 0, i = 0; i < n; i++) if (near[i]->alive && near[i]->type == CLASS_BULWARK) lamp->ward = HOLD_SHIELD;
+    }
     if (p->rising && (p->hold_wait -= TICK_DT) <= 0) { hold_rise(w, space); p->hold_wait = maxf(0.5f, 1.8f - 0.08f * (F32)p->wave); return; }
     if (p->rising) return;
     if (p->hold_time <= 0) return;      /* between waves */
@@ -82,7 +96,7 @@ static void hold_tick(World *w, U32 space)
         if (p->wave % 2u == 0) spark_everyone(w, space);
     }
     else if (p->fought && p->hold_time < HOLD_PATIENCE) return;
-    if (p->fought) p->wave++;
+    if (p->fought) { p->wave++; p->omens[0] = (U8)hold_omen(p, p->wave); }
     if (p->fought && !p->foes) { p->fought = 0; p->hold_time = -HOLD_REST; return; }
     p->fought = 1; p->hold_time = 0; p->hold_wait = 0;
     p->rising = minu(18, 3u + p->wave * 2u / 3u + (p->size > 1u ? (U32)(p->size - 1u) : 0u));

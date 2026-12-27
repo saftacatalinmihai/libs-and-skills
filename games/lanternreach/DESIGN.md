@@ -56,7 +56,7 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
 - A long watch between eight hired fighters lasts about three and a half minutes; over 60 of them neither side won
   more than its share (35 to 25).
 - The last lamp, played by bots at levels 3 to 20 in plain to kindled gear, alone or with three hired companions, stood
-  6 to 16 waves and 4 to 10 minutes. Foes gain 7.5 percent health and 4.5 percent damage with every wave.
+  5 to 16 waves and 4 to 11 minutes, each calling 10 to 12 on average over eight worlds. Foes gain 7.5 percent health and 4.5 percent damage with every wave.
 
 ## Not done
 

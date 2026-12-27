@@ -299,7 +299,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
         f->dig_seed = place->seed; f->descent = place->descent; f->depth = place->depth; memcpy(f->omens, place->omens, 3); memcpy(f->sparks, p->sparks, sizeof f->sparks); memcpy(f->spark_offer, p->spark_offer, sizeof f->spark_offer); f->spark_waiting = p->spark_waiting;
         f->foes_left = (U8)minu(place->foes, 255); f->leaders_left = (U8)place->leaders; f->dig_done = place->done;
         f->descent_seconds = (U16)place->seconds; f->descent_par = (U16)place->par;
-        if (place->hold) { f->depth = DIG_HOLD; f->omens[0] = (U8)hold_gate_bits(place, place->wave); f->leaders_left = (U8)minu(place->wave, 255); f->foes_left = (U8)minu(place->foes + place->rising, 255); f->descent_par = (U16)(place->hold_time < 0 ? 1 - place->hold_time : 0); }
+        if (place->hold) { f->depth = DIG_HOLD; f->omens[0] = (U8)hold_gate_bits(place, place->wave); f->omens[1] = place->omens[0]; { const Entity *lamp = entity_at(w, place->end_boss); f->omens[2] = lamp && lamp->ward > 0; } f->leaders_left = (U8)minu(place->wave, 255); f->foes_left = (U8)minu(place->foes + place->rising, 255); f->descent_par = (U16)(place->hold_time < 0 ? 1 - place->hold_time : 0); }
     }
     if (p->party)
     {

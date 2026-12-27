@@ -147,7 +147,7 @@ typedef struct {
     U16 best_depth[DESCENT_COUNT];
     /* where */
     U32 space, dig_seed;
-    U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;    /* at the last lamp: depth DIG_HOLD, omens[0] the gates in use, leaders_left the wave */
+    U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;    /* at the last lamp: depth DIG_HOLD, omens[0] the gates in use, omens[1] the omen of the wave, omens[2] whether a Bulwark shields it, leaders_left the wave */
     U16 descent_seconds, descent_par;
     U8  sparks[SPARK_COUNT], spark_offer[SPARK_CHOICES], spark_waiting;     /* how many of each; what lies ready, + 1 */
     WireWatch watch;                /* the long watch */

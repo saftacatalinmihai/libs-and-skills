@@ -407,6 +407,7 @@ static void hud_sparks(App *a)
     if (f->spark_waiting > a->spark_seen) sound_play(&a->sound, S_CHIME, 0.7f, 0);
     a->spark_seen = f->spark_waiting; a->spark_open = 0;
     if (!f->spark_waiting || !f->space || f->self_state & ES_DEAD || a->panel) return;
+    if (a->touch && a->big_time > 0.4f && !(f->self_state & ES_FIGHT)) return;       /* a small screen has one place for both: the large words first */
     if (f->self_state & ES_FIGHT)
     {
         const char *t = f->spark_waiting > 1u ? TextFormat("%u sparks wait for the end of the fight", f->spark_waiting) : "A spark waits for the end of the fight"; w = text_width(u, FONT_BOLD, t) + 24; x = u->w / 2 - w / 2; y = a->touch ? 104 : u->h - 206;

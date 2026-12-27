@@ -86,7 +86,7 @@ static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth
         }
         else { m->space = (U16)space; m->x = room_x(entry) + turn_sin(a); m->z = room_z(entry) + turn_cos(a); m->y = 0; m->target = 0; }
     }
-    place->par = 420 + 6.0f * (F32)depth;
+    place->par = (320 + 10.0f * (F32)depth) * (descent == 3u ? 1.35f : descent == 2u ? 1.15f : 1.0f);
     descent_fill(w, space);
 }
 

@@ -9,7 +9,7 @@ static const Entity ENTITY_NIL;     /* what a stale id refers to: nobody, never 
 void rules_init(Rules *r)
 {
     r->hush_every = 480; r->hush_length = 150; r->day_length = 1200; r->xp_rate = 1; r->loot_rate = 1;
-    r->foe_health = 1; r->foe_damage = 1; r->companions = 1;
+    r->foe_health = 1; r->foe_damage = 1; r->depth_health = 1.05f; r->depth_damage = 1.022f; r->companions = 1;
 }
 
 /* ================= core ================= */

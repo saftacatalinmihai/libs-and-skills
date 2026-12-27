@@ -152,6 +152,7 @@ static U32 ability_release(World *w, Caster *c, U32 index, Entity *target, F32 x
         power *= (F32)c->charges; heal *= (F32)c->charges;
         if (back) refund = (U32)back->value;
         if (c->player && (c->player->kindle_bits >> KINDLE_REFUND & 1u)) refund++;
+        if (index == 9u) mend(w, self, self, self->health_max * 0.035f * (F32)c->charges, index, 0);     /* Snuff closes the matter for its owner as well */
         left = minu(5, refund);
     }
     if (a->flags & AF_BUILD) left = minu(5, left + 1u);

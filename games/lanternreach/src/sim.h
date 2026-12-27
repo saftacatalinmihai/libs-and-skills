@@ -108,7 +108,7 @@ typedef struct {
 
 typedef struct { F32 x, z; U8 kind, type, zone, level; F32 wait; U32 entity; } Spawn;
 typedef struct { F32 time; U32 source, target; U8 ability, flags; U16 charges; F32 power, x, z; } Pending;
-typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage; U32 companions; } Rules;
+typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage, depth_health, depth_damage; U32 companions; } Rules;
 
 typedef struct World {
     Island island;

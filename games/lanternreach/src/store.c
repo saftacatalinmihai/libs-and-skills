@@ -200,6 +200,8 @@ static const struct { const char *name, *text; size_t offset; F32 low, high; } R
     { "loot_rate", "Times the usual loot", offsetof(Rules, loot_rate), 0.1f, 10 },
     { "foe_health", "Times the usual health of foes", offsetof(Rules, foe_health), 0.2f, 5 },
     { "foe_damage", "Times the usual damage of foes", offsetof(Rules, foe_damage), 0.1f, 5 },
+    { "depth_health", "Each step deeper multiplies the health of foes in a descent by this", offsetof(Rules, depth_health), 1, 1.5f },
+    { "depth_damage", "Each step deeper multiplies the damage of foes in a descent by this", offsetof(Rules, depth_damage), 1, 1.5f },
 };
 int store_rules(const char *path, Rules *rules)
 {

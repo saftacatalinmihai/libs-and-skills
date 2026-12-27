@@ -21,8 +21,8 @@ static Entity *mob_make(World *w, U32 type, U32 level, U32 space, F32 x, F32 z)
     if (space)
     {   /* descents grow with the company and with depth */
         Place *p = &w->places[space];
-        health *= 0.5f + 0.5f * (F32)maxu(1, p->size);
-        health *= powf(1.10f, (F32)(p->depth - 1u)); damage *= powf(1.07f, (F32)(p->depth - 1u));
+        health *= 0.5f + 0.5f * (F32)maxu(1, p->size); damage *= 0.68f + 0.08f * (F32)minu(maxu(1, p->size), 4);
+        if (p->depth > 1u) { health *= 1.2f * powf(w->rules.depth_health, (F32)(p->depth - 1u)); damage *= 1.1f * powf(w->rules.depth_damage, (F32)(p->depth - 1u)); }
         if ((info->flags & MF_BOSS) && place_has_omen(w, space, OMEN_IRON)) health *= 1.5f;
     }
     e->health = e->health_max = foe_health(e->level) * health * w->rules.foe_health;

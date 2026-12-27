@@ -205,9 +205,10 @@ static void bot_think(Bot *b, const WireFrame *f)
                 const AbilityInfo *a = &ABILITIES[base + slot];
                 if (f->level < a->level || f->cooldown[slot] || f->resource < a->cost * 10) continue;
                 if ((a->flags & AF_SPEND) && f->charges < 4u) continue;
+                if ((a->flags & AF_BUILD) && f->charges == 5u && f->class_id == 1u) continue;     /* save up for the thrust */
                 if ((a->flags & AF_TAUNT) || (a->flags & AF_FORWARD) || (a->shape == SHAPE_PARTY && friend_far < 0)) continue;
                 if (a->shape == SHAPE_FRIEND) { if (f->health * 10u > f->health_max * 6u) continue; }
-                else if (a->shape == SHAPE_SELF) { if (f->health * 10u > f->health_max * 7u) continue; }
+                else if (a->shape == SHAPE_SELF) { if (a->aura != AURA_FRENZY && f->health * 10u > f->health_max * 7u) continue; }
                 else if (a->shape == SHAPE_AROUND) { if (d > a->radius) continue; }
                 else if (d > a->range + (F32)tt->size * 0.07f) continue;
                 bot_order(b, ACT_CAST, slot, wire_point(tx, tz));

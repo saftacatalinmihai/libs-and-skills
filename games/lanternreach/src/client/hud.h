@@ -273,6 +273,17 @@ static void hud_map(App *a)
     }
 }
 
+/* What E does here, and a thing to press. A finger has no E to look for. */
+static int prompt_press(App *a, const char *t, F32 yy, F32 dx, Color fill, Color line)
+{
+    Ui *u = &a->ui; int key = !a->touch || a->pad; F32 w = text_width(u, FONT_LARGE, t) + (key ? 62 : 40), x = u->w / 2 - w / 2 + dx;
+    box_round(u, x, yy, w, 32, 8, fill); box_line(u, x, yy, w, 32, 8, 1.2f, line);
+    if (key) { box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); }
+    text_shadow(u, FONT_LARGE, x + (key ? 42 : 20), yy + 5, PAPER, t);
+    if (!inside(u, x, yy, w, 32)) return 0;
+    u->taken = 1; return u->pressed;
+}
+
 static void hud_middle(App *a)
 {
     Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i, n; F32 y = 76; 
@@ -280,26 +291,22 @@ static void hud_middle(App *a)
     if (!a->space && f->tide != TIDE_CALM) { F32 w = 250, x = u->w / 2 - w / 2; U32 z = island_zone(a->px, a->pz); int near = distance(a->px, a->pz, PLACES[BEACON_PLACE[z]].x, PLACES[BEACON_PLACE[z]].z) < 45; { F32 bx = PLACES[BEACON_PLACE[z]].x, bz = PLACES[BEACON_PLACE[z]].z, rel = atan2f(bx - a->px, bz - a->pz) - a->cam_yaw; int high = f->tide == TIDE_HIGH; box_round(u, x, y, w, high ? 58 : 42, 8, rgba(30, 38, 54, 0.85f)); if (high && !near) { F32 dx = -sinf(rel), dy = -cosf(rel), ax = x + 20, ay = y + 45; Vector2 p = { (ax + dx * 8) * u->scale, (ay + dy * 8) * u->scale }, l = { (ax - dx * 5 - dy * 5) * u->scale, (ay - dy * 5 + dx * 5) * u->scale }, e = { (ax - dx * 5 + dy * 5) * u->scale, (ay - dy * 5 - dx * 5) * u->scale }; DrawTriangle(p, l, e, EMBER); DrawTriangle(p, e, l, EMBER); } if (high) text_mid(u, FONT_SMALL, u->w / 2 + (near ? 0 : 8), y + 38, near ? EMBER : rgba(222, 211, 197, 1), !f->beacon_life[z] ? "The beacon has gone out" : near ? "Keep them off the beacon" : TextFormat("Hold %s, %d m", PLACES[BEACON_PLACE[z]].name, (int)distance(a->px, a->pz, bx, bz))); } text_mid(u, FONT_BOLD, u->w / 2, y + 3, rgba(226, 234, 250, 1), f->tide == TIDE_WARNING ? TextFormat("The Hush arrives in %s", clock_text(f->tide_seconds)) : TextFormat("Hushtide  %s", clock_text(f->tide_seconds))); if (f->tide == TIDE_HIGH) { bar(u, x + 14, y + 25, w - 28, 8, (F32)f->beacon_life[z] / 1000, 0, near ? EMBER : rgba(150, 130, 110, 1)); } else text_mid(u, FONT_SMALL, u->w / 2, y + 22, FAINT, TextFormat("%s is %d m away", PLACES[BEACON_PLACE[z]].name, (int)distance(a->px, a->pz, PLACES[BEACON_PLACE[z]].x, PLACES[BEACON_PLACE[z]].z))); y += f->tide == TIDE_HIGH ? 66 : 50; }
     watch_bar(a);
     /* short notes */
-    y = u->h * (a->touch ? 0.30f : 0.25f); for (n = 0; n < COUNT_OF(a->notes); n++) { i = (a->note_next + n) % COUNT_OF(a->notes); if (!a->notes[i].text[0] || a->notes[i].age > 3 || !f->health) continue; text_mid(u, FONT_LARGE, u->w / 2, y, rgb3(a->notes[i].color, clampf((3 - a->notes[i].age) * 2, 0, 1)), a->notes[i].text); y += 22; }
+    y = u->h * (a->touch ? 0.30f : 0.25f);
+    if (a->big_time > 0) y = maxf(y, u->h * 0.145f + (a->touch ? 12 : 0) + (f->watch.side ? 58 : 0) + (a->small[0] ? 76 : 50)); /* clear of the large words */
+    for (n = 0; n < COUNT_OF(a->notes); n++) { i = (a->note_next + n) % COUNT_OF(a->notes); if (!a->notes[i].text[0] || a->notes[i].age > 3 || !f->health) continue; text_mid(u, FONT_LARGE, u->w / 2, y, rgb3(a->notes[i].color, clampf((3 - a->notes[i].age) * 2, 0, 1)), a->notes[i].text); y += 22; }
     /* the large words */
-    if (a->big_time > 0) { F32 t = 4.2f - a->big_time, al = smooth01(t * 3) * smooth01(a->big_time * 1.4f), by = u->h * 0.145f + (a->touch ? 12 : 0) + (f->watch.side ? 58 : 0), w = maxf(text_width(u, FONT_HUGE, a->big), 200) + 160; box_side(u, u->w / 2 - w / 2, by + 6, w / 2, 40, rgba(20, 14, 28, 0), rgba(20, 14, 28, 0.55f * al)); box_side(u, u->w / 2, by + 6, w / 2, 40, rgba(20, 14, 28, 0.55f * al), rgba(20, 14, 28, 0)); text_mid(u, FONT_HUGE, u->w / 2, by, rgb3(a->big_color, al), a->big); if (a->small[0]) text_mid(u, FONT_LARGE, u->w / 2, by + 49, rgba(240, 230, 210, al), a->small); }
+    if (a->big_time > 0) { F32 t = 4.2f - a->big_time, al = smooth01(t * 3) * smooth01(a->big_time * 1.4f), by = u->h * 0.145f + (a->touch ? 12 : 0) + (f->watch.side ? 58 : 0), w = maxf(text_width(u, FONT_HUGE, a->big), 200) + 160, cx = a->touch ? minf(u->w / 2, u->w - 320 - maxf(w - 160, text_width(u, FONT_LARGE, a->small)) / 2) : u->w / 2; /* beside the errands on a small screen */ box_side(u, cx - w / 2, by + 6, w / 2, 40, rgba(20, 14, 28, 0), rgba(20, 14, 28, 0.55f * al)); box_side(u, cx, by + 6, w / 2, 40, rgba(20, 14, 28, 0.55f * al), rgba(20, 14, 28, 0)); text_mid(u, FONT_HUGE, cx, by, rgb3(a->big_color, al), a->big); if (a->small[0]) text_mid(u, FONT_LARGE, cx, by + 49, rgba(240, 230, 210, al), a->small); }
     /* what was found */
     y = u->h - (a->touch ? 44 : 104); for (n = 0; n < (a->touch ? 2u : COUNT_OF(a->loot)); n++) { char name[48]; F32 t, al, x, w; Item it; i = (a->loot_next + COUNT_OF(a->loot) - 1u - n) % COUNT_OF(a->loot); it = a->loot[i].item; t = a->loot[i].age; if (!it.kind || t > 5) continue; al = clampf((5 - t) * 2, 0, 1); item_name(it, f->class_id, name, sizeof name); w = text_width(u, FONT_BOLD, name) + 50; if (item_is_gear(it) && item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR])) w = maxf(w, text_width(u, FONT_SMALL, "Better than what you wear") + 50); x = (a->touch ? u->w / 2 - w / 2 - 20 : u->w - w - 14) + 60 * (1 - smooth01(t * 5)); box_round(u, x, y, w, 36, 6, rgba(24, 19, 32, 0.8f * al)); if (al > 0.9f) item_draw(u, it, f->class_id, x + 4, y + 3, 30, 1); text_shadow(u, FONT_BOLD, x + 41, y + 1, rgb3(item_is_gear(it) ? RARITY_COLORS[it.rarity % RARE_COUNT] : C_PLAIN, al), name); text_shadow(u, FONT_SMALL, x + 41, y + 18, rgba(190, 180, 170, al), item_is_gear(it) ? (item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR]) ? "Better than what you wear" : RARITY_NAMES[it.rarity % RARE_COUNT]) : it.count > 1 ? TextFormat("x%u", it.count) : ""); y -= 41; }
     /* what E does */
-    if (!a->near_id && letter_here(a) && !a->panel)
-    {
-        const char *t = "Dig here"; F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2, yy = u->h - (a->touch ? 118 : 172);
-        box_round(u, x, yy, w, 32, 8, rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, EMBER); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);
-        if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_dig(a); }
-    }
+    if (!a->near_id && letter_here(a) && !a->panel) { if (prompt_press(a, "Dig here", u->h - (a->touch ? 118 : 172), 0, rgba(24, 19, 32, 0.85f), EMBER)) play_dig(a); }
     else if (!a->near_id && (a->shore || f->fish_state) && !a->panel)
     {
-        int bite = f->fish_state == FISH_BITING; const char *t = bite ? "Pull!" : f->fish_state ? "Reel it in" : "Cast a line"; F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2 + (bite ? 2 * sinf(a->time * 40) : 0), yy = u->h - (a->touch ? 118 : 172);
-        box_round(u, x, yy, w, 32, 8, bite ? rgba(150, 60, 34, 0.95f) : rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, bite ? EMBER : BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);
+        int bite = f->fish_state == FISH_BITING; F32 yy = u->h - (a->touch ? 118 : 172);
         if (a->scene.rain > 0.5f && !bite) text_mid(u, FONT_SMALL, u->w / 2, yy - 18, rgba(196, 214, 236, 1), "They bite sooner in the rain");
-        if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_fish(a); }
+        if (prompt_press(a, bite ? "Pull!" : f->fish_state ? "Reel it in" : "Cast a line", yy, bite ? 2 * sinf(a->time * 40) : 0, bite ? rgba(150, 60, 34, 0.95f) : rgba(24, 19, 32, 0.85f), bite ? EMBER : BRASS)) play_fish(a);
     }
-    if (a->near_id && a->panel != PANEL_PERSON) { Actor *q = actor_find(a, a->near_id); if (q) { const char *t = q->t.kind == KIND_PERSON ? TextFormat("Talk to %s", actor_name(q)) : q->t.kind == KIND_CHEST ? q->t.type == CHEST_LAMP ? "Light it: a spark for all, and company" : q->t.type == CHEST_WELL ? TextFormat("Drop %u gold into it", WELL_PRICE * q->t.level) : q->t.type == CHEST_BELL ? "Ring it: everybody whole again" : "Open" : q->t.kind == KIND_STAIR ? "Climb back up" : TextFormat("Gather %s", actor_name(q)); F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2, yy = u->h - (a->touch ? 118 : 172); if (f->cast_left) yy -= 34; box_round(u, x, yy, w, 32, 8, rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t); if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_touch_thing(a, a->near_id); } } }
+    if (a->near_id && a->panel != PANEL_PERSON) { Actor *q = actor_find(a, a->near_id); if (q) { const char *t = q->t.kind == KIND_PERSON ? TextFormat("Talk to %s", actor_name(q)) : q->t.kind == KIND_CHEST ? q->t.type == CHEST_LAMP ? "Light it: a spark for all, and company" : q->t.type == CHEST_WELL ? TextFormat("Drop %u gold into it", WELL_PRICE * q->t.level) : q->t.type == CHEST_BELL ? "Ring it: everybody whole again" : "Open" : q->t.kind == KIND_STAIR ? "Climb back up" : TextFormat("Gather %s", actor_name(q)); if (prompt_press(a, t, u->h - (a->touch ? 118 : 172) - (f->cast_left ? 34 : 0), 0, rgba(24, 19, 32, 0.85f), BRASS)) play_touch_thing(a, a->near_id); } }
     /* an invitation */
     if (f->invite_from) { static const char *const INVITE_TEXT[4] = { "%s invites you to join", "%s challenges you to a duel", "%s would like to trade", "%s invites you to their lodge" }; F32 w = 340, x = u->w / 2 - w / 2, yy = u->h * 0.4f; board(u, x, yy, w, 92, NULL); text_mid(u, FONT_LARGE, u->w / 2, yy + 14, PAPER, TextFormat(INVITE_TEXT[f->invite_kind & 3u], f->invite)); if (button(u, x + 24, yy + 48, 138, 30, "Accept", 1)) play_order(a, ACT_ACCEPT, 0, 0); if (button(u, x + 178, yy + 48, 138, 30, "Decline", 1)) play_order(a, ACT_DECLINE, 0, 0); }
     /* the end of a descent */

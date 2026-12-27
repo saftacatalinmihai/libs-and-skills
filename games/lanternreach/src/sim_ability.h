@@ -11,7 +11,7 @@ static const TalentInfo *talent_taken(const Player *p, U32 kind, U32 ability)
     {
         const TalentInfo *t;
         if (!p->hero.talents[row]) continue;
-        t = &TALENTS[p->hero.class_id][row][(p->hero.talents[row] - 1u) & 1u];
+        t = &TALENTS[p->hero.class_id][row][(p->hero.talents[row] - 1u) % TALENT_CHOICES];
         if (t->kind == kind && (ability == 255u || t->ability == ability)) return t;
     }
     return NULL;
@@ -155,7 +155,11 @@ static U32 ability_release(World *w, Caster *c, U32 index, Entity *target, F32 x
         if (index == 9u) mend(w, self, self, self->health_max * 0.035f * (F32)c->charges, index, 0);     /* Snuff closes the matter for its owner as well */
         left = minu(5, refund);
     }
-    if (a->flags & AF_BUILD) left = minu(5, left + 1u);
+    if (a->flags & AF_BUILD)
+    {
+        const TalentInfo *lucky = talent_taken(c->player, TALENT_LUCKY, slot);
+        left = minu(5, left + (lucky && rng01(&w->rng) < lucky->value ? 2u : 1u));
+    }
     if (a->shape == SHAPE_LEAP && target)
     {
         F32 dx = target->x - self->x, dz = target->z - self->z, d = sqrtf(dx * dx + dz * dz + 0.01f), gap = 1.6f + target->size * 0.7f, nx, nz;

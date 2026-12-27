@@ -195,45 +195,63 @@ static const AbilityInfo ABILITIES[ABILITY_COUNT] = {
       3, 15, SHAPE_PARTY, AURA_SHIELD, 0, 30, 0, 60, 0, 40, 0, 0, 3.5f, 10, 3.0f, 0.5f },
 };
 
-/* ---- talents: at levels 5, 10, 15 and 20, one of two ---- */
+/* ---- talents: at levels 5, 10, 15 and 20, one of three ---- */
 enum { TALENT_POWER, TALENT_COOLDOWN, TALENT_CRIT, TALENT_HEALTH, TALENT_HASTE, TALENT_LEECH, TALENT_SPLASH,
-       TALENT_REFUND, TALENT_KILL_RESET, TALENT_AURA_TIME, TALENT_ROLL_FIRE, TALENT_WARD, TALENT_ECHO };
+       TALENT_REFUND, TALENT_KILL_RESET, TALENT_AURA_TIME, TALENT_ROLL_FIRE, TALENT_WARD, TALENT_ECHO,
+       TALENT_LUCKY, TALENT_THORNS, TALENT_DIRE };
 typedef struct { const char *name, *text; U8 kind, ability; F32 value; } TalentInfo;
 #define TALENT_ROWS 4u
+#define TALENT_CHOICES 3u
 static const U8 TALENT_LEVEL[TALENT_ROWS] = { 5, 10, 15, 20 };
-static const TalentInfo TALENTS[CLASS_COUNT][TALENT_ROWS][2] = {
+static const TalentInfo TALENTS[CLASS_COUNT][TALENT_ROWS][TALENT_CHOICES] = {
     { { { "Heavy Door", "Doorknock hits 40% harder", TALENT_POWER, 0, 0.4f },
-        { "Broad Hinges", "Doorknock also strikes the foes beside your target", TALENT_SPLASH, 0, 0.6f } },
+        { "Broad Hinges", "Doorknock also strikes the foes beside your target", TALENT_SPLASH, 0, 0.6f },
+        { "Knock Twice", "One Doorknock in three gives a second Oath", TALENT_LUCKY, 0, 0.34f } },
       { { "Oak Heart", "20% more health", TALENT_HEALTH, 0, 0.2f },
-        { "Red Oath", "8% of damage you deal returns as health", TALENT_LEECH, 0, 0.08f } },
+        { "Red Oath", "8% of damage you deal returns as health", TALENT_LEECH, 0, 0.08f },
+        { "Briar Coat", "Foes that strike you are hurt in turn", TALENT_THORNS, 0, 0.5f } },
       { { "Second Charge", "Lantern Charge recharges in half the time", TALENT_COOLDOWN, 3, 0.5f },
-        { "Loose Millstone", "Millstone hits 60% harder", TALENT_POWER, 5, 0.6f } },
+        { "Loose Millstone", "Millstone hits 60% harder", TALENT_POWER, 5, 0.6f },
+        { "Town Crier", "Answer Me recharges in half the time", TALENT_COOLDOWN, 4, 0.5f } },
       { { "The Long Night", "Last Light lasts twice as long", TALENT_AURA_TIME, 7, 2.0f },
-        { "Final Word", "Verdict gives back 2 Oaths", TALENT_REFUND, 6, 2 } } },
+        { "Final Word", "Verdict gives back 2 Oaths", TALENT_REFUND, 6, 2 },
+        { "Back to the Wall", "You hit 35% harder below half health", TALENT_DIRE, 0, 0.35f } } },
     { { { "Whetted", "Quickcut hits 30% harder", TALENT_POWER, 0, 0.3f },
-        { "Loose Wrists", "10% faster attacks and cooldowns", TALENT_HASTE, 0, 0.1f } },
+        { "Loose Wrists", "10% faster attacks and cooldowns", TALENT_HASTE, 0, 0.1f },
+        { "Third Finger", "One Quickcut in three gives a second Cut", TALENT_LUCKY, 0, 0.34f } },
       { { "Deep Wick", "Open Wick lasts twice as long", TALENT_AURA_TIME, 2, 2.0f },
-        { "Red Ledger", "10% of damage you deal returns as health", TALENT_LEECH, 0, 0.1f } },
+        { "Red Ledger", "10% of damage you deal returns as health", TALENT_LEECH, 0, 0.1f },
+        { "Wide Sleeve", "Fan of Ash hits 40% harder", TALENT_POWER, 4, 0.4f } },
       { { "Next, Please", "A kill makes Smoke Step ready again", TALENT_KILL_RESET, 3, 0 },
-        { "Cinder Trail", "Your roll leaves fire behind", TALENT_ROLL_FIRE, 0, 0.6f } },
+        { "Cinder Trail", "Your roll leaves fire behind", TALENT_ROLL_FIRE, 0, 0.6f },
+        { "Thick Smoke", "Ash Veil recharges in half the time", TALENT_COOLDOWN, 6, 0.5f } },
       { { "Clean Finish", "Snuff gives back 2 Cuts", TALENT_REFUND, 1, 2 },
-        { "Cold Precision", "15% more critical hits", TALENT_CRIT, 0, 0.15f } } },
+        { "Cold Precision", "15% more critical hits", TALENT_CRIT, 0, 0.15f },
+        { "Nothing to Lose", "You hit 35% harder below half health", TALENT_DIRE, 0, 0.35f } } },
     { { { "Hot Hands", "Spark hits 30% harder", TALENT_POWER, 0, 0.3f },
-        { "Forked Spark", "Spark leaps to foes beside its target", TALENT_SPLASH, 0, 0.6f } },
+        { "Forked Spark", "Spark leaps to foes beside its target", TALENT_SPLASH, 0, 0.6f },
+        { "Dry Air", "One Spark in three gives a second Ember", TALENT_LUCKY, 0, 0.34f } },
       { { "Slow Burn", "Brand lasts twice as long", TALENT_AURA_TIME, 4, 2.0f },
-        { "Hot Wax", "Candlefall hits 40% harder", TALENT_POWER, 2, 0.4f } },
+        { "Hot Wax", "Candlefall hits 40% harder", TALENT_POWER, 2, 0.4f },
+        { "Warm Blood", "7% of damage you deal returns as health", TALENT_LEECH, 0, 0.07f } },
       { { "Restless Flame", "Flicker recharges in half the time", TALENT_COOLDOWN, 3, 0.5f },
-        { "Banked Coals", "25% more health", TALENT_HEALTH, 0, 0.25f } },
+        { "Banked Coals", "25% more health", TALENT_HEALTH, 0, 0.25f },
+        { "Long Winter", "Cold Snap holds foes twice as long", TALENT_AURA_TIME, 5, 2.0f } },
       { { "Twin Flare", "Flare is cast twice, the second at half strength", TALENT_ECHO, 1, 0.5f },
-        { "Noon", "Sunfall recharges in half the time", TALENT_COOLDOWN, 7, 0.5f } } },
+        { "Noon", "Sunfall recharges in half the time", TALENT_COOLDOWN, 7, 0.5f },
+        { "White Heat", "15% more critical hits", TALENT_CRIT, 0, 0.15f } } },
     { { { "Clear Tone", "Mending Note heals 30% more", TALENT_POWER, 1, 0.3f },
-        { "Struck Bell", "Chime hits 40% harder", TALENT_POWER, 0, 0.4f } },
+        { "Struck Bell", "Chime hits 40% harder", TALENT_POWER, 0, 0.4f },
+        { "Doubled Stroke", "One Chime in three gives a second one", TALENT_LUCKY, 0, 0.34f } },
       { { "Overtones", "Resonance lasts twice as long", TALENT_AURA_TIME, 2, 2.0f },
-        { "Lined Coat", "8% less damage taken", TALENT_WARD, 0, 0.08f } },
+        { "Lined Coat", "8% less damage taken", TALENT_WARD, 0, 0.08f },
+        { "Deep Breath", "20% more health", TALENT_HEALTH, 0, 0.2f } },
       { { "Allegro", "Tempo recharges in half the time", TALENT_COOLDOWN, 6, 0.5f },
-        { "Sharp Ear", "Dissonance hits 80% harder", TALENT_POWER, 3, 0.8f } },
+        { "Sharp Ear", "Dissonance hits 80% harder", TALENT_POWER, 3, 0.8f },
+        { "Steady Hand", "10% faster attacks and cooldowns", TALENT_HASTE, 0, 0.1f } },
       { { "Unbroken Peal", "Grand Peal gives back 2 Chimes", TALENT_REFUND, 4, 2 },
-        { "Perfect Fifth", "15% more critical hits", TALENT_CRIT, 0, 0.15f } } },
+        { "Perfect Fifth", "15% more critical hits", TALENT_CRIT, 0, 0.15f },
+        { "Solo Part", "10% of damage you deal returns as health", TALENT_LEECH, 0, 0.1f } } },
 };
 
 /* ---- creatures ---- */

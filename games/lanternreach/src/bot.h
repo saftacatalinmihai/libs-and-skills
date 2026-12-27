@@ -147,7 +147,7 @@ static void bot_think(Bot *b, const WireFrame *f)
     if (b->tick % 150u == 0)
     {
         for (i = 0; i < BAG_MAX; i++) if (item_is_gear(f->bag[i]) && item_score(f->bag[i]) > item_score(f->worn[f->bag[i].kind - ITEM_GEAR])) { bot_order(b, ACT_WEAR, i, 0); break; }
-        for (i = 0; i < TALENT_ROWS; i++) if (!f->talents[i] && f->level >= TALENT_LEVEL[i]) { bot_order(b, ACT_TALENT, i, hash2(b->state, i) & 1u); break; }
+        for (i = 0; i < TALENT_ROWS; i++) if (!f->talents[i] && f->level >= TALENT_LEVEL[i]) { bot_order(b, ACT_TALENT, i, hash2(b->state, i) % TALENT_CHOICES); break; }
     }
     if (f->health * 10u < f->health_max * 4u && !f->tonic_wait && b->tick % 15u == 0) for (i = 0; i < BAG_MAX; i++) if (f->bag[i].kind == ITEM_TONIC) { bot_order(b, ACT_USE, i, 0); break; }
 

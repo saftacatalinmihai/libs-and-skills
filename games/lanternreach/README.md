@@ -39,7 +39,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 ## What there is to do
 
 - **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
-  Chimewright (mends with bells). Eight abilities each, four talent choices, a build-and-spend rhythm.
+  Chimewright (mends with bells). Eight abilities each, four times a choice of three talents, a build-and-spend rhythm.
 - **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, the heaviest you caught is remembered, and they bite sooner when a shower comes over),
   suppers cooked from the catch that feed everybody near, wandering terrors that
   want a group, and bounties that never run out.
@@ -103,7 +103,7 @@ src/client/       the picture, the sound and the glass
   two frames that did arrive.
 - **Crowds** are cut by distance: a frame carries the 96 bodies that matter most out of a grid. One
   thread holds a thousand players: with all of them crowded around the first town on a 4-core cloud
-  machine it used nine tenths of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
+  machine it used about one whole core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
 - **Solo is the same code** with the network left out: client, hall and bots in one process.
 - **Saves are read by name**, so a file from an older build loads and new fields keep their defaults.
 

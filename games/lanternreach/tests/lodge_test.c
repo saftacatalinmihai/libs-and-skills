@@ -77,6 +77,11 @@ int main(void)
       for (i = 0; i < 60; i++) { spark_give(&w, &p[1], e->space); for (k = 0; k < 3 && !p[1].spark_offer[k]; k++) { } if (k < 3) spark_take(&w, &p[1], e, (k + i) % 3u); } for (i = 0; i < SPARK_COUNT; i++) EXPECT(p[1].sparks[i] <= SPARKS[i].most);
       EXPECT(p[1].sparks[SPARK_BREATH]); more = e->health_max; EXPECT(more > life * 1.2f); e->shield = 0; k = p[1].sparks[SPARK_BREATH]; harm(&w, NULL, e, 1e6f, 255, 0, 0); EXPECT(e->alive && e->health > 0 && p[1].sparks[SPARK_BREATH] == k - 1u);
       act(1, ACT_EXIT, 0, 0); EXPECT(!e->space && !p[1].sparks[SPARK_WOOL] && !p[1].spark_waiting && fabsf(e->health_max - life) < 1); }
+    /* talents: three to a row and no fourth; the wall at one's back counts below half health */
+    { Entity *e = entity_at(&w, p[1].entity); F32 full = 0, half = 0; U32 i; U8 was = p[1].hero.class_id; Entity *m = mob_make(&w, MOB_BOAR, 20, 0, e->x + 2, e->z); EXPECT(m); m->ward = 0; e->crit = 0; e->combat = 0;
+      p[1].hero.class_id = CLASS_BULWARK; memset(p[1].hero.talents, 0, sizeof p[1].hero.talents); act(1, ACT_TALENT, 3, 3); EXPECT(!p[1].hero.talents[3]); act(1, ACT_TALENT, 3, 2); EXPECT(p[1].hero.talents[3] == 3 && talent_taken(&p[1], TALENT_DIRE, 255)); e->crit = 0;
+      for (i = 0; i < 200; i++) { m->health = m->health_max = 1e7f; e->health = e->health_max; full += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); e->health = e->health_max * 0.4f; half += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); } EXPECT(half > full * 1.3f && half < full * 1.4f);
+      entity_free(&w, m); p[1].hero.class_id = was; p[1].hero.talents[3] = 0; e->health = e->health_max; e->combat = 0; hero_stats(&w, &p[1]); }
     /* showers come and go by themselves, stop for the fog, and hurry the fish */
     { U32 i, wet = 0, turns = 0; U8 was = w.raining; F32 dry = 0, soon = 0; U8 tide = w.tide; w.tide = TIDE_CALM;
       for (i = 0; i < 30u * 60u * 60u; i++) { rain_tick(&w); EXPECT(w.rain >= 0 && w.rain <= 1); wet += w.rain > 0.5f; turns += was != w.raining; was = w.raining; }

@@ -1,5 +1,5 @@
 /* Sends one bot with three hired companions down the stairs, for every class.
-   build/descent_test [descent] [depth] [level] [rarity] [alone] [depth_health] [depth_damage]
+   build/descent_test [descent] [depth] [level] [rarity] [alone] [depth_health] [depth_damage] [talent 1 to 3]
    Rarity 9 wears what a hero who got this deep would wear. */
 #include "../src/sim.c"
 #include "bot.h"
@@ -8,7 +8,7 @@ static int dig_sees(const World *w, const Entity *a, const Entity *b) { Space s 
 int main(int argc, char **argv)
 {
     U32 descent = argc > 1 ? (U32)atoi(argv[1]) : 0, depth = argc > 2 ? (U32)atoi(argv[2]) : 1, level = argc > 3 ? (U32)atoi(argv[3]) : DESCENTS[descent].level, rarity = argc > 4 ? (U32)atoi(argv[4]) : RARE_BRIGHT, i, t, c;
-    int alone = argc > 5 && atoi(argv[5]), usual = rarity == 9u, failed = 0;
+    U32 talent = argc > 8 ? (U32)atoi(argv[8]) : 1; int alone = argc > 5 && atoi(argv[5]), usual = rarity == 9u, failed = 0;
     Player *players = malloc(CLASS_COUNT * sizeof *players);
     Bot bots[CLASS_COUNT];
     U32 done_at[CLASS_COUNT] = { 0 }, inside[CLASS_COUNT] = { 0 };
@@ -24,7 +24,7 @@ int main(int argc, char **argv)
         hero_init(&h, name, c, look); h.level = (U8)level;
         for (i = 0; i < DESCENT_COUNT; i++) h.best_depth[i] = 60;
         for (i = 0; i < SLOT_COUNT; i++) h.worn[i] = item_make(&world, i, level + (level == LEVEL_MAX ? depth / 2 : 0), rarity), h.worn[i].plus = (U8)(usual ? minu(10, depth / 2u) : 0);
-        for (i = 0; i < TALENT_ROWS; i++) if (level >= TALENT_LEVEL[i]) h.talents[i] = 1;
+        for (i = 0; i < TALENT_ROWS; i++) if (level >= TALENT_LEVEL[i]) h.talents[i] = (U8)talent;
         for (i = 0; i < PERSON_COUNT; i++) if ((PEOPLE[i].flags & NF_DESCENT)) { who = &PEOPLE[i]; break; }
         h.x = PLACES[who->place].x + who->dx + 2; h.z = PLACES[who->place].z + who->dz + 2;
         world_join(&world, c, c + 1u, &h); bot_init(&bots[c], c + 11);

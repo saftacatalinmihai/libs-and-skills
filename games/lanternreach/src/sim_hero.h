@@ -41,7 +41,7 @@ int hero_check(Hero *h)
     for (i = 0; i < BAG_MAX; i++) if (!item_sane(h->bag[i])) h->bag[i] = none;
     for (i = 0; i < SLOT_COUNT; i++) if (!item_sane(h->worn[i]) || (h->worn[i].kind && h->worn[i].kind != ITEM_GEAR + i)) h->worn[i] = none;
     for (i = 0; i < QUEST_SLOTS; i++) if (h->quests[i].id > QUEST_COUNT) memset(&h->quests[i], 0, sizeof h->quests[i]);
-    for (i = 0; i < TALENT_ROWS; i++) if (h->talents[i] > 2u) h->talents[i] = 0;
+    for (i = 0; i < TALENT_ROWS; i++) if (h->talents[i] > TALENT_CHOICES) h->talents[i] = 0;
     { U32 spent = 0; for (i = 0; i < STAT_COUNT; i++) { if (h->glow[i] > GLOW_CAP) h->glow[i] = GLOW_CAP; spent += h->glow[i]; } if (spent > h->afterglow) memset(h->glow, 0, sizeof h->glow); }
     if (h->home >= PLACE_COUNT) h->home = 0;
     if (h->title > DEED_COUNT) h->title = 0;
@@ -733,7 +733,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         }
         break;
     case ACT_TALENT:
-        if (a->a < TALENT_ROWS && a->b < 2u && p->hero.level >= TALENT_LEVEL[a->a])
+        if (a->a < TALENT_ROWS && a->b < TALENT_CHOICES && p->hero.level >= TALENT_LEVEL[a->a])
         {
             if (e->combat > 0) { note(p, NOTE_IN_FIGHT, 0); break; }
             p->hero.talents[a->a] = (U8)(a->b + 1u); hero_stats(w, p); p->dirty = 1; note(p, NOTE_LEARNED, 0);

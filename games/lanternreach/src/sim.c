@@ -199,6 +199,7 @@ static void mob_die(World *w, Entity *e, Entity *killer);
 static void hero_die(World *w, Entity *e);
 static void hero_kindle_hit(World *w, Player *p, Entity *self, Entity *foe, F32 amount, int crit);
 static void beacon_fall(World *w, U32 zone);
+static const TalentInfo *talent_taken(const Player *p, U32 kind, U32 ability);
 static F32 spark_strike(const Player *p, const Entity *foe);
 static F32 spark_struck(const Player *p);
 static void spark_felled(World *w, Player *p, Entity *self, Entity *foe);
@@ -222,6 +223,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
         if (aura_on(source, AURA_RAGE)) amount *= 1.5f;
         if (aura_on(source, AURA_WELL_FED)) amount *= 1.08f;
         if (ps && (ps->kindle_bits >> KINDLE_NIGHT & 1u) && (w->day > 0.75f || w->day < 0.25f)) amount *= 1.15f;
+        { const TalentInfo *dire = talent_taken(ps, TALENT_DIRE, 255); if (dire && source->health < source->health_max * 0.5f) amount *= 1 + dire->value; }
         if (ps && e->space) amount *= spark_strike(ps, e);
         amount *= rng_range(&w->rng, 0.93f, 1.07f);
     }
@@ -261,6 +263,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
         { pe->stubborn_wait = 30; aura_put(w, e, AURA_SHIELD, 10, e->health_max * 0.35f, e->id); }
         if ((pe->kindle_bits >> KINDLE_THORNS & 1u) && source && source != e && !(flags & (HF_TICK | HF_NO_PROC)) && source->kind == KIND_MOB)
             harm(w, e, source, e->might * 0.4f, 255, HF_NO_PROC | HF_TICK, 1);
+        { const TalentInfo *briar = talent_taken(pe, TALENT_THORNS, 255); if (briar && source && source != e && source->alive && !(flags & (HF_TICK | HF_NO_PROC)) && source->kind == KIND_MOB) harm(w, e, source, e->might * briar->value, 255, HF_NO_PROC | HF_TICK, 1); }
     }
     if (source && source != e)
     {

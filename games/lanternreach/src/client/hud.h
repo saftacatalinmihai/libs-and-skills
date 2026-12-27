@@ -137,7 +137,8 @@ static void hud_target(App *a)
     { U8 k[6]; U32 i, n = 0; for (i = 0; i < 6u; i++) if (t->t.auras[i]) k[n++] = t->t.auras[i]; aura_row(a, x + 8, y + 51, 20, k, n, NULL); }
     if (a->frame.target_of_target) { const WireTraits *o = frame_traits(a, a->frame.target_of_target); if (o && foe_is(t)) { int me = a->frame.target_of_target == a->frame.self; text_right(u, FONT_SMALL, x + w - 10, y + 50, me ? BAD : FAINT, me ? "after you" : TextFormat("after %s", o->kind == KIND_PLAYER ? o->name : o->kind == KIND_BEACON ? "the beacon" : MOBS[o->type % MOB_COUNT].name)); } }
     if (t->t.kind == KIND_PLAYER && !(t->t.flags & (TF_COMPANION | TF_HOSTILE)) && !(t->state & ES_DEAD)) { U32 i; int mate = 0; for (i = 0; i < PARTY_MAX - 1u; i++) if (a->frame.mates[i].id == t->id) mate = 1; if (!mate && button(u, x, y + 50, 74, 22, "Invite", 1)) play_order(a, ACT_INVITE, 0, t->id); if (button(u, x + 80, y + 50, 60, 22, "Duel", 1)) play_order(a, ACT_DUEL, 0, t->id);
-      if (button(u, x + 146, y + 50, 60, 22, "Trade", 1)) play_order(a, ACT_TRADE, 0, t->id); if (a->frame.lodge.name[0] && !t->t.lodge[0] && button(u, x + 212, y + 50, 60, 22, "Lodge", 1)) play_order(a, ACT_LODGE_INVITE, 0, t->id); }
+      if (button(u, x + 146, y + 50, 60, 22, "Trade", 1)) play_order(a, ACT_TRADE, 0, t->id); if (a->frame.lodge.name[0] && !t->t.lodge[0] && button(u, x + 212, y + 50, 60, 22, "Lodge", 1)) play_order(a, ACT_LODGE_INVITE, 0, t->id);
+      for (i = 0; i < FRIEND_MAX; i++) if (a->frame.friends[i].id == t->id) break; if (i == FRIEND_MAX && button(u, x, y + 76, 74, 22, "Friend", 1)) play_order(a, ACT_FRIEND, 0, t->id); }
 }
 
 static void sweep(const Ui *u, F32 x, F32 y, F32 s, F32 part)
@@ -318,6 +319,11 @@ static void hud_chat(App *a)
 {
     Ui *u = &a->ui; F32 x = 14, y = u->h - 40, al = clampf(a->chat_wake, 0, 1), w = a->touch ? 250 : 330; U32 i, n, lines = a->chatting ? 11 : a->touch ? 4 : 7; if (a->touch) y = u->h * 0.5f; if (!a->touch && u->w < 1150) y -= 74;
     if (a->chatting) { static const char *const TO[6] = { "Everyone", "", "Near", "Everyone", "Company", "Lodge" }; F32 tw; al = 1; if (inside(u, x, y, 62, 24)) { u->taken = 1; if (u->pressed) a->chat_kind = a->chat_kind == SAY_NEAR ? SAY_ALL : a->chat_kind == SAY_ALL || !a->chat_kind ? SAY_PARTY : a->chat_kind == SAY_PARTY && a->frame.lodge.name[0] ? SAY_LODGE : SAY_NEAR; } box_round(u, x, y, w, 24, 5, rgba(20, 16, 28, 0.95f)); box_line(u, x, y, w, 24, 5, 1, BRASS); text_at(u, FONT_SMALL, x + 8, y + 5, EMBER, TO[a->chat_kind ? a->chat_kind : SAY_ALL]); tw = text_width(u, FONT_TEXT, a->chat_text); { const char *p = a->chat_text; while (tw > w - 86 && *p) { p++; tw = text_width(u, FONT_TEXT, p); } text_at(u, FONT_TEXT, x + 70, y + 3, PAPER, p); } if ((int)(a->time * 2) & 1) box(u, x + 72 + tw, y + 4, 1.5f, 16, PAPER); }
+    else
+    {   /* a bubble: gestures, ready words and friends */
+        int over = inside(u, x, y, 38, 26); Color c = over || a->panel == PANEL_PEOPLE ? EMBER : rgba(222, 211, 196, 0.8f); U32 k; box_round(u, x, y, 38, 24, 9, rgba(24, 19, 32, 0.7f)); box_line(u, x, y, 38, 24, 9, 1.2f, c); for (k = 0; k < 3u; k++) disc(u, x + 11 + (F32)k * 8, y + 12, 2, c);
+        if (over) { u->taken = 1; if (!a->touch) tip_set(u, x + 60, y - 4, "Talk and friends (O)", NULL, ""); if (u->pressed) panel_toggle(a, PANEL_PEOPLE); }
+    }
     if (al <= 0) return;
     y -= 4; for (n = 0; n < lines && n < a->chat_count && n < COUNT_OF(a->chat); n++) { F32 h; const char *t; F32 k; i = (a->chat_count - 1u - n) % COUNT_OF(a->chat); k = a->chatting ? 1 : clampf((26 - a->chat[i].age) / 2, 0, 1) * al; if (k <= 0) continue; t = a->chat[i].who[0] ? TextFormat("%s: %s", a->chat[i].who, a->chat[i].text) : a->chat[i].text; h = text_wrap(u, FONT_TEXT, 0, 0, w - 10, rgba(0, 0, 0, 0), t); y -= h; text_wrap(u, FONT_TEXT, x + 7, y + 1.2f, w - 10, rgba(10, 6, 18, 0.85f * k), t); text_wrap(u, FONT_TEXT, x + 6, y, w - 10, rgb3(a->chat[i].color, k), t); }
 }

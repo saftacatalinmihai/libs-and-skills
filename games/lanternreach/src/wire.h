@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c520012u
+#define LR_SCHEMA     0x4c520013u
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -16,10 +16,10 @@ enum {
     ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
     ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
     ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL,
-    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_SPARK, ACT_LOOK, ACT_MARKET_LOOK, ACT_MARKET_OFFER, ACT_MARKET_BUY, ACT_MARKET_BACK, ACT_COUNT
+    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_SPARK, ACT_LOOK, ACT_MARKET_LOOK, ACT_MARKET_OFFER, ACT_MARKET_BUY, ACT_MARKET_BACK, ACT_FRIEND, ACT_COUNT
 };
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
-enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND };       /* SAY_FOUND: the name of a new lodge */
+enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND, SAY_WHISPER };       /* SAY_FOUND: the name of a new lodge; SAY_WHISPER: a name, then the words */
 enum { INVITE_PARTY, INVITE_DUEL, INVITE_TRADE, INVITE_LODGE };
 #define INPUT_MOVES 8u
 /* What say holds with SAY_JOIN. The token is the key to one character: whoever has it is them. */
@@ -76,7 +76,7 @@ enum {
     NOTE_TIDE_SOON, NOTE_TIDE_NOW, NOTE_TIDE_HELD, NOTE_TIDE_LOST, NOTE_TIDE_OVER, NOTE_TERROR, NOTE_PARTY_FULL, NOTE_INVITED, NOTE_JOINED,
     NOTE_LEFT, NOTE_IN_FIGHT, NOTE_DESCENT_DONE, NOTE_DESCENT_LATE, NOTE_LEADER_ONLY, NOTE_LEARNED, NOTE_LAMP, NOTE_ZONE, NOTE_NO_GLIM,
     NOTE_SEALED, NOTE_NO_SIGHT, NOTE_DUEL, NOTE_DUEL_WON, NOTE_STRONGER, NOTE_FACING, NOTE_NO_STAG, NOTE_NEW_DEPTH,
-    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_SEEK, NOTE_SUPPER, NOTE_GLOW, NOTE_REST, NOTE_LETTER, NOTE_MARKET, NOTE_COUNT
+    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_SEEK, NOTE_SUPPER, NOTE_GLOW, NOTE_REST, NOTE_LETTER, NOTE_MARKET, NOTE_FRIEND, NOTE_COUNT
 };
 typedef struct { U8 kind, a; U16 flags; U32 source, target; S32 value; } WireEvent;
 CHECK_SIZE(wire_event_is_a_block, sizeof(WireEvent) == 16);
@@ -108,6 +108,7 @@ typedef struct { U16 score[2], won, stood, streak; S8 hold[WATCH_LAMPS]; U8 owne
 #define LODGE_PRICE  250u
 typedef struct { char who[NAME_MAX_LR]; U32 gold_mine, gold_theirs, version; Item theirs[TRADE_SLOTS]; U8 mine[TRADE_SLOTS], agreed_mine, agreed_theirs; } WireTrade;      /* mine: bag slot + 1 */
 typedef struct { U32 id; char name[NAME_MAX_LR]; U8 level, class_id, rank, zone; } WireMember;
+#define FRIEND_MAX   12u
 typedef struct { char name[NAME_MAX_LR]; U32 light; U8 level, rank; U16 members, online, reserved; WireMember present[LODGE_SHOWN]; } WireLodge;
 
 #define MARKET_SHOWN 8u
@@ -157,6 +158,7 @@ typedef struct {
     WireTrade trade;
     WireLodge lodge;
     WireMarket market;
+    WireMember friends[FRIEND_MAX]; /* id 0: asleep; rank 1: in a company */
     /* the dark of the day: the same for everybody */
     U8  daily_descent, daily_depth, daily_omens[2]; U16 daily_minutes, daily_done;     /* minutes until the next; how often this hero finished one, top bit: today */
     WireRecord daily_records[RECORDS_MAX];

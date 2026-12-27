@@ -23,6 +23,7 @@
 #include "sound.h"
 #include "net.h"
 #include "ui.h"
+#include "words.h"
 #include "letters.h"
 #include "play.h"
 #include "hud.h"
@@ -57,12 +58,15 @@ static void app_begin(App *a)
 #endif
     tune_read(&a->tuner, &a->tune); a->island = malloc(sizeof *a->island); island_build(a->island, scratch); free(scratch);
     gfx_init(&a->gfx); app_sizes(a); scene_init(&a->scene, a->island); fx_buffers(a); icons_paint(&a->ui); map_paint(&a->ui, a->island); items_photograph(a); sound_init(&a->sound);
+#if defined(PLATFORM_WEB)
+    a->touch = EM_ASM_INT({ return matchMedia('(pointer: coarse)').matches ? 1 : 0; });       /* a phone, before the first finger lands */
+#endif
     a->cam_dist = a->tune.camera_distance; a->cam_now = a->cam_dist; a->day = 0.27f; a->fade = 1; for (i = 0; i < CHARACTER_MAX; i++) if (a->settings.characters[i].name[0]) { a->slot = i; break; } for (i = 0; i < ZONE_COUNT; i++) a->zone_flames[i] = 1; if (!characters_count(a)) { a->mode = MODE_CREATE; a->create_look[0] = 1; a->create_look[1] = 9; a->create_look[2] = 2; a->create_look[3] = 0; name_invent(a); }
 }
 
 static void app_pointer(App *a)
 {
-    Ui *u = &a->ui; Vector2 m = GetMousePosition(); if (GetTouchPointCount() > 0) m = GetTouchPosition(0); u->mx = m.x / u->scale; u->my = m.y / u->scale; u->down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) || GetTouchPointCount() > 0; u->pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT); u->right_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    Ui *u = &a->ui; Vector2 m = GetMousePosition(); if (GetTouchPointCount() > 0) { m = GetTouchPosition(0); a->touch = 1; } u->mx = m.x / u->scale; u->my = m.y / u->scale; u->down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) || GetTouchPointCount() > 0; u->pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT); u->right_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
     if (a->touch) { static int was; u->pressed = u->down && !was; was = u->down; if (!u->down && !u->pressed) u->mx = u->my = -1000; } u->taken_last = u->taken; u->taken = 0; u->tip_on = 0; if (a->touch && u->down && u->pressed) u->taken_last = 0;
 }
 
@@ -120,12 +124,25 @@ static void app_ease(App *a, F32 dt)
     else if (a->frame_ms < 13 && a->ease > 0) a->ease = maxf(0, a->ease - 0.05f);
 }
 
+/* Words that a phone's own keyboard wrote */
+static void app_words(App *a)
+{
+    char t[64]; U32 what = words_take(a, t, sizeof t);
+    if (what == WORDS_NAME) { text_copy(a->create_name, sizeof a->create_name, t); name_clean(a->create_name); }
+    if (what == WORDS_SERVER) text_copy(a->settings.server, sizeof a->settings.server, t);
+    if (a->mode != MODE_PLAY || !a->has_frame) return;
+    if (what == WORDS_LODGE) link_say(&a->link, SAY_FOUND, t);
+    if (what == WORDS_WHISPER) link_say(&a->link, SAY_WHISPER, TextFormat("%s %s", a->whisper_to, t));
+    if (what == WORDS_CHAT) { text_copy(a->chat_text, sizeof a->chat_text, t); chat_send(a); }
+}
+
 static void app_step(App *a)
 {
     F32 dt = clampf(GetFrameTime(), 0.0005f, 0.1f); a->frame_count++; a->frame_ms = mixf(a->frame_ms, dt * 1000, 0.05f); app_ease(a, dt);
     tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a); pad_pointer(a, dt);
     if (IsKeyPressed(KEY_F10)) a->tuning = !a->tuning; if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
     if (a->mode == MODE_PLAY && a->has_frame) { play_fingers(a); play_keys(a); pad_play(a, dt); }
+    app_words(a);
     app_time(a, dt); app_picture(a, dt); app_glass(a); if (a->mode == MODE_PLAY && a->has_frame && !a->tuning) play_pointer(a, dt);
     if (a->tuning) tune_draw(&a->tuner, GetScreenWidth(), GetScreenHeight());
     if (a->shot) { rlDrawRenderBatchActive(); { Image im; im.width = GetScreenWidth(); im.height = GetScreenHeight(); im.data = rlReadScreenPixels(im.width, im.height); im.mipmaps = 1; im.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8; ExportImage(im, a->shot_name); UnloadImage(im); } a->shot = 0; }

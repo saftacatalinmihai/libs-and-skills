@@ -19,15 +19,31 @@
   #flame { width: 18px; height: 30px; border-radius: 50% 50% 46% 46% / 68% 68% 32% 32%; background: radial-gradient(circle at 50% 75%, #fff4cf, #ffb648 55%, #e8662a); box-shadow: 0 0 46px 16px #ff9a3c66; animation: burn 1.3s ease-in-out infinite alternate; }
   @keyframes burn { from { transform: scale(1, .92) rotate(-2deg); } to { transform: scale(.93, 1.08) rotate(2deg); } }
   @media (prefers-reduced-motion: reduce) { #flame { animation: none; } #wait { transition: none; } }
+  #say { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: min(92vw, 560px); box-sizing: border-box; padding: 12px; display: grid; grid-template-columns: 1fr auto auto; gap: 8px; background: #1f1a2a; border: 1px solid #d6aa60; border-radius: 9px; font: 16px/1.4 Georgia, serif; color: #f3e6cc; }
+  #say[hidden] { display: none; }
+  #say label { grid-column: 1 / -1; color: #ffc06a; }
+  #say input { min-width: 0; font: inherit; color: inherit; background: #0e0b16; border: 1px solid #78604c; border-radius: 6px; padding: 8px 10px; -webkit-user-select: text; user-select: text; }
+  #say button { font: inherit; color: inherit; background: #503a3c; border: 1px solid #b88a50; border-radius: 6px; padding: 8px 14px; }
+  #say :focus-visible { outline: 2px solid #ffc06a; outline-offset: 1px; }
   #wait p { margin: 0; max-width: 34em; padding: 0 20px; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <div id="wait" role="status"><div id="flame"></div><b>Lanternreach</b><p id="words">Lighting the lamps</p></div>
+<form id="say" autocomplete="off" hidden><label for="said"></label><input id="said" type="text" enterkeyhint="send" autocapitalize="sentences"><button type="submit">Done</button><button type="button" id="unsaid">Close</button></form>
 <script>
   var words = document.getElementById('words'), wait = document.getElementById('wait');
   function sorry(text) { wait.classList.remove('gone'); document.getElementById('flame').style.display = 'none'; words.textContent = text; }
+  var say = document.getElementById('say'), said = document.getElementById('said');
+  function saidIt(text) { say.hidden = true; said.blur(); Module.words = text; Module.canvas.focus(); }
+  say.addEventListener('submit', function (e) { e.preventDefault(); saidIt(said.value); });
+  document.getElementById('unsaid').addEventListener('click', function () { saidIt(null); });
+  /* While somebody writes, the keys are theirs. This listener is the first on the window, so the game's never hear them. */
+  ['keydown', 'keypress', 'keyup'].forEach(function (kind) { addEventListener(kind, function (e) {
+    if (say.hidden) return;
+    e.stopImmediatePropagation(); if (kind === 'keydown' && e.key === 'Escape') saidIt(null);
+  }, true); });
   var Module = {
     canvas: document.getElementById('canvas'),
     print: function (t) { console.log(t); },
@@ -45,6 +61,11 @@
         setTimeout(function () { begin(false); }, 4000);
         FS.syncfs(true, function (e) { begin(!e); });
       } catch (e) { begin(false); }
+    },
+    /* a text field for phones, words.h */
+    wordsOpen: function (title, text, most) {
+      Module.words = undefined; say.hidden = false; say.firstChild.textContent = title;
+      said.maxLength = most; said.value = text; said.focus();
     },
     shown: function () { wait.classList.add('gone'); Module.canvas.focus(); }
   };

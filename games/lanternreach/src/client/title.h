@@ -13,7 +13,7 @@ static void title_enter(App *a, U32 slot, int shared)
     if (!net_open(a, shared ? a->settings.server : "")) return;
     memcpy(a->link.me.token, c->token, 16); memcpy(a->link.me.name, c->name, NAME_MAX_LR); a->link.me.class_id = c->class_id; memcpy(a->link.me.look, c->look, 4);
     a->slot = slot; a->mode = MODE_PLAY; a->panel = PANEL_NONE; a->hint = 0; a->hint_time = 0; a->chat_count = 0; a->big_time = 0; a->fade = 1; a->has_frame = 0; memset(a->notes, 0, sizeof a->notes); memset(a->loot, 0, sizeof a->loot);
-    chat_add(a, "", C_GREY, a->touch ? "Welcome. Help lies behind the button with three lines." : a->pad ? "Welcome. Start opens the menu, where How it goes lists the buttons." : "Welcome. Press F5 for the keys, Enter to talk."); sound_play(&a->sound, S_DONE, 0.6f, 0);
+    chat_add(a, "", C_GREY, a->touch ? "Welcome. Three lines at the top: help. Three dots below: talk." : a->pad ? "Welcome. Start opens the menu, where How it goes lists the buttons." : "Welcome. Press F5 for the keys, Enter to talk."); sound_play(&a->sound, S_DONE, 0.6f, 0);
 }
 /* Did this page come from a world that is awake? The page asks its server now and then. */
 static void title_world(App *a)
@@ -32,10 +32,6 @@ static int text_field(App *a, F32 x, F32 y, F32 w, char *text, U32 capacity, int
     Ui *u = &a->ui; U32 n = (U32)strlen(text); int c, over = inside(u, x, y, w, 34); box_round(u, x, y, w, 34, 6, rgba(14, 11, 22, 0.95f)); box_line(u, x, y, w, 34, 6, 1.3f, active ? EMBER : rgba(120, 96, 76, 1)); text_at(u, FONT_LARGE, x + 12, y + 6, PAPER, text); if (active && (int)(a->time * 2) & 1) box(u, x + 14 + text_width(u, FONT_LARGE, text), y + 7, 1.6f, 20, PAPER);
     if (active) { while ((c = GetCharPressed()) != 0) if (n + 1u < capacity && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (capacity > 20 && c > 32 && c < 127))) { text[n++] = (char)c; text[n] = 0; } if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && n) text[n - 1u] = 0; } return over && u->pressed;
 }
-#if defined(PLATFORM_WEB)
-/* A phone has no keys: ask the browser for the words instead. */
-EM_JS(void, web_ask, (const char *title, char *out, int capacity), { var v = window.prompt(UTF8ToString(title), UTF8ToString(out)); if (v !== null) stringToUTF8(v, out, capacity); });
-#endif
 static void name_clean(char *t) { U32 i, n = 0; for (i = 0; t[i] && n < 12u; i++) if ((t[i] >= 'a' && t[i] <= 'z') || (t[i] >= 'A' && t[i] <= 'Z')) { t[n] = t[i]; n++; } t[n] = 0; if (n && t[0] >= 'a') t[0] = (char)(t[0] - 32); }
 
 /* The server this page came from, whatever was typed before. */
@@ -63,11 +59,7 @@ static void title_pick(App *a)
     {
         F32 cx = u->w * 0.62f; if (button(u, cx - 130, u->h - 74, 260, 48, a->pad ? "Light the lamp (Start)" : "Light the lamp", 1) || ((IsKeyPressed(KEY_ENTER) || a->pad_use) && !a->edit_server)) { if (a->awake >= 0) web_home(a); title_enter(a, a->slot, a->awake >= 0); }
         if (a->awake < 0) text_mid(u, FONT_SMALL, cx, u->h - 22, FAINT, "Your own island, with seven travellers the game itself plays"); else { text_mid(u, FONT_BOLD, cx, u->h - 98, GOOD, a->awake ? TextFormat("%d awake on the shared island", a->awake) : "The shared island is quiet. Be the first"); if (tab(u, cx - 60, u->h - 24, 120, "Alone instead", 0)) title_enter(a, a->slot, 0); }
-        cx = u->w - 170; { F32 by = u->w > 1000 ? u->h - 150 : 112; board(u, cx - 140, by, 290, 124, NULL); text_shadow(u, FONT_BOLD, cx - 124, by + 10, PAPER, "Play with others"); if (text_field(a, cx - 124, by + 34, 258, s->server, sizeof s->server, a->edit_server)) {
-#if defined(PLATFORM_WEB)
-            if (a->touch) web_ask("Server address", s->server, sizeof s->server); else
-#endif
-            a->edit_server = 1; } else if (u->pressed) a->edit_server = 0; if (!s->server[0] && !a->edit_server) text_shadow(u, FONT_TEXT, cx - 112, by + 41, FAINT, "server address"); if (button(u, cx - 124, by + 78, 258, 32, "Join", s->server[0] != 0)) { a->save_settings = 1; title_enter(a, a->slot, 1); } }
+        cx = u->w - 170; { F32 by = u->w > 1000 ? u->h - 150 : 112; board(u, cx - 140, by, 290, 124, NULL); text_shadow(u, FONT_BOLD, cx - 124, by + 10, PAPER, "Play with others"); if (text_field(a, cx - 124, by + 34, 258, s->server, sizeof s->server, a->edit_server)) { if (!words_ask(a, WORDS_SERVER, "Server address", s->server, sizeof s->server)) a->edit_server = 1; } else if (u->pressed) a->edit_server = 0; if (!s->server[0] && !a->edit_server) text_shadow(u, FONT_TEXT, cx - 112, by + 41, FAINT, "server address"); if (button(u, cx - 124, by + 78, 258, 32, "Join", s->server[0] != 0)) { a->save_settings = 1; title_enter(a, a->slot, 1); } }
     }
     if (a->net_text[0]) text_mid(u, FONT_LARGE, u->w * 0.62f, u->h - 112, BAD, a->net_text);
 }
@@ -79,11 +71,7 @@ static void title_create(App *a)
     for (i = 0; i < CLASS_COUNT; i++) { F32 py = y + 54 + (F32)i * 76; int over = inside(u, x + 14, py, w - 28, 71), on = a->create_class == i; box_round(u, x + 14, py, w - 28, 71, 7, on ? rgba(112, 76, 56, 1) : over ? rgba(70, 54, 62, 1) : rgba(24, 19, 32, 0.7f)); if (on) box_line(u, x + 14, py, w - 28, 71, 7, 1.5f, EMBER); icon_draw(u, i * ABILITY_SLOTS, x + 22, py + 10, 50, 1, 1); text_shadow(u, FONT_LARGE, x + 84, py + 3, rgb3(CLASSES[i].color, 1), CLASSES[i].name); text_right(u, FONT_SMALL, x + w - 24, py + 7, FAINT, ROLE[CLASSES[i].role]); text_wrap(u, FONT_SMALL, x + 84, py + 27, w - 116, PAPER, CLASSES[i].pitch); if (over && u->pressed) { a->create_class = i; sound_play(&a->sound, S_CLICK, 0.5f, 0); } }
     for (i = 0; i < 6u; i++) { U32 q = a->create_class * ABILITY_SLOTS + (i < 3u ? i : i + 1u + (i == 5u)); F32 px = x + 18 + (F32)i * 55; icon_draw(u, q, px, y + 372, 48, 1, 1); slot_frame(u, px, y + 372, 48, rgba(120, 96, 76, 1)); if (inside(u, px, y + 372, 48, 48)) tip_set(u, px + 24, y + 366, ABILITIES[q].name, c->color, ABILITIES[q].text); } text_mid(u, FONT_SMALL, x + w / 2, y + 424, FAINT, "A few of what you will learn");
     board(u, rx, y + 40, 270, 370, NULL); text_shadow(u, FONT_BOLD, rx + 18, y + 54, PAPER, "Name");
-    if (text_field(a, rx + 18, y + 76, 170, a->create_name, 13, a->naming)) {
-#if defined(PLATFORM_WEB)
-        if (a->touch) { web_ask("Your name", a->create_name, sizeof a->create_name); name_clean(a->create_name); } else
-#endif
-        a->naming = 1; } else if (u->pressed) a->naming = 0; if (button(u, rx + 196, y + 77, 58, 32, "Other", 1)) name_invent(a);
+    if (text_field(a, rx + 18, y + 76, 170, a->create_name, 13, a->naming)) { if (!words_ask(a, WORDS_NAME, "Your name", a->create_name, 13)) a->naming = 1; } else if (u->pressed) a->naming = 0; if (button(u, rx + 196, y + 77, 58, 32, "Other", 1)) name_invent(a);
     look_rows(a, rx, y + 126, a->create_look, a->create_class);
     { U32 len = (U32)strlen(a->create_name); int here = a->awake >= 0, go = button(u, rx + 18, y + (here ? 340 : 348), 234, here ? 36 : 44, a->pad ? "Come ashore (Start)" : "Come ashore", len >= 2u) || ((IsKeyPressed(KEY_ENTER) || a->pad_use) && len >= 2u) ? 1 : here && tab(u, rx + 18, y + 380, 234, "Alone instead", 0) && len >= 2u ? 2 : 0; if (go) { for (i = 0; i < CHARACTER_MAX; i++) if (!a->settings.characters[i].name[0]) { Character *h = &a->settings.characters[i]; U64 r0 = random_seed(), r1; r1 = random_seed() ^ (r0 << 7) ^ (U64)(GetTime() * 1e6); memset(h, 0, sizeof *h); name_clean(a->create_name); memcpy(h->token, &r0, 8); memcpy(h->token + 8, &r1, 8); text_copy(h->name, NAME_MAX_LR, a->create_name); h->class_id = (U8)a->create_class; h->level = 1; memcpy(h->look, a->create_look, 4); a->naming = 0; if (here && go == 1) web_home(a); settings_save(a); title_enter(a, i, here && go == 1); break; } } }
 }

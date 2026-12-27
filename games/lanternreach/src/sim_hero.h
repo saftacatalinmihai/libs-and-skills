@@ -45,6 +45,7 @@ int hero_check(Hero *h)
     { U32 spent = 0; for (i = 0; i < STAT_COUNT; i++) { if (h->glow[i] > GLOW_CAP) h->glow[i] = GLOW_CAP; spent += h->glow[i]; } if (spent > h->afterglow) memset(h->glow, 0, sizeof h->glow); }
     if (h->home >= PLACE_COUNT) h->home = 0;
     if (h->title > DEED_COUNT) h->title = 0;
+    for (i = 0; i < FRIEND_MAX; i++) h->friends[i][NAME_MAX_LR - 1u] = 0;
     if (!(h->x > 20 && h->x < ISLAND_SIZE - 20 && h->z > 20 && h->z < ISLAND_SIZE - 20)) { h->x = PLACES[0].x + 3; h->z = PLACES[0].z + 22; }
     return 1;
 }
@@ -147,6 +148,8 @@ static int letter_find(World *w, Player *p, F32 chance, const Entity *from);
 static int letter_dig(World *w, Player *p, Entity *e, Item it);
 static int letter_chest(World *w, Player *p, Entity *e, Entity *o);
 static void market_order(World *w, Player *p, Entity *e, const WireAction *a);
+static void friend_order(World *w, Player *p, const WireAction *a);
+static void whisper(World *w, Player *p, const char *text);
 static void lampling_join(World *w, Player *p, U32 kind);
 static void lampling_try(World *w, Player *p, U32 kind);
 static void lampling_kill(World *w, Player *p, U32 mob);
@@ -751,6 +754,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         break;
     case ACT_SPARK: spark_take(w, p, e, a->a); break;
     case ACT_MARKET_LOOK: case ACT_MARKET_OFFER: case ACT_MARKET_BUY: case ACT_MARKET_BACK: market_order(w, p, e, a); break;
+    case ACT_FRIEND: friend_order(w, p, a); break;
     case ACT_LOOK:
     {   /* b: skin, hair, its colour, cloth and build, a byte each */
         U32 i, price = LOOK_PRICE * p->hero.level; static const U8 mask[4] = { 7, 15, 7, 15 }; U8 look[4];
@@ -834,12 +838,13 @@ static void hero_say(World *w, Player *p, U32 kind, const char *raw)
     char text[SAY_MAX_LR];
     U32 i, n = 0;
     Entity *e = entity_at(w, p->entity);
-    if (!e || p->say_wait > 0) return;
+    if (!e || (p->say_wait > 0 && !(p->helper && kind == SAY_WHISPER))) return;      /* a traveller always finds breath to answer */
     for (i = 0; i < 59u && raw[i]; i++) if (raw[i] >= 32 && raw[i] < 127) text[n++] = raw[i];
     text[n] = 0;
     if (!n) return;
     p->say_wait = 0.7f;
     if (kind == SAY_FOUND) { lodge_found(w, p, text); return; }
+    if (kind == SAY_WHISPER) { whisper(w, p, text); return; }
     if (kind == SAY_LODGE && !p->hero.lodge) return;
     for (i = 0; i < w->player_limit; i++)
     {
@@ -884,7 +889,7 @@ void world_input(World *w, U32 index, const WireInput *in)
         char text[60];
         memcpy(text, in->say, 59); text[59] = 0;
         p->say_done = in->say_sequence;
-        if (in->say_kind > SAY_JOIN && in->say_kind <= SAY_FOUND) hero_say(w, p, in->say_kind, text);
+        if (in->say_kind > SAY_JOIN && in->say_kind <= SAY_WHISPER) hero_say(w, p, in->say_kind, text);
     }
 }
 

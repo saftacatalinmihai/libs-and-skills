@@ -65,6 +65,7 @@ static void traveller_step(Hall *h, Traveller *t, U32 i, const Player *with, dou
         }
         if ((w->tick + i) % 2u == 0) { bot_think(&t->bot, f); while (t->bot.queue_count) { WireAction *q = &t->bot.queue[t->bot.queue_first % 16u]; link_order(&t->link, q->type, q->a, q->b); t->bot.queue_first++; t->bot.queue_count--; } }
         if (w->tick % 15u == i % 15u) traveller_say(h, t, with);
+        { const char *words = bot_answer(&t->bot, f); if (words) { link_say(&t->link, SAY_WHISPER, words); t->quiet = maxf(t->quiet, 3); } }
         move = t->bot.in.moves[INPUT_MOVES - 1u];
     }
     link_step(&t->link, move, t->bot.in.target);

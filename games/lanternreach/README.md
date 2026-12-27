@@ -33,7 +33,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | Tab or click, E, H | choose a foe, talk, gather or fish, ride |
 | G, or click an errand or a spot on the map | walk there by oneself; a fight or any step of one's own stops it |
 | B N L M P | bag, talents, quests, map, deeds and lodge |
-| Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
+| Enter, O | chat; talk and friends. `/w NAME` whispers, `/r` answers, `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
 | Gamepad | left stick walks, right stick looks, X Y RB RT and the same with LB held are the abilities, A talks or jumps, B rolls, LT chooses a foe; F5 lists the rest |
 | F10, F6 | radial view settings; reload the client's code (`make hot-play`) |
 
@@ -62,7 +62,8 @@ plain file server, on phones too, and keeps heroes in the browser.
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.
 - **Coming back**: time away rests a hero, and a rested one learns twice as much from foes for a while.
-- **People**: companies of four, trade, duels, lodges, emotes, chat. Ivy at the stable gives anybody another look for gold.
+- **People**: companies of four, trade, duels, lodges, chat, whispers, and a list of friends that says who is awake and where and
+  calls them along from anywhere. Gestures and ready words need no keyboard; on a phone the page opens a real text field for the rest. Ivy at the stable gives anybody another look for gold.
   Every shop shows the same market board: offer things for gold and the gold finds you, awake or later. The game's own
   travellers offer and buy a little too, so a quiet world has a market.
 

@@ -186,6 +186,20 @@ int main(void)
       /* one that nobody opens sinks again, guards and all */
       it = p[0].hero.bag[1]; letter_spot(&w.island, it, &x, &z, &cx, &cz); hero_place(&w, &p[0], 0, x, z); ticks(1); e->combat = 0; act(0, ACT_USE, 1, 0); ticks(1); n = world_near(&w, 0, x, z, 2, KIND_BIT(KIND_CHEST), g, 16); EXPECT(n == 1); o = g[0]; k = o->id; EXPECT(letter_guards(&w, o, g, 16) == 2);
       hero_place(&w, &p[0], 0, 400, 1150); o->time = 0.01f; { U32 m0 = g[0]->id, m1 = g[1]->id; ticks(2); EXPECT(!entity_at(&w, k) && !entity_at(&w, m0) && !entity_at(&w, m1)); } }
+    /* friends: a name is kept through both leaving and coming, twelve at most, without gaps; whispers reach one pair of ears */
+    { Hero ada = p[0].hero, bram; U32 i0, k; world_leave(&w, 0); EXPECT(world_join(&w, 0, 21, &ada)); ticks(1);
+      act(0, ACT_FRIEND, 0, p[0].entity); act(0, ACT_FRIEND, 0, 0xffffffffu); EXPECT(!p[0].hero.friends[0][0]);
+      act(0, ACT_FRIEND, 0, p[1].entity); act(0, ACT_FRIEND, 0, p[1].entity); act(0, ACT_FRIEND, 0, p[2].entity); EXPECT(!strcmp(p[0].hero.friends[0], "Bram") && !strcmp(p[0].hero.friends[1], "Cleo") && !p[0].hero.friends[2][0]);
+      world_frame(&w, 0, &f); EXPECT(f.friends[0].id == p[1].entity && f.friends[1].id == p[2].entity && f.friends[0].level == p[1].hero.level);
+      bram = p[1].hero; world_leave(&w, 1); world_frame(&w, 0, &f); EXPECT(!f.friends[0].id && !strcmp(f.friends[0].name, "Bram") && f.friends[1].id);
+      p[0].say_wait = 0; i0 = p[2].said_count; hero_say(&w, &p[0], SAY_WHISPER, "bram are you there"); EXPECT(p[2].said_count == i0);
+      EXPECT(world_join(&w, 1, 22, &bram)); world_frame(&w, 0, &f); EXPECT(f.friends[0].id == p[1].entity);
+      ada = p[0].hero; world_leave(&w, 0); EXPECT(world_join(&w, 0, 23, &ada)); world_frame(&w, 0, &f); EXPECT(f.friends[0].id == p[1].entity && f.friends[1].id == p[2].entity);
+      hero_say(&w, &p[0], SAY_WHISPER, "bram are you there"); EXPECT(p[2].said_count == i0 && p[1].said_count == 1 && p[0].said_count == 1);
+      EXPECT(!strcmp(p[1].said[0].who, "Ada") && !strcmp(p[1].said[0].text, "are you there") && !strcmp(p[0].said[0].who, "To Bram"));
+      act(0, ACT_INVITE, 0, f.friends[0].id); act(1, ACT_ACCEPT, 0, 0); EXPECT(same_party(&w, p[0].entity, p[1].entity));
+      act(0, ACT_FRIEND, 1, 0); act(0, ACT_FRIEND, 1, 7); act(0, ACT_FRIEND, 1, 99999); world_frame(&w, 0, &f); EXPECT(!strcmp(p[0].hero.friends[0], "Cleo") && !p[0].hero.friends[1][0] && f.friends[0].id == p[2].entity && !f.friends[1].name[0]);
+      for (k = 1; k < FRIEND_MAX; k++) snprintf(p[0].hero.friends[k], NAME_MAX_LR, "Other%c", (char)('a' + k)); act(0, ACT_FRIEND, 0, p[3].entity); for (k = 0; k < FRIEND_MAX; k++) EXPECT(strcmp(p[0].hero.friends[k], "Dov")); }
     printf("lodge: all fine\n");
     return 0;
 }

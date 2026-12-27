@@ -71,6 +71,7 @@ typedef struct {
     U8  lampling_tries[20];             /* tries without luck, for each kind */
     U32 afterglow; U8 glow[8];          /* steps taken after the last level, and where they went, by statistic */
     U32 seen, rested;                   /* the minute of the last visit since 1970, and experience from foes that will count twice */
+    char friends[FRIEND_MAX][NAME_MAX_LR];      /* sim_friend.h; no gaps */
 } Hero;
 CHECK_SIZE(lamplings_fit, LAMPLING_COUNT <= 20);
 
@@ -103,6 +104,7 @@ typedef struct {
     U32 invite_from; U8 invite_kind; F32 invite_time;
     U32 duel;                           /* the other player's entity */
     U32 trade, trade_gold, trade_version; U8 trade_slot[TRADE_SLOTS], trade_agreed; Item trade_item[TRADE_SLOTS];     /* sim_lodge.h */
+    U16 friend_at[FRIEND_MAX];          /* where each friend was last found, index + 1 */
     U32 market_view, market_page;       /* what of the board they look at; 0: nothing */
     U8  untouched, tide_part;
     F32 dead_time;

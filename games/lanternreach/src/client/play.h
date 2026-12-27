@@ -57,6 +57,7 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_NEW_DEPTH: s = S_RARE; t = TextFormat("Deepest yet. Depth %d is open to you", v + 1); c = C_GOLD; break;
     case NOTE_LODGE: s = v ? S_DONE : S_CLOSE; c = C_GREEN; t = v == 0 ? "You are no longer in a lodge" : v == 1 ? TextFormat("You belong to %s now", a->frame.lodge.name[0] ? a->frame.lodge.name : "a lodge") : "Your lodge has a new member"; break;
     case NOTE_LODGE_LEVEL: big_show(a, C_GREEN, "The lodge burns brighter", TextFormat("Level %d: %d in a hundred more experience for everybody in it", v, v)); sound_play(&a->sound, S_LEVEL, 0.7f, 0); return;
+    case NOTE_FRIEND: t = v == 0 ? "You will know when they are awake" : v == 1 ? "You know that name already" : v == 2 ? "You keep twelve names, and no more" : "Nobody of that name is awake"; break;
     case NOTE_LODGE_NAME: t = v == 0 ? "A lodge needs a name of at least three letters, and you can be in one only" : v == 1 ? "There is a lodge of that name already" : v == 2 ? "There is no room for another lodge" : "They already have a lodge"; break;
     case NOTE_TRADE: if (v == 2) return; s = v ? S_COIN : S_CLOSE; c = C_BLUE; t = v ? "A fair trade" : "The trade is off"; break;
     case NOTE_WATCH:
@@ -187,12 +188,24 @@ static void play_arrive(App *a, U32 space)
     }
     if (space) { const Room *r = &a->scene.dig.rooms[1]; a->cam_yaw = atan2f(room_x(r) - f->motion.x, room_z(r) - f->motion.z); a->cam_pitch = 0.42f; big_show(a, C_GOLD, DESCENTS[f->descent % DESCENT_COUNT].name, TextFormat("Depth %u", f->depth)); sound_play(&a->sound, S_TIDE, 0.7f, 0); }
 }
+/* Who of the friends has come, and who went to sleep */
+static void friends_look(App *a, const WireFrame *f, int first)
+{
+    U32 i, k;
+    for (i = 0; i < FRIEND_MAX && !first; i++) for (k = 0; k < FRIEND_MAX; k++) if (f->friends[i].name[0] && !strcmp(f->friends[i].name, a->friends[k].name) && !f->friends[i].id != !a->friends[k].id)
+    {
+        int here = f->friends[i].id != 0;
+        chat_add(a, "", C_VIOLET, TextFormat(here ? "%s is awake" : "%s went to sleep", f->friends[i].name)); if (here) sound_play(&a->sound, S_CHIME, 0.35f, 0);
+    }
+    memcpy(a->friends, f->friends, sizeof a->friends);
+}
 static void play_frame(App *a, const WireFrame *f)
 {
     U32 i; int first = !a->has_frame || a->frame.self != f->self, moved = a->has_frame && a->space != f->space;
     a->frame = *f; a->frame_tick = f->tick; a->silence = 0;
     if (!f->self) { a->has_frame = 0; return; }
     a->has_frame = 1;
+    friends_look(a, f, first);
     if (first) { a->event_seen = f->event_count; a->said_seen = f->said_count; a->cam_yaw = PI_F; a->cam_pitch = 0.32f; a->face = PI_F; play_arrive(a, f->space); a->zone_shown = f->space ? 99 : island_zone(f->motion.x, f->motion.z); if (!f->space) big_show(a, C_GOLD, ZONES[a->zone_shown].name, ZONES[a->zone_shown].motto); }
     else if (moved) play_arrive(a, f->space);
     for (i = 0; i < BODY_MAX; i++) if (f->bodies[i].id) actor_put(a, &f->bodies[i], &f->traits[i], f->tick);
@@ -200,7 +213,7 @@ static void play_frame(App *a, const WireFrame *f)
     {
         U32 from = f->event_count - a->event_seen > EVENT_RING ? f->event_count - EVENT_RING : a->event_seen; for (i = from; i != f->event_count; i++) play_event(a, &f->events[i % EVENT_RING]); a->event_seen = f->event_count;
         from = f->said_count - a->said_seen > SAID_RING ? f->said_count - SAID_RING : a->said_seen;
-        for (i = from; i != f->said_count; i++) { const WireSaid *s = &f->said[i % SAID_RING]; U32 k; const U8 *c = s->kind == SAY_PARTY ? C_BLUE : s->kind == SAY_ALL ? C_GOLD : s->kind == SAY_LODGE ? C_GREEN : C_PLAIN; chat_add(a, s->who, c, s->text); a->chat_wake = 12; sound_play(&a->sound, S_TALK, 0.3f, 0); if (s->kind == SAY_NEAR) for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && !strcmp(a->actors[k].t.name, s->who)) { text_copy(a->actors[k].say, SAY_MAX_LR, s->text); a->actors[k].say_time = 5; } }
+        for (i = from; i != f->said_count; i++) { const WireSaid *s = &f->said[i % SAID_RING]; U32 k; const U8 *c = s->kind == SAY_PARTY ? C_BLUE : s->kind == SAY_ALL ? C_GOLD : s->kind == SAY_LODGE ? C_GREEN : s->kind == SAY_WHISPER ? C_VIOLET : C_PLAIN; if (s->kind == SAY_WHISPER && strncmp(s->who, "To ", 3)) { text_copy(a->whisper_from, sizeof a->whisper_from, s->who); chat_add(a, TextFormat("%s, to you", s->who), c, s->text); } else chat_add(a, s->who, c, s->text); a->chat_wake = 12; sound_play(&a->sound, S_TALK, 0.3f, 0); if (s->kind == SAY_NEAR) for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && !strcmp(a->actors[k].t.name, s->who)) { text_copy(a->actors[k].say, SAY_MAX_LR, s->text); a->actors[k].say_time = 5; } }
         a->said_seen = f->said_count;
     }
     /* our own steps the server has not seen yet are taken again from where it says we are */
@@ -314,7 +327,8 @@ static void chat_send(App *a)
         if (!strncmp(t, "p ", 2)) { link_say(&a->link, SAY_PARTY, t + 2); return; } if (!strncmp(t, "a ", 2)) { link_say(&a->link, SAY_ALL, t + 2); return; } if (!strncmp(t, "s ", 2)) { link_say(&a->link, SAY_NEAR, t + 2); return; }
         if (!strcmp(t, "invite") && a->target) { play_order(a, ACT_INVITE, 0, a->target); return; } if (!strcmp(t, "duel") && a->target) { play_order(a, ACT_DUEL, 0, a->target); return; } if (!strcmp(t, "leave")) { play_order(a, ACT_LEAVE, 0, 0); return; }
         if (!strncmp(t, "l ", 2)) { link_say(&a->link, SAY_LODGE, t + 2); return; } if (!strncmp(t, "lodge ", 6)) { link_say(&a->link, SAY_FOUND, t + 6); return; } if (!strcmp(t, "trade") && a->target) { play_order(a, ACT_TRADE, 0, a->target); return; }
-        chat_add(a, "", C_GREY, "/s near, /a everyone, /p company, /l lodge,"); chat_add(a, "", C_GREY, "/invite, /trade, /duel, /leave, /lodge NAME founds a lodge,"); chat_add(a, "", C_GREY, "/wave /bow /dance /cheer /sit /laugh"); return;
+        if (!strncmp(t, "w ", 2)) { link_say(&a->link, SAY_WHISPER, t + 2); return; } if (!strncmp(t, "r ", 2) && a->whisper_from[0]) { link_say(&a->link, SAY_WHISPER, TextFormat("%s %s", a->whisper_from, t + 2)); return; } if (!strcmp(t, "friend") && a->target) { play_order(a, ACT_FRIEND, 0, a->target); return; }
+        chat_add(a, "", C_GREY, "/w NAME and words whisper, /r and words answer, /friend,"); chat_add(a, "", C_GREY, "/s near, /a everyone, /p company, /l lodge,"); chat_add(a, "", C_GREY, "/invite, /trade, /duel, /leave, /lodge NAME founds a lodge,"); chat_add(a, "", C_GREY, "/wave /bow /dance /cheer /sit /laugh"); return;
     }
     link_say(&a->link, a->chat_kind ? a->chat_kind : SAY_ALL, t);
 }
@@ -350,7 +364,7 @@ static void play_keys(App *a)
         static const int PICK[SPARK_CHOICES] = { KEY_Z, KEY_X, KEY_C }; for (i = 0; i < SPARK_CHOICES; i++) if (IsKeyPressed(PICK[i])) play_spark(a, i);
     }
     else { if (IsKeyPressed(KEY_C)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0); }
-    if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
+    if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_O)) panel_toggle(a, PANEL_PEOPLE); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
     if (IsKeyPressed(KEY_G)) trip_next(a); if (IsKeyPressed(KEY_V)) a->hide = !a->hide;
     if (IsKeyPressed(KEY_ESCAPE)) { if (a->panel) panel_toggle(a, a->panel); else if (a->target) { a->target = 0; a->auto_attack = 0; } else panel_toggle(a, PANEL_MENU); }
     if (IsKeyPressed(KEY_SPACE)) a->jump_held = 1; if (IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_RIGHT_SHIFT)) a->roll_wish = 4;

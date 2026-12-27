@@ -9,6 +9,7 @@ static void lampling_board(App *a, F32 x, F32 y, F32 w);
 static void watch_board(App *a, F32 x, F32 y, F32 w);
 static void lodge_board(App *a, F32 x, F32 y, F32 w);
 static void daily_board(App *a, F32 x, F32 y, F32 w);
+static void panel_people(App *a);
 static F32 panel_x(const App *a, F32 w) { return floorf((a->ui.w - w) / 2); }
 static F32 panel_y(const App *a) { return floorf(maxf(8, (a->ui.h - PANEL_H) * 0.42f)); }
 static void panel_close(App *a) { a->panel = PANEL_NONE; a->bag_pick = -1; sound_play(&a->sound, S_CLOSE, 0.4f, 0); }
@@ -186,7 +187,7 @@ static void panel_menu(App *a)
     #undef ROW
     text_shadow(u, FONT_BOLD, x + 24, py, PAPER, "Size of the letters"); { static const F32 SIZE[4] = { 0.85f, 1.0f, 1.15f, 1.3f }; static const char *const NAME[4] = { "Small", "Normal", "Large", "Huge" }; U32 i; for (i = 0; i < 4u; i++) if (tab(u, x + 180 + (F32)i * 54, py - 3, 51, NAME[i], fabsf(s->scale - SIZE[i]) < 0.02f)) { s->scale = SIZE[i]; a->save_settings = 1; } } py += 34;
     text_shadow(u, FONT_BOLD, x + 24, py, PAPER, "Pictures"); { static const char *const NAME[3] = { "Fast", "Good", "Finest" }; U32 i, now = s->flags & 3u; for (i = 0; i < 3u; i++) if (tab(u, x + 180 + (F32)i * 72, py - 3, 69, NAME[i], now == i)) { s->flags = (s->flags & ~3u) | i; a->save_settings = 1; } } py += 40;
-    if (button(u, x + 24, py, w - 48, 36, "Back to the island", 1)) panel_close(a); py += 44; if (button(u, x + 24, py, w - 48, 36, "How it goes", 1)) panel_toggle(a, PANEL_HELP); py += 44; if (button(u, x + 24, py, w - 48, 36, "Put the lamp down (leave)", 1)) a->quit = 1; py += 44;
+    if (button(u, x + 24, py, w - 48, 36, "Back to the island", 1)) panel_close(a); py += 44; if (button(u, x + 24, py, w / 2 - 28, 36, "How it goes", 1)) panel_toggle(a, PANEL_HELP); if (button(u, x + w / 2 + 4, py, w / 2 - 28, 36, "Talk and friends", 1)) panel_toggle(a, PANEL_PEOPLE); py += 44; if (button(u, x + 24, py, w - 48, 36, "Put the lamp down (leave)", 1)) a->quit = 1; py += 44;
     text_mid(u, FONT_SMALL, x + w / 2, py + 2, FAINT, a->net == NET_SOLO ? "Your own island. It is saved on this device" : TextFormat("%s, %.0f ms, %u pictures a second", a->settings.server, a->lag * 1000, a->frame_ms > 0 ? (U32)(1000 / a->frame_ms + 0.5f) : 0));
 }
 
@@ -323,5 +324,5 @@ static void panel_person(App *a)
 static void panels_draw(App *a)
 {
     a->panel_time += a->dt; trade_follow(a); if (a->panel != PANEL_PERSON) look_done(a);
-    switch (a->panel) { case PANEL_HERO: panel_hero(a); break; case PANEL_TALENTS: panel_talents(a); break; case PANEL_QUESTS: panel_quests(a); break; case PANEL_MAP: panel_map(a); break; case PANEL_DEEDS: panel_deeds(a); break; case PANEL_MENU: panel_menu(a); break; case PANEL_PERSON: panel_person(a); break; case PANEL_HELP: panel_help(a); break; case PANEL_TRADE: panel_trade(a); break; default: break; }
+    switch (a->panel) { case PANEL_HERO: panel_hero(a); break; case PANEL_TALENTS: panel_talents(a); break; case PANEL_QUESTS: panel_quests(a); break; case PANEL_MAP: panel_map(a); break; case PANEL_DEEDS: panel_deeds(a); break; case PANEL_MENU: panel_menu(a); break; case PANEL_PERSON: panel_person(a); break; case PANEL_HELP: panel_help(a); break; case PANEL_TRADE: panel_trade(a); break; case PANEL_PEOPLE: panel_people(a); break; default: break; }
 }

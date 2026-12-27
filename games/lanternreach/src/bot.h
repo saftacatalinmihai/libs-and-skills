@@ -15,7 +15,7 @@ typedef struct {
     int shy; F32 shy_x, shy_z;          /* leaves the foes around this place to somebody new */
     U32 lamp, lamp_wait;                /* in a long watch: where to, and for how long that stands */
     /* in somebody's company: walk in their steps, which also finds the way through a descent */
-    U32 friend_id, friend_wait, trade_version, trade_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
+    U32 heard, answer_wait; char asker[NAME_MAX_LR]; U32 friend_id, friend_wait, trade_version, trade_wait; F32 trail[24][2]; U32 trail_first, trail_count, trail_space;
 } Bot;
 
 static void bot_init(Bot *b, U32 seed)
@@ -104,6 +104,18 @@ static void bot_watch(Bot *b, const WireFrame *f, F32 x, F32 z, F32 *go_x, F32 *
     *go_x = room_x(r) + turn_sin((F32)b->state) * 3; *go_z = room_z(r) + turn_cos((F32)b->state) * 3;
     *moving = !f->watch.begin && dist2(x, z, *go_x, *go_z) > 2;
     { Space s = { NULL, &field }; if (!space_sees(&s, x, z, *go_x, *go_z)) dig_step_toward(&field, x, z, *go_x, *go_z, go_x, go_z); }
+}
+/* A traveller who is whispered to says where they are, a second later. Asked every tick, or a lively
+   chat would push the question out of the ring unheard. Returns the words, name first, or NULL. */
+static const char *bot_answer(Bot *b, const WireFrame *f)
+{
+    static char t[SAY_MAX_LR]; const char *words; U32 i, from = b->heard ? b->heard - 1u : f->said_count;      /* heard: the count + 1 */
+    if (f->said_count - from > SAID_RING) from = f->said_count - minu(f->said_count, SAID_RING);
+    b->heard = f->said_count + 1u;
+    for (i = from; i != f->said_count; i++) if (f->said[i % SAID_RING].kind == SAY_WHISPER && strncmp(f->said[i % SAID_RING].who, "To ", 3)) { text_copy(b->asker, sizeof b->asker, f->said[i % SAID_RING].who); b->answer_wait = 30; }
+    if (!b->answer_wait || --b->answer_wait) return NULL;
+    words = !f->health ? "Lying down. It passes." : f->space ? "Below ground. Later?" : f->self_state & ES_FIGHT ? "Teeth everywhere. A moment!" : f->mates[0].id ? "I walk with others just now." : (f->tick / 30u) % 2u ? "On the road. Invite me, I'll come." : "Idle enough. Call me along.";
+    snprintf(t, sizeof t, "%s %s", b->asker, words); return t;
 }
 static F32 bot_follow(Bot *b, const WireFrame *f, F32 x, F32 z, F32 *go_x, F32 *go_z, U32 *foe, int *lost)
 {   /* returns how far away the friend is, or -1 without one */

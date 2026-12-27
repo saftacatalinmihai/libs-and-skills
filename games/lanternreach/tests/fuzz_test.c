@@ -32,7 +32,7 @@ int main(int argc, char **argv)
             for (k = 0; k < INPUT_MOVES; k++) { in.moves[k].move_yaw = (U16)rng_u32(&state); in.moves[k].buttons = (U8)rng_u32(&state); in.moves[k].face = (U8)rng_u32(&state); }
             for (k = 0; k < 2u; k++)
             {
-                U32 r = rng_below(&state, 4); in.actions[k].sequence = rng_below(&state, 60) ? t * 2u + k + 1u : rng_u32(&state); in.actions[k].type = (U16)(rng_below(&state, 50) ? rng_below(&state, 48) : rng_u32(&state));
+                U32 r = rng_below(&state, 4); in.actions[k].sequence = rng_below(&state, 60) ? t * 2u + k + 1u : rng_u32(&state); in.actions[k].type = (U16)(rng_below(&state, 50) ? rng_below(&state, ACT_COUNT) : rng_u32(&state));
                 in.actions[k].a = (U16)(r ? rng_below(&state, 40) : rng_u32(&state));
                 in.actions[k].b = rng_below(&state, 3) ? world.entities[world.live[rng_below(&state, world.live_count)]].id : r == 1u ? players[rng_below(&state, N)].entity : r == 2u ? wire_point(e->x + 3, e->z) : rng_u32(&state); orders++;
             }

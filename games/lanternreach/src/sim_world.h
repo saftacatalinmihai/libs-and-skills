@@ -42,7 +42,7 @@ U32 world_join(World *w, U32 index, U32 connection, const Hero *hero)
     hero_stats(w, p); e->health = e->health_max;
     p->resource = hero->class_id == CLASS_BULWARK ? 0 : 100.0f;
     for (index = 0; index < BOUNTY_SLOTS; index++) if (!p->hero.bounties[index].need) bounty_new(w, p, index);
-    lodge_remember(w, (U32)(p - w->players));
+    lodge_remember(w, (U32)(p - w->players)); friends_arrive(w, (U32)(p - w->players));
     w->online++;
     return e->id;
 }
@@ -317,7 +317,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
         f->is_leader = t->leader == e->id;
     }
     if (p->invite_from) { Entity *o = entity_at(w, p->invite_from); if (o && o->player) { memcpy(f->invite, w->players[o->player - 1u].hero.name, NAME_MAX_LR); f->invite_from = o->id; f->invite_kind = p->invite_kind; } }
-    watch_frame(w, p, e, f); trade_frame(w, p, f); lodge_frame(w, index, f); market_frame(w, p, e, f);
+    watch_frame(w, p, e, f); trade_frame(w, p, f); lodge_frame(w, index, f); market_frame(w, p, e, f); friends_frame(w, p, f);
     { U8 o[3]; daily_omens(w, o); f->daily_descent = (U8)daily_descent(w); f->daily_depth = DAILY_DEPTH; f->daily_omens[0] = o[0]; f->daily_omens[1] = o[1]; f->daily_minutes = w->daily_minutes; f->daily_done = (U16)(minu(h->dailies, 32767u) | (h->daily_day == w->today ? 32768u : 0)); memcpy(f->daily_records, w->daily_records, sizeof f->daily_records); }
     f->day = (U16)(w->day * 65535); f->rain = (U8)(clampf(w->rain, 0, 1) * 255); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)(w->online - minu(w->online, w->helpers));
     for (i = 0; i < ZONE_COUNT; i++)

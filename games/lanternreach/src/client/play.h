@@ -235,6 +235,7 @@ static U32 actor_under(App *a, F32 mx, F32 my)
     {
         Actor *q = &a->actors[i]; F32 sx, sy, tx, ty, w, d; if (!q->id || q->id == a->frame.self || (q->t.kind != KIND_MOB && q->t.kind != KIND_PLAYER && q->t.kind != KIND_PERSON && q->t.kind != KIND_CHEST && q->t.kind != KIND_NODE && q->t.kind != KIND_STAIR) || (q->state & ES_DEAD && q->t.kind == KIND_MOB)) continue;
         if (!on_screen(a, q->x, q->y, q->z, &sx, &sy) || !on_screen(a, q->x, maxf(q->top, q->y + 1), q->z, &tx, &ty)) continue; w = maxf(a->touch ? 26 : 13, (sy - ty) * 0.38f);
+        if (q->t.kind == KIND_PERSON && my < ty) { w = 44; ty -= 32; }      /* the name and the mark belong to somebody too */
         if (mx < tx - w || mx > tx + w || my < ty - 12 || my > sy + 8) continue; d = dist2(q->x, q->z, a->gfx.v.eye.x, a->gfx.v.eye.z); if (d < near) { near = d; best = q->id; }
     }
     return best;
@@ -292,9 +293,11 @@ static void person_open(App *a, const Actor *q)
 {
     U32 fl; a->person = q->id; a->person_type = q->t.type % PERSON_COUNT; a->panel = PANEL_PERSON; a->panel_time = 0; a->scroll = 0; a->quest_open = 0; fl = PEOPLE[a->person_type].flags; a->tab = TAB_TALK; (void)fl; play_order(a, ACT_INTERACT, 0, q->id); sound_play(&a->sound, S_OPEN, 0.5f, 0);
 }
+static void trip_begin(App *a, U32 kind, U32 what, F32 x, F32 z);
+/* Whatever is out of reach is walked to first. */
 static void play_touch_thing(App *a, U32 id)
 {
-    Actor *q = actor_find(a, id); if (!q) return; if (distance(q->x, q->z, a->px, a->pz) > 6.6f) { note_show(a, C_RED, "Walk closer"); return; }
+    Actor *q = actor_find(a, id); if (!q) return; if (distance(q->x, q->z, a->px, a->pz) > 6.6f) { trip_begin(a, TRIP_THING, id, 0, 0); return; }
     if (q->t.kind == KIND_PERSON) person_open(a, q); else play_order(a, ACT_INTERACT, 0, id);
 }
 static void play_dig(App *a) { play_order(a, ACT_USE, a->letter_slot - 1u, 0); sound_play(&a->sound, S_TAKE, 0.5f, 0); }

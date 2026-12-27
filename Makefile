@@ -1,5 +1,6 @@
 # Single-command build & verification for libs-and-skills
 #   make test       - run strict C89, C++, Marshal, and ASan/UBSan fuzz tests
+#   make synth-demo - write a tour of tiny_synth.h to build/tiny_synth.wav
 #   make ui-check   - syntax-check marshal_raylib_ui.h & examples (requires raylib headers)
 #   make ui / hot  - build Linux demo / reloadable module
 #   make clean      - remove build artifacts
@@ -10,6 +11,7 @@ BUILD   := build
 OBJ     := $(BUILD)/obj
 STREAM  := libs/marshal_stream
 UI      := libs/marshal_raylib_ui
+SYNTH   := libs/tiny_synth
 VENDOR  := vendor/marshal
 
 STRICT_C89 := -std=c89 -pedantic -O1 -g -Wall -Wextra -Wsign-compare -Wsign-conversion -Werror -fsanitize=address,undefined
@@ -24,7 +26,9 @@ RAYLIB_LIBS   ?= $(shell pkg-config --libs --static raylib 2>/dev/null || echo -
 UI_FLAGS := -Wall -Wextra -I$(UI) -isystem $(VENDOR) $(RAYLIB_CFLAGS)
 UI_HEADERS := $(UI)/marshal_hot_api.h $(UI)/marshal_raylib_ui.h $(VENDOR)/marshal.h
 
-.PHONY: all test bench coverage ui-check ui hot run-ui clean
+SYNTH_HEADERS := $(SYNTH)/tiny_synth.h $(SYNTH)/examples/sounds.h
+
+.PHONY: all test synth-test synth-demo run-synth bench coverage ui-check ui hot run-ui clean
 
 all: test
 
@@ -50,7 +54,31 @@ $(BUILD)/stream_cpp_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream
 $(BUILD)/stream_marshal_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream.h $(MARSHAL_OBJS) | $(BUILD)
 	$(CC) $(STRICT_C99) -D_POSIX_C_SOURCE=200809L -DMARSHAL_STREAM_USE_MARSHAL -I$(STREAM) -isystem $(VENDOR) $< $(MARSHAL_OBJS) -o $@ -lzstd -lm
 
-test: $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test
+# 5. tiny_synth.h: strict C89, C++ and the WAV example, libc only
+$(BUILD)/synth_c89_test: $(SYNTH)/tests/synth_test.c $(SYNTH)/tiny_synth.h | $(BUILD)
+	$(CC) $(STRICT_C89) -I$(SYNTH) $< -o $@ -lm
+
+$(BUILD)/synth_cpp_test: $(SYNTH)/tests/synth_test.c $(SYNTH)/tiny_synth.h | $(BUILD)
+	$(CXX) $(STRICT_CXX) -I$(SYNTH) -x c++ $< -o $@ -lm
+
+$(BUILD)/synth_render_wav: $(SYNTH)/examples/render_wav.c $(SYNTH_HEADERS) | $(BUILD)
+	$(CC) $(STRICT_C89) -I$(SYNTH) $< -o $@ -lm
+
+synth-test: $(BUILD)/synth_c89_test $(BUILD)/synth_cpp_test $(BUILD)/synth_render_wav
+	./$(BUILD)/synth_c89_test
+	./$(BUILD)/synth_cpp_test
+	./$(BUILD)/synth_render_wav $(BUILD)/tiny_synth.wav
+
+synth-demo: $(BUILD)/synth_render_wav
+	./$(BUILD)/synth_render_wav $(BUILD)/tiny_synth.wav
+
+run-synth: $(BUILD)/synth_play
+	./$(BUILD)/synth_play
+
+$(BUILD)/synth_play: $(SYNTH)/examples/play_raylib.c $(SYNTH_HEADERS) | $(BUILD)
+	$(CC) -std=c99 -O2 -g -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) $< -o $@ $(RAYLIB_LIBS) -lm
+
+test: synth-test $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test
 	./$(BUILD)/minimal_multiplayer
 	./$(BUILD)/stream_c89_test
 	./$(BUILD)/stream_cpp_test
@@ -89,6 +117,7 @@ hot: $(UI)/examples/minimal_app.c $(UI_HEADERS) | $(BUILD)
 ui-check:
 	$(CC) -std=c99 $(UI_FLAGS) -Werror -fsyntax-only $(UI)/examples/minimal_app.c
 	$(CC) -std=gnu99 $(UI_FLAGS) -Werror -fsyntax-only $(UI)/examples/marshal_hot_host.c
+	$(CC) -std=c99 -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) -Werror -fsyntax-only $(SYNTH)/examples/play_raylib.c
 	printf '#define MARSHAL_STREAM_IMPLEMENTATION\n#define MARSHAL_STREAM_USE_RAYLIB_UI\n#include "marshal_stream.h"\n' | \
 		$(CC) -std=c99 $(UI_FLAGS) -Wsign-compare -Wsign-conversion -Werror -I$(STREAM) -x c -fsyntax-only -
 

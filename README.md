@@ -27,6 +27,7 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | :--- | :--- | :--- |
 | [libs/marshal_stream/marshal_stream.h](libs/marshal_stream/marshal_stream.h) | Dependable C89/C++ multiplayer replication library: symmetric adaptive range coder, 16-byte block delta codec, transport-agnostic caller-owned `MsSession` state machine, prediction/interpolation/slot helpers, plus opt-in UDP, Zstd, Marshal schema/config sync, and `marshal_raylib_ui.h` hooks. | **libc only** (`-lzstd`, POSIX/Winsock, Marshal, raylib all opt-in via `#define`) |
 | [libs/marshal_raylib_ui/marshal_raylib_ui.h](libs/marshal_raylib_ui/marshal_raylib_ui.h) | Seduce-inspired single-header radial UI for live Marshal reflection over raylib, with `dlopen` hot-reload support ([marshal_hot_api.h](libs/marshal_raylib_ui/marshal_hot_api.h) and host/app starters). | Marshal + raylib |
+| [libs/tiny_synth/tiny_synth.h](libs/tiny_synth/tiny_synth.h) | Sound effects and music made from code, with no audio files: bells, plucks, noise, a small echoing room and a sample-exact music clock. Fills a buffer for any audio output. See its [README](libs/tiny_synth/README.md). | **libc only** |
 
 ### Agent skills (`skills/`)
 
@@ -49,8 +50,9 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
-make test       # strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
+make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
 make coverage   # GCC and gcov, annotated output in build/coverage/
+make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
 make bench      # codec timings and estimated bandwidth with and without Zstd
 make ui-check   # optional syntax checks with raylib headers
 make run-ui     # build and launch the Linux demo with raylib 5.5
@@ -77,11 +79,16 @@ libs-and-skills/
 │   │   ├── marshal_stream.h
 │   │   ├── README.md
 │   │   └── tests/{stream_test.c,stream_bench.c}
-│   └── marshal_raylib_ui/
-│       ├── marshal_raylib_ui.h
-│       ├── marshal_hot_api.h
+│   ├── marshal_raylib_ui/
+│   │   ├── marshal_raylib_ui.h
+│   │   ├── marshal_hot_api.h
+│   │   ├── README.md
+│   │   └── examples/{marshal_hot_host.c,minimal_app.c}
+│   └── tiny_synth/
+│       ├── tiny_synth.h
 │       ├── README.md
-│       └── examples/{marshal_hot_host.c,minimal_app.c}
+│       ├── examples/{sounds.h,render_wav.c,play_raylib.c}
+│       └── tests/synth_test.c
 ├── skills/
 │   ├── handmade-style/
 │   ├── marshal-raylib-ui/

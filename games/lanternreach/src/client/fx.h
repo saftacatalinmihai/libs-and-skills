@@ -263,13 +263,14 @@ static void fx_draw(App *a)
         static Sprite sorted[SPRITE_MAX]; U32 i, pass, smoke = 0, at;
         for (i = 0; i < f->sprite_count; i++) if (f->sprites[i].kind[0] == SPRITE_SMOKE) sorted[smoke++] = f->sprites[i];
         at = smoke; for (i = 0; i < f->sprite_count; i++) if (f->sprites[i].kind[0] != SPRITE_SMOKE) sorted[at++] = f->sprites[i];
-        shade_use(g, SH_SPRITE); shade_vec4(g, SH_SPRITE, UN_A, v->right.x, v->right.y, v->right.z, 0); shade_vec4(g, SH_SPRITE, UN_B, v->up.x, v->up.y, v->up.z, 0);
-        rlEnableVertexArray(f->sprite_vao); rlEnableVertexBuffer(g->screen.vbo); rlSetVertexAttribute(0, 3, RL_FLOAT, 0, sizeof(Vert), 0); rlEnableVertexAttribute(0);
         for (pass = 0; pass < 2u; pass++)
         {
             U32 n = pass ? f->sprite_count - smoke : smoke; if (!n) continue;
             if (!pass) { rlSetBlendFactorsSeparate(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM_SEPARATE); }
             else { rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM); }
+            /* after the blend mode: changing that flushes raylib's batch and puts the shader and the array away */
+            shade_use(g, SH_SPRITE); shade_vec4(g, SH_SPRITE, UN_A, v->right.x, v->right.y, v->right.z, 0); shade_vec4(g, SH_SPRITE, UN_B, v->up.x, v->up.y, v->up.z, 0);
+            rlEnableVertexArray(f->sprite_vao); rlEnableVertexBuffer(g->screen.vbo); rlSetVertexAttribute(0, 3, RL_FLOAT, 0, sizeof(Vert), 0); rlEnableVertexAttribute(0);
             instances_put(g, sorted + (pass ? smoke : 0u), n * (U32)sizeof(Sprite));
             for (i = 0; i < 2u; i++) { rlSetVertexAttribute(3 + i, 4, RL_FLOAT, 0, sizeof(Sprite), (int)i * 16); rlEnableVertexAttribute(3 + i); rlSetVertexAttributeDivisor(3 + i, 1); rlSetVertexAttribute(5 + i, 4, RL_UNSIGNED_BYTE, 1, sizeof(Sprite), 32 + (int)i * 4); rlEnableVertexAttribute(5 + i); rlSetVertexAttributeDivisor(5 + i, 1); }
             rlDrawVertexArrayInstanced(0, 6, (int)n); g->draws++;

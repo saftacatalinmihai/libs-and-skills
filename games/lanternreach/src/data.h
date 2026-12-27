@@ -372,10 +372,13 @@ CHECK_SIZE(item_is_eight_bytes, sizeof(Item) == 8);
 /* kind: 0 nothing; 1..6 equipment by slot; 16.. consumables; 32.. materials */
 enum {
     ITEM_NONE = 0, ITEM_GEAR = 1, ITEM_TONIC = 16, ITEM_STEW, ITEM_FLARE, ITEM_RECALL,
-    ITEM_BLOOM = 32, ITEM_ORE, ITEM_GLIM, ITEM_TRINKET,
+    ITEM_BLOOM = 32, ITEM_ORE, ITEM_GLIM, ITEM_TRINKET, ITEM_SUPPER,
     ITEM_FISH = 48                      /* and nine more, in the order of FISH */
 };
 typedef struct { U16 kind; const char *name, *text; U32 price; U8 color[3]; } GoodsInfo;
+#define SUPPER_FISH 3u
+#define SUPPER_BLOOM 2u
+#define SUPPER_REACH 14.0f
 static const GoodsInfo GOODS[] = {
     { ITEM_TONIC,  "Rosehip Tonic",  "Restores 40% of your health. 20 second cooldown.", 12, { 230, 90, 110 } },
     { ITEM_STEW,   "Moor Stew",      "Deal and mend 8% more for 15 minutes.",            30, { 200, 150, 90 } },
@@ -395,6 +398,7 @@ static const GoodsInfo GOODS[] = {
     { ITEM_FISH + 7u, "Drowned Sexton",   "Keeps office hours at night. Eat it to deal and mend 8% more for 15 minutes.", 95, { 130, 150, 130 } },
     { ITEM_FISH + 8u, "Kiln Bass",        "Comes out of the water done. Eat it to deal and mend 8% more for 5 minutes.",  32, { 250, 130, 70 } },
     { ITEM_FISH + 9u, "Dawnswallow",      "It ate a sunrise once and goes back every morning. Eat it to deal and mend 8% more for 15 minutes.", 130, { 255, 210, 130 } },
+    { ITEM_SUPPER, "Shared Supper",  "Feeds everybody within 14 paces: 8% more dealt and mended for half an hour, 25% more experience for ten minutes.", 60, { 250, 190, 110 } },
 };
 
 /* ---- people ---- */

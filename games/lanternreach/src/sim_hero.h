@@ -500,6 +500,15 @@ static void hero_use(World *w, Player *p, Entity *e, U32 slot)
     case ITEM_FISH: case ITEM_FISH + 2u: case ITEM_FISH + 4u: case ITEM_FISH + 6u: case ITEM_FISH + 8u: aura_put(w, e, AURA_WELL_FED, 300, 0, e->id); break;
     case ITEM_FISH + 1u: case ITEM_FISH + 3u: case ITEM_FISH + 5u: case ITEM_FISH + 7u: case ITEM_FISH + 9u:
     case ITEM_STEW: aura_put(w, e, AURA_WELL_FED, 900, 0, e->id); break;
+    case ITEM_SUPPER:
+    {
+        Entity *near[48];
+        U32 n = world_near(w, e->space, e->x, e->z, SUPPER_REACH, KIND_BIT(KIND_PLAYER), near, 48), i, fed = 0;
+        event_near(w, e, EV_BLAST, 233, 0, e->id, wire_point(e->x, e->z), (S32)(SUPPER_REACH * 100));
+        for (i = 0; i < n; i++) if (near[i]->alive) { aura_put(w, near[i], AURA_WELL_FED, 1800, 0, e->id); aura_put(w, near[i], AURA_LAMPLIT, 600, 0, e->id); fed++; }
+        note(p, NOTE_SUPPER, (S32)fed);
+        break;
+    }
     case ITEM_FLARE:
     {
         Entity *near[32];
@@ -654,6 +663,16 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         if (p->hero.gold < g->price * count) { note(p, NOTE_NO_GOLD, 0); break; }
         if (!bag_add(p, goods_make(a->a, count))) { note(p, NOTE_BAG_FULL, 0); break; }
         p->hero.gold -= g->price * count; p->dirty = 1;
+        break;
+    }
+    case ACT_COOK:
+    {   /* fish and flowers into a supper; the everyday fish go into the pot first */
+        U32 fish = 0, k, pass, need = SUPPER_FISH;
+        if (!hero_near_person(w, e, NF_SHOP)) break;
+        for (k = 0; k < FISH_COUNT; k++) fish += bag_count(p, ITEM_FISH + k);
+        if (fish < SUPPER_FISH || bag_count(p, ITEM_BLOOM) < SUPPER_BLOOM) { note(p, NOTE_SUPPER, 0); break; }
+        for (pass = 0; pass < 2u; pass++) for (k = pass; k < FISH_COUNT && need; k += 2u) { U32 take = minu(need, bag_count(p, ITEM_FISH + k)); if (take) bag_take(p, ITEM_FISH + k, take); need -= take; }
+        bag_take(p, ITEM_BLOOM, SUPPER_BLOOM); item_give(w, p, goods_make(ITEM_SUPPER, 1)); p->dirty = 1;
         break;
     }
     case ACT_BREAK:

@@ -66,6 +66,15 @@ int main(void)
       EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
       act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
       hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
+    /* a supper: fish and flowers at a shop, and everybody near is fed, however far the cook is from the table afterwards */
+    { U32 k, n = 0; Entity *e, *b; memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); for (k = 0; k < PERSON_COUNT; k++) if (PEOPLE[k].flags & NF_SHOP) break;
+      e = entity_at(&w, p[0].entity); b = entity_at(&w, p[1].entity); hero_place(&w, &p[0], 0, 292, 1196); EXPECT(bag_add(&p[0], goods_make(ITEM_FISH + 1u, 3)) && bag_add(&p[0], goods_make(ITEM_FISH, 2)) && bag_add(&p[0], goods_make(ITEM_BLOOM, 2)));
+      act(0, ACT_COOK, 0, 0); EXPECT(!bag_count(&p[0], ITEM_SUPPER));                                       /* no pot here */
+      hero_place(&w, &p[0], 0, PLACES[PEOPLE[k].place].x + PEOPLE[k].dx + 1.0f, PLACES[PEOPLE[k].place].z + PEOPLE[k].dz + 1.0f); act(0, ACT_COOK, 0, 0);
+      EXPECT(bag_count(&p[0], ITEM_SUPPER) == 1 && !bag_count(&p[0], ITEM_FISH) && bag_count(&p[0], ITEM_FISH + 1u) == 2 && !bag_count(&p[0], ITEM_BLOOM));
+      act(0, ACT_COOK, 0, 0); EXPECT(bag_count(&p[0], ITEM_SUPPER) == 1);
+      hero_place(&w, &p[1], 0, e->x + 6, e->z); for (k = 0; k < BAG_MAX; k++) if (p[0].hero.bag[k].kind == ITEM_SUPPER) n = k; ticks(1); act(0, ACT_USE, n, 0);
+      EXPECT(!bag_count(&p[0], ITEM_SUPPER) && aura_on(e, AURA_WELL_FED) && aura_on(b, AURA_WELL_FED) && aura_on(b, AURA_LAMPLIT)); }
     /* lamplings: luck runs out of excuses after twice the expected number, only met ones come along, and others see them */
     { Player *q = &p[0]; U32 k, n = 0; q->hero.lamplings = q->hero.lampling = 0; memset(q->hero.lampling_tries, 0, sizeof q->hero.lampling_tries);
       act(0, ACT_LAMPLING, LAMPLING_CRAB + 1u, 0); EXPECT(!q->hero.lampling);

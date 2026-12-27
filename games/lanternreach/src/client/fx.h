@@ -93,7 +93,7 @@ static Tint ability_tint(U32 ability)
 {
     if (ability < ABILITY_COUNT) { static const U8 own[ABILITY_COUNT][3] = { { 200, 220, 250 }, { 220, 232, 255 }, { 150, 200, 255 }, { 255, 224, 150 }, { 255, 120, 90 }, { 220, 190, 150 }, { 255, 236, 180 }, { 255, 220, 140 }, { 255, 170, 150 }, { 255, 80, 70 }, { 230, 40, 60 }, { 180, 170, 200 }, { 250, 150, 110 }, { 200, 130, 240 }, { 170, 160, 190 }, { 255, 70, 90 }, { 255, 190, 90 }, { 255, 140, 50 }, { 255, 150, 60 }, { 255, 210, 140 }, { 255, 100, 40 }, { 140, 220, 255 }, { 255, 170, 80 }, { 255, 210, 90 }, { 170, 250, 220 }, { 170, 255, 190 }, { 130, 240, 190 }, { 180, 150, 255 }, { 255, 236, 160 }, { 170, 130, 240 }, { 255, 224, 110 }, { 255, 240, 190 } }; return tint_of(own[ability]); }
     if (ability >= 200u && ability < 200u + MOB_COUNT) return tint_mix(tint_of(MOBS[ability - 200u].accent), tint(255, 140, 80), 0.3f);
-    if (ability == 230) return tint(255, 214, 130); if (ability == 231) return tint(255, 220, 130); if (ability == 232) return tint(255, 240, 200);
+    if (ability == 230 || ability == 233) return tint(255, 214, 130); if (ability == 231) return tint(255, 220, 130); if (ability == 232) return tint(255, 240, 200);
     return tint(255, 200, 150);
 }
 static Vector3 actor_chest(const Actor *q) { F32 h = q->t.kind == KIND_MOB ? 0.55f * (q->top - q->y) : 1.15f; return v3(q->x, q->y + clampf(h, 0.4f, 5.0f), q->z); }
@@ -158,6 +158,7 @@ static void fx_blast(App *a, U32 ability, F32 x, F32 z, F32 radius)
     for (i = 0; i < (U32)(6 + 2 * n); i++) { F32 w = fx_rand(f, 0, TAU_F), r = radius * sqrtf(fx_rand(f, 0, 1)); p = fx_particle(f, x + sinf(w) * r, y + 0.4f, z + cosf(w) * r, ability < ABILITY_COUNT ? c : tint_mix(c, tint(120, 100, 96), 0.4f), SPRITE_SMOKE, 1.0f + 0.1f * n, 0.9f); p->vy = fx_rand(f, 0.6f, 2.6f); p->grow = 1.0f; p->drag = 1; p->glow = 40; }
     if (ability == 18) for (i = 0; i < 16u; i++) { F32 w = fx_rand(f, 0, TAU_F), r = radius * sqrtf(fx_rand(f, 0, 1)); p = fx_particle(f, x + sinf(w) * r, y + 0.7f, z + cosf(w) * r, c, SPRITE_FLAME, fx_rand(f, 0.6f, 1.1f), fx_rand(f, 0.5f, 1.2f)); p->spin = 0; }
     if (ability == 23) { fx_beam(f, v3(x, y + 60, z), v3(x, y, z), 4.5f, 0.7f, c); fx_beam(f, v3(x, y + 60, z), v3(x, y, z), 1.6f, 0.9f, tint(255, 246, 214)); fx_burst(f, x, y + 1, z, 70, 22, c, SPRITE_SPARK, 0.5f, 1.0f, -8); for (i = 0; i < 26u; i++) { F32 w = fx_rand(f, 0, TAU_F), r = radius * fx_rand(f, 0, 0.9f); p = fx_particle(f, x + sinf(w) * r, y + 1.2f, z + cosf(w) * r, c, SPRITE_FLAME, fx_rand(f, 1.2f, 2.4f), fx_rand(f, 0.6f, 1.4f)); p->spin = 0; } if (d < 40) a->shake = maxf(a->shake, 0.8f); }
+    if (ability == 233) for (i = 0; i < 40u; i++) { F32 w = fx_rand(f, 0, TAU_F), r = radius * sqrtf(fx_rand(f, 0, 1)); p = fx_particle(f, x + sinf(w) * r, y + 0.3f, z + cosf(w) * r, c, SPRITE_STAR, 0.25f, 1.6f); p->vy = fx_rand(f, 0.8f, 2.4f); }
     if (ability == 232) fx_beam(f, v3(x, y + 30, z), v3(x, y, z), 1.6f, 0.9f, c);
     if (ability >= 200u && ability < 230u && d < radius + 14) a->shake = maxf(a->shake, 0.12f + 0.03f * n);
 }

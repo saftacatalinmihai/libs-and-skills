@@ -161,6 +161,7 @@ static void aura_put(World *w, Entity *e, U32 kind, F32 time, F32 power, U32 sou
     if (!a) { for (i = 0; i < AURA_SLOTS; i++) if (e->auras[i].time <= 0) { a = &e->auras[i]; break; } }
     if (!a) { for (i = 1; i < AURA_SLOTS; i++) if (e->auras[i].time < e->auras[at].time) at = i; a = &e->auras[at]; }
     if (a->kind != kind || a->time <= 0) a->beat = 1;
+    else if (kind == AURA_WELL_FED || kind == AURA_LAMPLIT) time = maxf(time, a->time);        /* a snack does not cut a supper short */
     a->kind = (U8)kind; a->stacks = 1; a->time = time; a->power = power; a->source = source;
     if (kind == AURA_SHIELD) e->shield = maxf(e->shield, power);
 }

@@ -198,6 +198,14 @@ static void person_shop(App *a, F32 x, F32 y)
 {
     static const U16 SELLS[4] = { ITEM_TONIC, ITEM_STEW, ITEM_FLARE, ITEM_RECALL }; Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; text_shadow(u, FONT_BOLD, x, y, PAPER, "For sale");
     for (i = 0; i < 4u; i++) { const GoodsInfo *g = goods_find(SELLS[i]); F32 py = y + 24 + (F32)i * 58; Item it; memset(&it, 0, sizeof it); it.kind = SELLS[i]; it.count = 1; box_round(u, x, py, 330, 53, 6, rgba(20, 16, 28, 0.65f)); item_draw(u, it, 0, x + 6, py + 6, 41, 1); text_shadow(u, FONT_BOLD, x + 56, py + 2, rgb3(g->color, 1), g->name); text_wrap(u, FONT_SMALL, x + 56, py + 20, 172, FAINT, g->text); if (button(u, x + 236, py + 4, 88, 21, TextFormat("1 for %u", g->price), f->gold >= g->price)) { play_order(a, ACT_BUY, it.kind, 1); sound_play(&a->sound, S_COIN, 0.5f, 0); } if (button(u, x + 236, py + 28, 88, 21, TextFormat("5 for %u", g->price * 5u), f->gold >= g->price * 5u)) { play_order(a, ACT_BUY, it.kind, 5); sound_play(&a->sound, S_COIN, 0.5f, 0); } }
+    {   /* the pot */
+        const GoodsInfo *g = goods_find(ITEM_SUPPER); F32 py = y + 24 + 4 * 58; U32 fish = 0, bloom = 0; Item it; memset(&it, 0, sizeof it); it.kind = ITEM_SUPPER; it.count = 1;
+        for (i = 0; i < BAG_MAX; i++) { if (f->bag[i].kind >= ITEM_FISH && f->bag[i].kind < ITEM_FISH + FISH_COUNT) fish += f->bag[i].count; if (f->bag[i].kind == ITEM_BLOOM) bloom += f->bag[i].count; }
+        box_round(u, x, py, 330, 53, 6, rgba(52, 34, 26, 0.75f)); item_draw(u, it, 0, x + 6, py + 6, 41, 1); text_shadow(u, FONT_BOLD, x + 56, py + 2, rgb3(g->color, 1), g->name);
+        text_wrap(u, FONT_SMALL, x + 56, py + 20, 172, FAINT, TextFormat("%u of %u fish, %u of %u emberbloom", minu(fish, SUPPER_FISH), SUPPER_FISH, minu(bloom, SUPPER_BLOOM), SUPPER_BLOOM));
+        if (inside(u, x, py, 230, 53)) tip_set(u, x + 160, py - 4, g->name, g->color, g->text);
+        if (button(u, x + 236, py + 12, 88, 28, "Cook", fish >= SUPPER_FISH && bloom >= SUPPER_BLOOM)) { play_order(a, ACT_COOK, 0, 0); sound_play(&a->sound, S_CLICK, 0.5f, 0); }
+    }
     text_shadow(u, FONT_BOLD, x + 352, y, PAPER, "Sell from your bag"); text_right(u, FONT_BOLD, x + 352 + 9 * 45 - 4, y, rgba(255, 212, 120, 1), TextFormat("%u gold", f->gold)); bag_grid(a, x + 352, y + 24, 9, 41, 1); if (button(u, x + 352, y + 212, 196, 32, "Sell plain and fine gear", 1)) { play_order(a, ACT_SELL_JUNK, RARE_FINE, 0); sound_play(&a->sound, S_COIN, 0.6f, 0); } if (button(u, x + 556, y + 212, 196, 32, "Sell up to bright", 1)) { play_order(a, ACT_SELL_JUNK, RARE_BRIGHT, 0); sound_play(&a->sound, S_COIN, 0.6f, 0); } text_wrap(u, FONT_SMALL, x + 352, y + 252, 400, FAINT, "Both also sell curios, and both keep anything better than what you wear.");
 }
 static void person_smith(App *a, F32 x, F32 y)

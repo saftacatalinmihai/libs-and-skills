@@ -146,6 +146,7 @@ static U32 rarity_roll(World *w, F32 luck)
 static int letter_find(World *w, Player *p, F32 chance, const Entity *from);
 static int letter_dig(World *w, Player *p, Entity *e, Item it);
 static int letter_chest(World *w, Player *p, Entity *e, Entity *o);
+static void market_order(World *w, Player *p, Entity *e, const WireAction *a);
 static void lampling_join(World *w, Player *p, U32 kind);
 static void lampling_try(World *w, Player *p, U32 kind);
 static void lampling_kill(World *w, Player *p, U32 mob);
@@ -749,6 +750,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         }
         break;
     case ACT_SPARK: spark_take(w, p, e, a->a); break;
+    case ACT_MARKET_LOOK: case ACT_MARKET_OFFER: case ACT_MARKET_BUY: case ACT_MARKET_BACK: market_order(w, p, e, a); break;
     case ACT_LOOK:
     {   /* b: skin, hair, its colour, cloth and build, a byte each */
         U32 i, price = LOOK_PRICE * p->hero.level; static const U8 mask[4] = { 7, 15, 7, 15 }; U8 look[4];

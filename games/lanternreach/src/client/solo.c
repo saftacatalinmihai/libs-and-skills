@@ -28,6 +28,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b)
     else if (!strcmp(what, "rest")) { p->hero.rested = (U32)a; p->slept = 50; p->visit = 0; }
     else if (!strcmp(what, "glow")) xp_give(w, p, (U32)a);
     else if (!strcmp(what, "letter")) { Item it = letter_make(w, p, (U32)a); F32 x, z, cx, cz; item_give(w, p, it); letter_spot(&w->island, it, &x, &z, &cx, &cz); if (b > 0) hero_place(w, p, 0, x, z + b); }
+    else if (!strcmp(what, "gold")) p->hero.gold = (U32)a;
     else if (!strcmp(what, "goods")) { item_give(w, p, goods_make(ITEM_GLIM, 60)); item_give(w, p, goods_make(ITEM_ORE, 20)); item_give(w, p, goods_make(ITEM_BLOOM, 20)); item_give(w, p, goods_make(ITEM_FISH, 5)); item_give(w, p, goods_make(ITEM_SUPPER, 2)); }
     else if (!strcmp(what, "tide")) { w->tide_time = 1; w->tide = TIDE_WARNING; }
     else if (!strcmp(what, "die")) { e->health = 0; hero_die(w, e); }

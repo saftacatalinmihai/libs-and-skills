@@ -35,10 +35,10 @@ static void item_tip(App *a, Item it, Item worn, F32 x, F32 y, const char *hint)
 /* The bag. mode: 0 wear and use, 1 sell, 2 break. */
 static void bag_grid(App *a, F32 x, F32 y, U32 columns, F32 s, U32 mode)
 {
-    static const Item none; Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; F32 step = s + 4; static const char *const HINT[3] = { "Click to use", "Click to sell", "Click to break into glim" };
+    static const Item none; Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; F32 step = s + 4; static const char *const HINT[4] = { "Click to use", "Click to sell", "Click to break into glim", "Click to offer it" };
     for (i = 0; i < BAG_MAX; i++)
     {
-        F32 px = x + (F32)(i % columns) * step, py = y + (F32)(i / columns) * step; Item it = f->bag[i]; int over = inside(u, px, py, s, s), gear = item_is_gear(it), better = gear && item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR]); int can = mode == 0 ? it.kind && (gear || it.kind < ITEM_BLOOM) : mode == 1 ? it.kind != 0 : gear;
+        F32 px = x + (F32)(i % columns) * step, py = y + (F32)(i / columns) * step; Item it = f->bag[i]; int over = inside(u, px, py, s, s), gear = item_is_gear(it), better = gear && item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR]); int can = mode == 0 ? it.kind && (gear || it.kind < ITEM_BLOOM) : mode == 1 || mode == 3 ? it.kind != 0 : gear;
         box_round(u, px, py, s, s, 4, rgba(16, 13, 24, 0.9f)); item_draw(u, it, f->class_id, px + 1, py + 1, s - 2, can || !it.kind ? 1 : 0.4f); slot_frame(u, px, py, s, a->bag_pick == (int)i ? WHITE : over ? PAPER : gear ? rgb3(RARITY_COLORS[it.rarity % RARE_COUNT], 0.8f) : rgba(84, 70, 70, 1));
         if (better) { Vector2 p = { (px + 10) * u->scale, (py + 3) * u->scale }, l = { (px + 4) * u->scale, (py + 12) * u->scale }, r = { (px + 16) * u->scale, (py + 12) * u->scale }; DrawTriangle(p, l, r, GOOD); }
         if (!it.kind) continue;
@@ -46,7 +46,7 @@ static void bag_grid(App *a, F32 x, F32 y, U32 columns, F32 s, U32 mode)
         if (over && u->pressed)
         {
             if (a->touch && a->bag_pick != (int)i) { a->bag_pick = (int)i; sound_play(&a->sound, S_CLICK, 0.3f, 0); continue; }
-            if (!can) continue; if (mode == 0) play_order(a, gear ? ACT_WEAR : ACT_USE, i, 0); else if (mode == 1) play_order(a, ACT_SELL, i, 0); else play_order(a, ACT_BREAK, i, 0); sound_play(&a->sound, mode == 1 ? S_COIN : S_ITEM, 0.6f, 0); a->bag_pick = -1;
+            if (!can) continue; if (mode == 3) { a->market_pick = i + 1u; a->market_price = maxu(1, item_price(it) * it.count * 5u / 2u); a->bag_pick = -1; sound_play(&a->sound, S_CLICK, 0.3f, 0); continue; } if (mode == 0) play_order(a, gear ? ACT_WEAR : ACT_USE, i, 0); else if (mode == 1) play_order(a, ACT_SELL, i, 0); else play_order(a, ACT_BREAK, i, 0); sound_play(&a->sound, mode == 1 ? S_COIN : S_ITEM, 0.6f, 0); a->bag_pick = -1;
         }
     }
 }
@@ -277,13 +277,48 @@ static void person_look(App *a, F32 x, F32 y, F32 w)
     if (button(u, x, y + 264, w, 36, same ? "This is you" : TextFormat("Take it for %u gold", price), !same && f->gold >= price)) { play_order(a, ACT_LOOK, 0, (U32)a->look_try[0] | (U32)a->look_try[1] << 8 | (U32)a->look_try[2] << 16 | (U32)a->look_try[3] << 24); sound_play(&a->sound, S_COIN, 0.6f, 0); }
     if (f->gold < price) text_mid(u, FONT_SMALL, x + w / 2, y + 304, BAD, TextFormat("It costs %u gold", price));
 }
+/* ---- the market board ---- */
+static void market_look(App *a, U32 view, U32 page) { a->market_view = view; a->market_page = page; a->market_ask = 0.6f; play_order(a, ACT_MARKET_LOOK, view, page); }
+static U32 market_step(U32 price) { return price < 20u ? 1u : price < 100u ? 5u : price < 500u ? 25u : price < 5000u ? 100u : 1000u; }
+static void person_market(App *a, F32 x, F32 y)
+{
+    static const char *const VIEWS[MARKET_VIEWS] = { "Everything", "Gear", "Goods", "Yours" }; static const Item none;
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; const WireMarket *m = &f->market; U32 i, pages = maxu(1, (m->count + MARKET_SHOWN - 1u) / MARKET_SHOWN); F32 w = 432, bx = x + 450;
+    a->market_ask -= a->dt; if (!a->market_view) a->market_view = MARKET_ALL; if ((!m->view || m->view != a->market_view) && a->market_ask <= 0) market_look(a, a->market_view, a->market_page);
+    for (i = 0; i < MARKET_VIEWS; i++) if (tab(u, x + (F32)i * 108, y - 4, 104, i + 1u == MARKET_OWN && m->mine ? TextFormat("Yours (%u)", m->mine) : VIEWS[i], a->market_view == i + 1u)) { market_look(a, i + 1u, 0); sound_play(&a->sound, S_CLICK, 0.3f, 0); }
+    if (m->view && !m->count) text_wrap(u, FONT_TEXT, x + 8, y + 44, w - 20, FAINT, a->market_view == MARKET_OWN ? "Nothing of yours is on the board. Choose something from your bag, name a price, and go on with what you do. The gold finds you, even if you are away when it sells." : "The board is empty. Somebody has to be first.");
+    for (i = 0; i < MARKET_SHOWN && i < m->count; i++)
+    {
+        const WireLot *l = &m->lots[i]; F32 py = y + 30 + (F32)i * 35; char name[48]; int gear = item_is_gear(l->item), over = inside(u, x, py, w - 92, 32); Item worn = gear ? f->worn[l->item.kind - ITEM_GEAR] : none; const GoodsInfo *g = goods_find(l->item.kind); if (!l->serial) continue;
+        box_round(u, x, py, w, 32, 6, rgba(over ? 40 : 20, over ? 32 : 16, over ? 44 : 28, 0.7f)); item_draw(u, l->item, f->class_id, x + 3, py + 2, 28, 1); item_name(l->item, f->class_id, name, sizeof name);
+        text_shadow(u, FONT_BOLD, x + 38, py, g ? rgb3(g->color, 1) : rgb3(RARITY_COLORS[l->item.rarity % RARE_COUNT], 1), l->item.count > 1u ? TextFormat("%s x%u", name, l->item.count) : name);
+        text_shadow(u, FONT_SMALL, x + 38, py + 16, FAINT, gear ? TextFormat("Level %u, from %s", l->item.level, l->who) : TextFormat("From %s", l->who)); if (gear && item_score(l->item) > item_score(worn)) text_shadow(u, FONT_SMALL, x + 190, py + 16, GOOD, "Better than yours");
+        text_right(u, FONT_BOLD, x + w - 80, py + 7, f->gold >= l->price || l->mine ? rgba(255, 212, 120, 1) : BAD, TextFormat("%u", l->price));
+        if (over) item_tip(a, l->item, worn, x + 180, py, NULL);
+        if (button(u, x + w - 72, py + 3, 68, 26, l->mine ? "Take back" : "Buy", l->mine || f->gold >= l->price)) { play_order(a, l->mine ? ACT_MARKET_BACK : ACT_MARKET_BUY, 0, l->serial); sound_play(&a->sound, S_COIN, 0.6f, 0); }
+    }
+    if (pages > 1u) { if (button(u, x, y + 314, 40, 26, "<", m->page > 0)) market_look(a, a->market_view, m->page - 1u); text_mid(u, FONT_TEXT, x + 90, y + 318, FAINT, TextFormat("%u of %u", m->page + 1u, pages)); if (button(u, x + 140, y + 314, 40, 26, ">", m->page + 1u < pages)) market_look(a, a->market_view, m->page + 1u); }
+    text_right(u, FONT_BOLD, x + w, y + 318, rgba(255, 212, 120, 1), TextFormat("%u gold", f->gold));
+    /* offering */
+    text_shadow(u, FONT_BOLD, bx, y, PAPER, "Offer something"); text_right(u, FONT_SMALL, bx + 316, y + 2, FAINT, TextFormat("%u of 6 places", m->mine)); bag_grid(a, bx, y + 24, 8, 35, 3);
+    if (a->market_pick && !f->bag[a->market_pick - 1u].kind) a->market_pick = 0;
+    if (a->market_pick)
+    {
+        Item it = f->bag[a->market_pick - 1u]; char name[48]; F32 py = y + 228; const GoodsInfo *g = goods_find(it.kind); U32 step = market_step(a->market_price); item_name(it, f->class_id, name, sizeof name);
+        box_round(u, bx, py, 316, 112, 7, rgba(20, 16, 28, 0.7f)); item_draw(u, it, f->class_id, bx + 8, py + 8, 38, 1); text_shadow(u, FONT_BOLD, bx + 54, py + 8, g ? rgb3(g->color, 1) : rgb3(RARITY_COLORS[it.rarity % RARE_COUNT], 1), it.count > 1u ? TextFormat("%s x%u", name, it.count) : name); text_shadow(u, FONT_SMALL, bx + 54, py + 27, FAINT, TextFormat("A shop gives %u", item_price(it) * maxu(1, it.count)));
+        if (button(u, bx + 8, py + 54, 34, 26, "-", a->market_price > 1u)) a->market_price -= minu(a->market_price - 1u, market_step(a->market_price - 1u)); text_mid(u, FONT_LARGE, bx + 88, py + 56, rgba(255, 212, 120, 1), TextFormat("%u gold", a->market_price)); if (button(u, bx + 136, py + 54, 34, 26, "+", a->market_price + step <= MARKET_PRICE_MAX)) a->market_price += step;
+        if (button(u, bx + 180, py + 50, 128, 34, "Put it up", m->mine < 6u)) { play_order(a, ACT_MARKET_OFFER, a->market_pick - 1u, a->market_price); a->market_pick = 0; sound_play(&a->sound, S_CLICK, 0.6f, 0); }
+        text_shadow(u, FONT_SMALL, bx + 10, py + 90, FAINT, "The board keeps a twentieth. After two days it comes back");
+    }
+    else text_wrap(u, FONT_SMALL, bx, y + 232, 310, FAINT, "Every shop shows the same board. Whatever is priced fairly finds somebody, sooner or later.");
+}
 static void panel_person(App *a)
 {
-    static const char *const NAMES[6] = { "Talk", "Shop", "Smith", "Descend", "Bounties", "Looks" }; static const U32 NEED[6] = { 0, NF_SHOP, NF_SMITH, NF_DESCENT, NF_BOUNTY, NF_STABLE }; Ui *u = &a->ui; const PersonInfo *p = &PEOPLE[a->person_type]; U32 i, n = 0; F32 w, x, y, tx; int wide;
-    if (a->panel_time <= a->dt && a->tab == TAB_TALK && !person_mark(&a->frame, a->person_type)) for (i = 1; i < 6u; i++) if (p->flags & NEED[i]) { a->tab = i; break; } if (a->panel_time <= a->dt && p->flags & NF_DESCENT) { for (i = 0; i < DESCENT_COUNT; i++) if (DESCENTS[i].place == p->place) { a->descend_kind = i; a->descend_depth = 0; } }
-    wide = a->tab == TAB_SHOP || a->tab == TAB_SMITH || a->tab == TAB_DESCEND; w = wide ? 812 : a->tab == TAB_LOOK ? 294 : 560; x = a->tab == TAB_LOOK ? u->w - w - 26 : panel_x(a, w); if (a->tab != TAB_LOOK) look_done(a); y = panel_y(a) + (wide ? 0 : 20); board(u, x, y, w, wide ? PANEL_H : 430, p->name); text_shadow(u, FONT_TEXT, x + 32 + text_width(u, FONT_TITLE, p->name), y + 19, FAINT, p->title); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    for (i = 1; i < 6u; i++) if (p->flags & NEED[i]) n++; tx = x + 22; if (n) for (i = 0; i < 6u; i++) if (!i || p->flags & NEED[i]) { if (tab(u, tx, y + 52, 92, NAMES[i], a->tab == i)) { a->tab = i; a->quest_open = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); } tx += 98; }
-    { F32 cx = x + 22, cy = y + (n ? 94 : 62); switch (a->tab) { case TAB_SHOP: person_shop(a, cx, cy); break; case TAB_SMITH: person_smith(a, cx, cy); break; case TAB_DESCEND: person_descend(a, cx, cy); break; case TAB_BOUNTY: person_bounties(a, cx, cy, w - 44); break; case TAB_LOOK: person_look(a, cx, cy, w - 44); break; default: person_talk(a, cx, cy, w - 44); break; } }
+    static const char *const NAMES[7] = { "Talk", "Shop", "Smith", "Descend", "Bounties", "Looks", "Market" }; static const U32 NEED[7] = { 0, NF_SHOP, NF_SMITH, NF_DESCENT, NF_BOUNTY, NF_STABLE, NF_SHOP }; Ui *u = &a->ui; const PersonInfo *p = &PEOPLE[a->person_type]; U32 i, n = 0; F32 w, x, y, tx; int wide;
+    if (a->panel_time <= a->dt && a->tab == TAB_TALK && !person_mark(&a->frame, a->person_type)) for (i = 1; i < 7u; i++) if (p->flags & NEED[i]) { a->tab = i; break; } if (a->panel_time <= a->dt && p->flags & NF_DESCENT) { for (i = 0; i < DESCENT_COUNT; i++) if (DESCENTS[i].place == p->place) { a->descend_kind = i; a->descend_depth = 0; } }
+    wide = a->tab == TAB_SHOP || a->tab == TAB_SMITH || a->tab == TAB_DESCEND || a->tab == TAB_MARKET; w = wide ? 812 : a->tab == TAB_LOOK ? 294 : 560; x = a->tab == TAB_LOOK ? u->w - w - 26 : panel_x(a, w); if (a->tab != TAB_LOOK) look_done(a); y = panel_y(a) + (wide ? 0 : 20); board(u, x, y, w, wide ? PANEL_H : 430, p->name); text_shadow(u, FONT_TEXT, x + 32 + text_width(u, FONT_TITLE, p->name), y + 19, FAINT, p->title); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 1; i < 7u; i++) if (p->flags & NEED[i]) n++; tx = x + 22; if (n) for (i = 0; i < 7u; i++) if (!i || p->flags & NEED[i]) { if (tab(u, tx, y + 52, 92, NAMES[i], a->tab == i)) { a->tab = i; a->quest_open = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); } tx += 98; }
+    { F32 cx = x + 22, cy = y + (n ? 94 : 62); switch (a->tab) { case TAB_SHOP: person_shop(a, cx, cy); break; case TAB_SMITH: person_smith(a, cx, cy); break; case TAB_DESCEND: person_descend(a, cx, cy); break; case TAB_BOUNTY: person_bounties(a, cx, cy, w - 44); break; case TAB_MARKET: person_market(a, cx, cy); break; case TAB_LOOK: person_look(a, cx, cy, w - 44); break; default: person_talk(a, cx, cy, w - 44); break; } }
 }
 static void panels_draw(App *a)
 {

@@ -155,7 +155,7 @@ static void wanderer_step(App *a, Wanderer *w, U32 i, double now)
     link_update(&w->link, now);
     if (w->link.self && w->link.frame)
     {
-        { U32 n = a->hall->guests[w->guest].player; Player *p = n ? &a->hall->world->players[n - 1u] : NULL; if (p && !p->hero.lamplings && p->hero.level > 1u && i % 3u != 0) { p->hero.lampling = 2u + (i * 7u) % (LAMPLING_COUNT - 1u); p->hero.lamplings = 1u << (p->hero.lampling - 1u); } }      /* seasoned travellers do not come alone */
+        { U32 n = a->hall->guests[w->guest].player; Player *p = n ? &a->hall->world->players[n - 1u] : NULL; if (p) { p->helper = 1; a->hall->world->helpers = 1; } if (p && !p->hero.lamplings && p->hero.level > 1u && i % 3u != 0) { p->hero.lampling = 2u + (i * 7u) % (LAMPLING_COUNT - 1u); p->hero.lamplings = 1u << (p->hero.lampling - 1u); } }      /* seasoned travellers do not come alone */
         w->bot.shy = a->has_frame && !a->space && a->frame.level < 6u && a->frame.tide != TIDE_HIGH; w->bot.shy_x = a->px; w->bot.shy_z = a->pz;
         if ((a->hall->world->tick + i) % 2u == 0) { bot_think(&w->bot, w->link.frame); while (w->bot.queue_count) { WireAction *q = &w->bot.queue[w->bot.queue_first % 16u]; link_order(&w->link, q->type, q->a, q->b); w->bot.queue_first++; w->bot.queue_count--; } }
         wanderer_talk(a, w, i); move = w->bot.in.moves[INPUT_MOVES - 1u];

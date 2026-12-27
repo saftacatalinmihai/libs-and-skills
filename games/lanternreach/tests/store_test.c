@@ -10,7 +10,7 @@ int main(void)
     static World w; WorldSave a, b; Rules r, q; Settings s, t; U32 i, state = 7; U8 look[4] = { 1, 2, 3, 4 }; FILE *f;
     unlink(path); unlink("build/store_test.marshal.prev"); unlink(rules_path);
     memset(&a, 0, sizeof a); memset(&b, 0, sizeof b); a.flames[2] = 3; strcpy(a.records[1].name, "Somebody"); a.records[1].depth = 12;
-    a.lodges[5].id = 9; strcpy(a.lodges[5].name, "The Low Door"); a.lodges[5].light = 77; a.lodges[5].members = 3; a.daily_day = 20001; a.daily_records[0].seconds = 88;
+    a.market[95].item = item_make(&w, SLOT_HOOD, 7, 2); a.market[95].price = 120; a.market[95].serial = 4; a.market[95].state = LOT_SOLD; strcpy(a.market[95].who, "Wick"); a.lodges[5].id = 9; strcpy(a.lodges[5].name, "The Low Door"); a.lodges[5].light = 77; a.lodges[5].members = 3; a.daily_day = 20001; a.daily_records[0].seconds = 88;
     w.rng = 5;
     EXPECT(store_read(path, in, 5000, &b) == -1);
     for (i = 0; i < 5000; i++)

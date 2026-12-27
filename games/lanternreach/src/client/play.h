@@ -81,6 +81,10 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_GLOW: big_show(a, C_GOLD, TextFormat("Afterglow %d", v), "A step to spend. Press N"); chat_add(a, "", C_GOLD, TextFormat("Your light grows. Afterglow %d", v)); sound_play(&a->sound, S_LEVEL, 0.9f, 0); a->level_flash = 1; a->show_glow = 1; return;
     case NOTE_LAMPLING: { const LamplingInfo *l = &LAMPLINGS[((U32)v - 1u) % LAMPLING_COUNT]; big_show(a, C_GOLD, l->name, "A lampling has taken to you. P shows them all"); chat_add(a, "", C_GOLD, TextFormat("%s follows you now", l->name)); sound_play(&a->sound, S_RARE, 0.9f, 0); return; }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
+    case NOTE_MARKET:
+        if (v > 0) { note_show(a, C_GOLD, TextFormat("Something of yours was sold: %d gold", v)); chat_add(a, "", C_GOLD, TextFormat("Something of yours was sold on the board: %d gold", v)); sound_play(&a->sound, S_COIN, 0.7f, 0); return; }
+        t = v == -1 ? "The board is full" : v == -2 ? "You have six things on the board already" : v == -3 ? "It is on the board" : v == -4 ? "Somebody was quicker" : v == -5 ? "Back in your bag" : "Nobody wanted it. It is back in your bag"; if (v == -3 || v < -4) { s = S_ITEM; c = C_GOLD; }
+        break;
     case NOTE_LETTER: switch (v)
         {
         case 0: t = "Not here. The map shows roughly where"; break;

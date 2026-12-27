@@ -65,7 +65,7 @@ enum { NET_NONE, NET_SOLO, NET_UDP, NET_WEB };
 enum { MODE_TITLE, MODE_CREATE, MODE_JOIN, MODE_PLAY };
 enum { TRIP_NONE, TRIP_QUEST, TRIP_PERSON, TRIP_POINT };      /* trip.h */
 enum { PANEL_NONE, PANEL_HERO, PANEL_TALENTS, PANEL_QUESTS, PANEL_MAP, PANEL_DEEDS, PANEL_MENU, PANEL_PERSON, PANEL_HELP, PANEL_TRADE, PANEL_COUNT };
-enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY, TAB_LOOK };
+enum { TAB_TALK, TAB_SHOP, TAB_SMITH, TAB_DESCEND, TAB_BOUNTY, TAB_LOOK, TAB_MARKET };
 
 typedef struct { F32 x, y; int id, live, role; F32 start_x, start_y, age; } Finger;          /* role: 1 stick, 2 look, 3 button */
 
@@ -90,6 +90,7 @@ typedef struct {
     U32 near_id, near_kind;         /* what E would touch */
     F32 watch_hold[WATCH_LAMPS];    /* how far the lamps have turned, as shown */
     Item letter; U32 letter_slot; F32 letter_x, letter_z, circle_x, circle_z;      /* letters.h; slot + 1 in the bag, 0: none */
+    U32 market_view, market_page, market_pick, market_price; F32 market_ask;        /* pick: bag slot + 1 */
     int shore; U32 fish_seen; F32 fish_dip;      /* water to fish in, right ahead; what the line did last */
     F32 day, time, dt, hurt, fade, level_flash, zone_time; U32 zone_shown; F32 zone_flames[ZONE_COUNT];
     char big[80], small[120]; F32 big_time; U8 big_color[3];

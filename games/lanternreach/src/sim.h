@@ -76,6 +76,8 @@ CHECK_SIZE(lamplings_fit, LAMPLING_COUNT <= 20);
 
 #define LODGE_MAX 128u
 typedef struct { U32 id; char name[NAME_MAX_LR]; U32 light, members, reserved; } Lodge;     /* id 0: free */
+#define MARKET_MAX 96u
+typedef struct { Item item; U32 price, serial, until; char who[NAME_MAX_LR]; U8 state, game, reserved[2]; } MarketLot;     /* sim_market.h; game: offered by the game itself */
 
 typedef struct {
     U32 entity;                         /* 0: nobody */
@@ -101,6 +103,7 @@ typedef struct {
     U32 invite_from; U8 invite_kind; F32 invite_time;
     U32 duel;                           /* the other player's entity */
     U32 trade, trade_gold, trade_version; U8 trade_slot[TRADE_SLOTS], trade_agreed; Item trade_item[TRADE_SLOTS];     /* sim_lodge.h */
+    U32 market_view, market_page;       /* what of the board they look at; 0: nothing */
     U8  untouched, tide_part;
     F32 dead_time;
     U32 return_space; F32 return_x, return_z;
@@ -149,6 +152,7 @@ typedef struct World {
     Pending pending[PENDING_MAX]; U32 pending_count;
     WireRecord records[RECORDS_MAX];
     Lodge lodges[LODGE_MAX]; U16 lodge_of[PLAYER_MAX];      /* for each player: entry + 1 */
+    MarketLot market[MARKET_MAX]; U32 market_serial;
     U32 helpers;                        /* how many of those online the game plays */
     U32 minute;                         /* since 1970, from whoever runs the world; 0: unknown */
     U32 today, daily_seed, daily_day; WireRecord daily_records[RECORDS_MAX]; U16 daily_minutes;
@@ -172,6 +176,7 @@ void   world_tick(World *w);
 void   world_frame(World *w, U32 player, WireFrame *out);
 void   hero_init(Hero *h, const char *name, U32 class_id, const U8 look[4]);
 int    hero_check(Hero *h);             /* repairs what it can; 0 if it is not a hero at all */
+void   market_restore(World *w, const MarketLot *saved);
 void   rules_init(Rules *r);
 
 #endif

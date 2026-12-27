@@ -375,6 +375,7 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_tide.h"
 #include "sim_company.h"
 #include "sim_lodge.h"
+#include "sim_market.h"
 #include "sim_watch.h"
 #include "sim_seek.h"
 #include "sim_world.h"

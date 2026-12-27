@@ -63,6 +63,8 @@ plain file server, on phones too, and keeps heroes in the browser.
   day that is the same for everybody.
 - **Coming back**: time away rests a hero, and a rested one learns twice as much from foes for a while.
 - **People**: companies of four, trade, duels, lodges, emotes, chat. Ivy at the stable gives anybody another look for gold.
+  Every shop shows the same market board: offer things for gold and the gold finds you, awake or later. The game's own
+  travellers offer and buy a little too, so a quiet world has a market.
 
 ## Run a world
 

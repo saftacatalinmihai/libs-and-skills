@@ -81,14 +81,15 @@ static const char *VS_PROP = GLSL_TOP
     "uniform mat4 view; uniform float time; out vec3 p; out vec3 n; out vec4 c;\n" GLSL_SWAY
     "void main() { float s = sin(yaw), k = cos(yaw); vec3 q = at * place.w; p = vec3(q.x * k + q.z * s, q.y, -q.x * s + q.z * k) + place.xyz; n = vec3(normal.x * k + normal.z * s, normal.y, -normal.x * s + normal.z * k);\n"
     "  p = sway(p, color.a, time); c = vec4(color.rgb * tint.rgb * 2.0, max(0.502 - color.a, 0.0) * 2.0 * tint.a); gl_Position = view * vec4(p, 1.0); }\n";
+/* What stands between the eye and the hero (ua) dissolves in a grain, so that neither a wood nor a giant is a wall */
+#define GLSL_ASIDE "void stand_aside(vec3 p, float least) { vec3 to = ua.xyz - eye, q = p - eye; float t = dot(q, to) / dot(to, to); if (t < 0.93) { vec3 off = q - to * clamp(t, 0.0, 1.0); float r = length(off * vec3(1.0, 0.55, 1.0)), seen = max(smoothstep(0.35 + 0.5 * t, 0.9 + 0.9 * t, r) , 0.0) * smoothstep(0.7, 2.6, length(q)); vec2 d = floor(mod(gl_FragCoord.xy, 4.0)); float grain = fract((d.x * 5.0 + d.y * 3.0 + d.x * d.y * 7.0 + 0.5) / 16.0); seen = max(seen, least); if (seen < 0.06 + 0.93 * grain) discard; } }\n"
 static const char *FS_PROP = GLSL_TOP
-    "in vec3 p; in vec3 n; in vec4 c; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD
-    /* ua: the hero and 1. What stands between the eye and the hero dissolves in a grain, so that a wood is no wall */
-    "void main() { if (ua.w > 0.5) { vec3 to = ua.xyz - eye, q = p - eye; float t = dot(q, to) / dot(to, to); if (t < 0.93) { vec3 off = q - to * clamp(t, 0.0, 1.0); float r = length(off * vec3(1.0, 0.55, 1.0)), seen = max(smoothstep(0.35 + 0.5 * t, 0.9 + 0.9 * t, r) , 0.0) * smoothstep(0.7, 2.6, length(q)); vec2 d = floor(mod(gl_FragCoord.xy, 4.0)); float grain = fract((d.x * 5.0 + d.y * 3.0 + d.x * d.y * 7.0 + 0.5) / 16.0); if (seen < 0.06 + 0.93 * grain) discard; } }\n"
+    "in vec3 p; in vec3 n; in vec4 c; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD GLSL_ASIDE
+    "void main() { if (ua.w > 0.5) stand_aside(p, 0.0);\n"
     "  vec3 m = normalize(n); if (!gl_FrontFacing) m = -m; float g = c.a; vec3 a = c.rgb * (0.93 + 0.14 * noise(p.xz * 2.0 + p.y * 2.3)); vec3 o = light_up(a, m, p, 0.06) * (1.0 - g) + c.rgb * g * 1.9;\n"
     "  result = vec4(develop(far_away(o, p)), g * 0.85 * exp(-length(p - eye) * fog.x * 0.8)); }\n";
 
-/* A part: any shape with its own matrix. color.a: glow; other.x: shine, other.y: fade toward white (hurt), other.z: rim of light */
+/* A part: any shape with its own matrix. color.a: glow; other.x: shine, other.y: fade toward white (hurt), other.z: rim of light, other.w: dissolves before the hero */
 static const char *VS_PART = GLSL_TOP
     "layout(location=0) in vec3 at; layout(location=1) in vec3 normal; layout(location=2) in vec4 color; layout(location=3) in vec4 r0; layout(location=4) in vec4 r1; layout(location=5) in vec4 r2; layout(location=6) in vec4 tint; layout(location=7) in vec4 other;\n"
     "uniform mat4 view; out vec3 p; out vec3 n; out vec4 c; out vec4 o;\n"
@@ -96,8 +97,8 @@ static const char *VS_PART = GLSL_TOP
     "  vec3 a = cross(r1.xyz, r2.xyz), b = cross(r2.xyz, r0.xyz), d = cross(r0.xyz, r1.xyz); n = vec3(dot(a, normal), dot(b, normal), dot(d, normal));\n"
     "  if (dot(r0.xyz, a) < 0.0) n = -n; c = color.a < 0.25 ? vec4(color.rgb, 0.0) : vec4(color.rgb * tint.rgb * 2.0, tint.a); o = other; gl_Position = view * vec4(p, 1.0); }\n";
 static const char *FS_PART = GLSL_TOP
-    "in vec3 p; in vec3 n; in vec4 c; in vec4 o; out vec4 result;\n" GLSL_WORLD
-    "void main() { vec3 m = normalize(n); if (!gl_FrontFacing) m = -m; float g = c.a; vec3 v = normalize(eye - p); vec3 r = light_up(c.rgb, m, p, o.x * 1.4) * (1.0 - g) + c.rgb * g * 1.8;\n"
+    "in vec3 p; in vec3 n; in vec4 c; in vec4 o; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD GLSL_ASIDE
+    "void main() { if (o.w > 0.5) stand_aside(p, 0.3); vec3 m = normalize(n); if (!gl_FrontFacing) m = -m; float g = c.a; vec3 v = normalize(eye - p); vec3 r = light_up(c.rgb, m, p, o.x * 1.4) * (1.0 - g) + c.rgb * g * 1.8;\n"
     "  float rim = pow(1.0 - clamp(dot(m, v), 0.0, 1.0), 2.2); r += rim * (0.22 * sky_color + o.z * vec3(1.6, 1.1, 0.5)); r = mix(r, vec3(1.6), o.y * 0.7);\n"
     "  result = vec4(develop(far_away(r, p)), min(g * 0.8 + o.z * rim * 0.4, 1.0) * exp(-length(p - eye) * fog.x)); }\n";
 

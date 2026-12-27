@@ -243,7 +243,7 @@ static void items_photograph(App *a)
 {
     Ui *u = &a->ui; Gfx *g = &a->gfx; Stage *s = &a->stage; U32 i, k, columns = 8; View keep = g->v; F32 cell = 2.0f / (F32)columns; Matrix flat;
     u->items = LoadRenderTexture((int)(PICTURE * columns), (int)(PICTURE * columns)); SetTextureFilter(u->items.texture, TEXTURE_FILTER_BILINEAR);
-    s->count = 0; s->hurt = s->shine = s->rim = 0;
+    s->count = 0; s->hurt = s->shine = s->rim = s->aside = 0;
     for (i = 0; i < ITEM_PICTURES; i++)
     {
         M34 m = m34_scale(m34_move(m34_one(), -1 + cell * ((F32)(i % columns) + 0.5f), 1 - cell * ((F32)(i / columns) + 0.5f), 0), cell * 0.5f, cell * 0.5f, cell * 0.5f), q; U32 rare = (i - CLASS_COUNT) % RARE_COUNT; Tint c = tint_of(RARITY_COLORS[rare]), dark = tint_mix(c, tint(70, 60, 74), 0.55f), body = tint_mix(c, tint(150, 120, 96), 0.55f); s->shine = 0.6f;

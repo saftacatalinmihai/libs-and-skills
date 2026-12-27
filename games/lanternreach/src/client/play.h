@@ -68,12 +68,12 @@ static void play_event(App *a, const WireEvent *e)
     {
     case EV_HIT:
     {
-        int own = e->source == me, hurt = e->target == me; if (!t) break; v = actor_chest(t); t->hurt = 1;
+        int own = e->source == me, hurt = e->target == me; if (!t) break; v = actor_chest(t); if (t->hurt <= 0) t->hurt = 1;
         if (own || hurt || mine_is(a, e->source))
         {
             char n[24]; Tint c = hurt ? tint(255, 90, 76) : e->flags & HIT_CRIT ? tint(255, 214, 90) : own ? tint(255, 248, 232) : tint(190, 184, 176); F32 size = hurt ? 1.05f : e->flags & HIT_CRIT ? 1.55f : e->flags & HIT_TICK || !own ? 0.8f : 1.1f;
             if (e->flags & HIT_ABSORB) { snprintf(n, sizeof n, "absorbed"); c = tint(170, 210, 255); size = 0.85f; } else snprintf(n, sizeof n, e->flags & HIT_CRIT ? "%d!" : "%d", e->value);
-            fx_text(f, e->target, v.x, t->top + 0.2f, v.z, n, c, size);
+            fx_text(f, e->target, v.x, t->top + (t->t.kind == KIND_MOB ? 0.6f : 0.2f), v.z, n, c, size);
         }
         if (hurt) { F32 part = (F32)e->value / maxf(1, (F32)a->frame.health_max); if (!(e->flags & HIT_ABSORB)) { a->hurt = clampf(a->hurt + 0.25f + part * 3, 0, 1); a->shake = maxf(a->shake, clampf(part * 1.6f, 0.03f, 0.5f)); } sound_play(&a->sound, S_HURT, e->flags & HIT_TICK ? 0.3f : 0.7f, 0); }
         else if (!(e->flags & HIT_TICK)) { fx_burst(f, v.x, v.y, v.z, e->flags & HIT_CRIT ? 14 : 6, e->flags & HIT_CRIT ? 8 : 5, e->a < ABILITY_COUNT ? ability_tint(e->a) : tint(255, 230, 200), SPRITE_SPARK, 0.2f, 0.3f, -8); sound_at(a, e->flags & HIT_CRIT ? S_CRIT : S_HIT, own ? 0.75f : 0.3f, t->x, t->z); if (own && e->flags & HIT_CRIT) a->shake = maxf(a->shake, 0.07f); }
@@ -333,7 +333,7 @@ static void play_actors(App *a, F32 dt, F32 part)
     for (i = 0; i < ACTOR_MAX; i++)
     {
         Actor *q = &a->actors[i]; Sample *p, *n; F32 t, ox, oz, oy, sp; U32 k; if (!q->id) continue;
-        ox = q->x; oy = q->y; oz = q->z; q->age += dt; q->hurt = maxf(0, q->hurt - dt * 5); q->action_time += dt; q->say_time = maxf(0, q->say_time - dt);
+        ox = q->x; oy = q->y; oz = q->z; q->age += dt; q->hurt = maxf(0, q->hurt - dt * 2); q->action_time += dt; q->say_time = maxf(0, q->say_time - dt);
         /* the two samples around play_tick */
         n = &q->s[q->newest]; p = n; for (k = 1; k < q->count && (double)p->tick > a->play_tick; k++) { n = p; p = &q->s[(q->newest + SAMPLES - k) % SAMPLES]; }
         if (n->tick < a->frame_tick && a->play_tick > (double)n->tick + 1) { q->gone += dt; if (q->gone > (q->t.kind == KIND_MOB && q->state & ES_DEAD ? 0.5f : 0.25f)) { q->id = 0; continue; } }
@@ -390,7 +390,7 @@ static void play_stage(App *a, F32 dt)
     {
         Actor *q = &a->actors[i]; Moves m; M34 root; F32 far; if (!q->id) continue; far = distance(q->x, q->z, a->px, a->pz); memset(&m, 0, sizeof m);
         m.speed = q->speed; m.phase = q->phase; m.time = a->time + (F32)(q->id % 50u); m.action = q->action; m.action_time = q->action_time; m.air = q->air; m.vertical = q->vertical; m.dead = q->dead; m.roll = q->roll; m.cast = q->cast; m.turn = clampf(q->turn * 2, -1, 1); m.seed = (F32)(q->id % 17u); m.fight = q->state & ES_FIGHT; m.swim = q->state & ES_SWIM ? 1 : 0;
-        s->hurt = q->hurt * 0.8f; s->rim = 0; s->shine = 0; root = m34_turn_y(m34_move(m34_one(), q->x, q->y, q->z), q->face);
+        s->hurt = maxf(0, q->hurt * 2.5f - 1.5f) * 0.8f; s->aside = q->t.kind == KIND_MOB; s->rim = 0; s->shine = 0; root = m34_turn_y(m34_move(m34_one(), q->x, q->y, q->z), q->face);
         if (q->id == a->frame.self && a->cam_now < 1.5f) { q->top = q->y + 2; continue; }
         switch (q->t.kind)
         {
@@ -407,7 +407,7 @@ static void play_stage(App *a, F32 dt)
         case KIND_MOB:
         {
             const MobInfo *b = &MOBS[q->t.type % MOB_COUNT]; F32 k = actor_size(q), rise = smooth01(q->age * 2.2f); U32 n; if (q->state & ES_GLEAM || q->t.flags & TF_GLEAM) { s->rim = 0.7f; if (rng01(&f->rng) < dt * 10) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.7f, 0.7f) * k, q->y + fx_rand(f, 0.2f, 1.6f) * k, q->z + fx_rand(f, -0.7f, 0.7f) * k, tint(255, 226, 130), SPRITE_STAR, 0.2f, 0.8f); p->vy = 0.6f; } }
-            if (q->t.flags & TF_ELITE) s->rim = maxf(s->rim, 0.18f); if (q->state & ES_CAST && q->progress > 0) s->rim = maxf(s->rim, 0.25f + 0.45f * q->progress); for (n = 0; n < 6u; n++) { U32 au = q->t.auras[n]; if (au == AURA_BURN && rng01(&f->rng) < dt * 16) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.4f, 0.4f) * k, q->y + fx_rand(f, 0.2f, 1.3f) * k, q->z + fx_rand(f, -0.4f, 0.4f) * k, tint(255, 140, 50), SPRITE_FLAME, 0.35f * k, 0.5f); p->vy = 1; p->spin = 0; } else if (au == AURA_BLEED && rng01(&f->rng) < dt * 6) { Particle *p = fx_particle(f, q->x, q->y + 0.9f * k, q->z, tint(210, 30, 44), SPRITE_DOT, 0.09f, 0.6f); p->gravity = -9; p->vx = fx_rand(f, -1, 1); p->vz = fx_rand(f, -1, 1); } else if (au == AURA_STUN) { F32 w = a->time * 5; fx_sprite(f, q->x + sinf(w) * 0.5f * k, q->top + 0.15f, q->z + cosf(w) * 0.5f * k, 0.28f, tint(255, 230, 120), 1, SPRITE_STAR, 0.8f, 0); fx_sprite(f, q->x - sinf(w) * 0.5f * k, q->top + 0.15f, q->z - cosf(w) * 0.5f * k, 0.28f, tint(255, 230, 120), 1, SPRITE_STAR, 0.8f, 0); } else if (au == AURA_RAGE) s->rim = 0.8f; else if (au == AURA_ROOT) fx_sprite(f, q->x, q->y + 0.3f, q->z, 0.9f * k, tint(160, 220, 255), 0.5f, SPRITE_STAR, 0.5f, 0.1f); }
+            if (q->t.flags & TF_ELITE) s->rim = maxf(s->rim, 0.18f); s->hurt /= maxf(1, 0.4f + 0.6f * k); if (q->state & ES_CAST && q->progress > 0) s->rim = maxf(s->rim, 0.25f + 0.45f * q->progress); for (n = 0; n < 6u; n++) { U32 au = q->t.auras[n]; if (au == AURA_BURN && rng01(&f->rng) < dt * 16) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.4f, 0.4f) * k, q->y + fx_rand(f, 0.2f, 1.3f) * k, q->z + fx_rand(f, -0.4f, 0.4f) * k, tint(255, 140, 50), SPRITE_FLAME, 0.35f * k, 0.5f); p->vy = 1; p->spin = 0; } else if (au == AURA_BLEED && rng01(&f->rng) < dt * 6) { Particle *p = fx_particle(f, q->x, q->y + 0.9f * k, q->z, tint(210, 30, 44), SPRITE_DOT, 0.09f, 0.6f); p->gravity = -9; p->vx = fx_rand(f, -1, 1); p->vz = fx_rand(f, -1, 1); } else if (au == AURA_STUN) { F32 w = a->time * 5; fx_sprite(f, q->x + sinf(w) * 0.5f * k, q->top + 0.15f, q->z + cosf(w) * 0.5f * k, 0.28f, tint(255, 230, 120), 1, SPRITE_STAR, 0.8f, 0); fx_sprite(f, q->x - sinf(w) * 0.5f * k, q->top + 0.15f, q->z - cosf(w) * 0.5f * k, 0.28f, tint(255, 230, 120), 1, SPRITE_STAR, 0.8f, 0); } else if (au == AURA_RAGE) s->rim = 0.8f; else if (au == AURA_ROOT) fx_sprite(f, q->x, q->y + 0.3f, q->z, 0.9f * k, tint(160, 220, 255), 0.5f, SPRITE_STAR, 0.5f, 0.1f); }
             if (q->dead > 1.6f) root = m34_move(root, 0, -0.5f * (q->dead - 1.6f), 0); if (q->dead > 5) break; if (q->state & ES_SWIM) root = m34_move(root, 0, -0.4f, 0);
             q->top = mob_draw(s, m34_scale(root, k * rise, k * rise, k * rise), q->t.type % MOB_COUNT, &m).y; if (b->rig == RIG_FLOATER || q->t.type == MOB_KILN || q->t.type == MOB_SOOTGIANT || b->flags & MF_BOSS) scene_lamp(&a->scene, q->x, q->y + 1.4f * k, q->z, 5 + 2 * k, b->accent[0] / 255.0f * 0.8f, b->accent[1] / 255.0f * 0.8f, b->accent[2] / 255.0f * 0.8f);
             break;
@@ -427,7 +427,7 @@ static void play_stage(App *a, F32 dt)
         case KIND_STAIR: scene_put_simple(&a->scene, MORE_STAIR, q->x, q->y, q->z, q->face, 1); fx_streak(f, v3(q->x, q->y, q->z), v3(q->x, q->y + 6, q->z), 1.6f, tint(255, 224, 160), 0.4f, SPRITE_BEAM, 0.5f); scene_lamp(&a->scene, q->x, q->y + 1.5f, q->z, 9, 1.0f, 0.8f, 0.5f); q->top = q->y + 2.2f; break;
         default: break;
         }
-        s->hurt = s->rim = s->shine = 0;
+        s->hurt = s->rim = s->shine = s->aside = 0;
     }
     /* a ring under the chosen one */
     { Actor *t = actor_find(a, a->target); if (t && !(t->state & ES_DEAD) && t->id != a->frame.self) { U8 c[4] = { 255, 90, 70, 210 }; F32 r = 0.75f * maxf(0.8f, actor_size(t)) + 0.15f; if (!foe_is(t)) { c[0] = 120; c[1] = 230; c[2] = 130; } else if (t->t.kind == KIND_MOB && !(t->t.flags & TF_HOSTILE) && !(t->state & ES_FIGHT)) { c[0] = 255; c[1] = 214; c[2] = 90; } decal_ring(a, t->x, t->z, r * 0.78f, r, a->time * 0.6f, PI_F, 0, 0.5f, c, 0); } }

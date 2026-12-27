@@ -5,7 +5,7 @@
 typedef struct {
     Part part[PARTS_MAX]; U8 kind[PARTS_MAX]; U32 count;
     Part sorted[PARTS_MAX]; U32 first[P_COUNT + 1u];
-    F32 hurt, shine, rim, dim;         /* for the actor being drawn */
+    F32 hurt, shine, rim, aside;         /* for the actor being drawn */
 } Stage;
 
 typedef struct { U8 r, g, b; } Tint;
@@ -21,7 +21,7 @@ static void put(Stage *s, U32 kind, M34 m, F32 sx, F32 sy, F32 sz, Tint c, F32 g
     p = &s->part[s->count]; s->kind[s->count++] = (U8)kind;
     p->m = m34_scale(m, sx, sy, sz);
     p->color[0] = c.r; p->color[1] = c.g; p->color[2] = c.b; p->color[3] = (U8)(clampf(glow, 0, 1) * 255);
-    p->other[0] = (U8)(clampf(s->shine, 0, 1) * 255); p->other[1] = (U8)(clampf(s->hurt, 0, 1) * 255); p->other[2] = (U8)(clampf(s->rim, 0, 1) * 255); p->other[3] = 0;
+    p->other[0] = (U8)(clampf(s->shine, 0, 1) * 255); p->other[1] = (U8)(clampf(s->hurt, 0, 1) * 255); p->other[2] = (U8)(clampf(s->rim, 0, 1) * 255); p->other[3] = s->aside > 0 ? 255 : 0;
 }
 static void stage_sort(Stage *s)
 {

@@ -505,7 +505,7 @@ static void scene_draw(Scene *s, Gfx *g, const Stage *st, F32 px, F32 py, F32 pz
     s->seen_chunks = 0;
     rlEnableDepthTest(); rlEnableDepthMask(); rlDisableColorBlend(); rlEnableBackfaceCulling();
     if (s->inside) { shade_use(g, SH_TERRAIN); { static const F32 mason[DESCENT_COUNT] = { 1.0f, 0.0f, 0.9f, 0.75f }; shade_vec4(g, SH_TERRAIN, UN_A, 1, mason[s->dig_theme], 0, 0); } rlEnableVertexArray(s->dig_mesh.vao); rlDrawVertexArray(0, (int)s->dig_mesh.count); rlDisableVertexArray(); g->draws++; g->triangles += s->dig_mesh.count / 3u; }
-    draw_parts(s, g, st, SH_PART);
+    shade_use(g, SH_PART); shade_vec4(g, SH_PART, UN_A, px, py + 1.1f, pz, 1); draw_parts(s, g, st, SH_PART);
     rlDisableBackfaceCulling(); shade_use(g, SH_PROP); shade_vec4(g, SH_PROP, UN_A, px, py + 1.1f, pz, s->see_through ? 1.0f : 0.0f); draw_props(s, g, SH_PROP, 0, 0, 0);
     if (s->grass_count)
     {

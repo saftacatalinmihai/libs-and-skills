@@ -12,6 +12,14 @@ static U32 person_mark(const WireFrame *f, U32 who)
 {
     U32 q, mark = 0; for (q = 0; q < QUEST_COUNT; q++) { const WireQuest *h = quest_held(f, q); if (h && h->state & QS_READY && QUESTS[q].taker == who) return 3; if (QUESTS[q].giver == who && quest_offered(f, q)) mark = QUESTS[q].level > f->level ? maxu(mark, 1) * (mark == 0 ? 2 : 1) : 1; } return mark;
 }
+/* Does some work in hand ask for this very creature or thing? */
+static int quest_wants(const WireFrame *f, const Actor *q)
+{
+    U32 i, mob = q->t.kind == KIND_MOB, what = mob ? q->t.type : q->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE; if ((!mob && q->t.kind != KIND_NODE) || q->state & ES_DEAD) return 0;
+    for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id && !(f->quests[i].state & QS_READY)) { const QuestInfo *k = &QUESTS[f->quests[i].id - 1u]; if ((mob ? k->goal == GOAL_KILL || k->goal == GOAL_COLLECT : k->goal == GOAL_GATHER) && k->target == what) return 1; }
+    for (i = 0; i < BOUNTY_SLOTS; i++) { const Bounty *b = &f->bounties[i]; if (b->need && b->count < b->need && b->kind == (mob ? GOAL_KILL : GOAL_GATHER) && b->target == what) return 1; }
+    return 0;
+}
 static int quest_spot(const App *a, U32 q, F32 *x, F32 *z)
 {
     const QuestInfo *i = &QUESTS[q]; const WireQuest *h = quest_held(&a->frame, q); U32 b; F32 near = 1e9f;
@@ -21,7 +29,10 @@ static int quest_spot(const App *a, U32 q, F32 *x, F32 *z)
     case GOAL_TALK: person_place(i->target, x, z); return 1; case GOAL_VISIT: *x = PLACES[i->target].x; *z = PLACES[i->target].z; return 1;
     case GOAL_DESCEND: b = i->target < DESCENT_COUNT ? DESCENTS[i->target].place : AT_FIRST_LANTERN; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
     case GOAL_BEACON: for (b = 0; b < ZONE_COUNT; b++) { const PlaceInfo *p = &PLACES[BEACON_PLACE[b]]; F32 d = dist2(p->x, p->z, a->px, a->pz) + (F32)(ZONES[b].level_lo > a->frame.level ? 1e6 : 0); if (d < near) { near = d; *x = p->x; *z = p->z; } } return 1;
-    default: *x = QUARRY[q][0]; *z = QUARRY[q][1]; return *x > 0;
+    default:    /* the nearest one in sight, or else where they are known to live */
+        *x = QUARRY[q][0]; *z = QUARRY[q][1]; if (*x > 0) near = dist2(*x, *z, a->px, a->pz);
+        if (!a->space) for (b = 0; b < ACTOR_MAX; b++) { const Actor *k = &a->actors[b]; F32 d; if (!k->id || k->state & ES_DEAD || !(i->goal == GOAL_GATHER ? k->t.kind == KIND_NODE && (k->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE) == i->target : k->t.kind == KIND_MOB && k->t.type == i->target)) continue; d = dist2(k->x, k->z, a->px, a->pz); if (d < near) { near = d; *x = k->x; *z = k->z; } }
+        return *x > 0;
     }
 }
 static const char *clock_text(U32 seconds) { return TextFormat("%u:%02u", seconds / 60u, seconds % 60u); }
@@ -59,10 +70,10 @@ static void hud_heads(App *a)
         {
         case KIND_MOB:
         {
-            int busy = q->state & ES_FIGHT || q->life < 0.995f || chosen; F32 w = (q->t.flags & TF_ELITE ? 84.0f : 62.0f) * touch; if (q->state & ES_DEAD || (!busy && far[i] > 22)) break;
+            int busy = q->state & ES_FIGHT || q->life < 0.995f || chosen; F32 w = (q->t.flags & TF_ELITE ? 84.0f : 62.0f) * touch; if (q->state & ES_DEAD || (!busy && far[i] > 22)) break; if (chosen && y < 86 && fabsf(sx - u->w / 2) < 170) break;     /* the frame up there says it already */
             if (busy) { bar(u, sx - w / 2, y - 6, w, chosen ? 7 : 5, q->life, 0, life_color(q)); if (chosen) box_line(u, sx - w / 2 - 2.5f, y - 8.5f, w + 5, 12, 3, 1.2f, rgba(255, 226, 170, 0.95f)); y -= 9; }
             if (q->state & ES_CAST && q->progress > 0.01f) { bar(u, sx - w / 2, sy + 5, w, 4, q->progress, 0, rgba(255, 190, 80, 1)); }
-            if (chosen || q->t.flags & (TF_ELITE | TF_GLEAM) || far[i] < 16) { const char *t = TextFormat("%s%s", q->t.flags & TF_GLEAM ? "Gleaming " : "", actor_name(q)); Color c = q->t.flags & TF_USED ? FAINT : q->t.flags & TF_GLEAM ? rgba(255, 226, 120, 1) : q->t.flags & TF_HOSTILE ? rgba(255, 190, 176, 1) : rgba(250, 230, 176, 1); c.a = (U8)(255 * fade); if (name_free(u, FONT_BOLD, sx, y - 15, t) || chosen) text_mid(u, chosen || q->t.flags & TF_ELITE ? FONT_BOLD : FONT_SMALL, sx, y - 15, c, t); }
+            if (chosen || q->t.flags & (TF_ELITE | TF_GLEAM) || far[i] < 16) { const char *t = TextFormat("%s%s", q->t.flags & TF_GLEAM ? "Gleaming " : "", actor_name(q)); Color c = q->t.flags & TF_USED ? FAINT : q->t.flags & TF_GLEAM ? rgba(255, 226, 120, 1) : q->t.flags & TF_HOSTILE ? rgba(255, 190, 176, 1) : rgba(250, 230, 176, 1); c.a = (U8)(255 * fade); if (name_free(u, FONT_BOLD, sx, y - 15, t) || chosen) { U32 font = chosen || q->t.flags & TF_ELITE ? FONT_BOLD : FONT_SMALL; text_mid(u, font, sx, y - 15, c, t); if (quest_wants(&a->frame, q)) { F32 bx = sx - text_width(u, font, t) / 2 - 7; disc(u, bx, y - 7, 3.6f, rgba(40, 24, 8, 0.9f * fade)); disc(u, bx, y - 7, 2.5f, rgba(255, 214, 90, fade)); } } }
             break;
         }
         case KIND_PLAYER: { Color c = q->t.flags & TF_HOSTILE ? BAD : q->t.flags & TF_COMPANION ? rgba(176, 226, 190, 1) : rgba(160, 210, 255, 1); const char *t = q->t.title && q->t.title <= DEED_COUNT ? DEEDS[q->t.title - 1u].title : ""; c.a = (U8)(255 * fade); if (q->state & ES_DEAD) c = FAINT; if (q->life < 0.995f || q->t.flags & TF_HOSTILE) { bar(u, sx - 28, y - 5, 56, 5, q->life, 0, life_color(q)); y -= 8; } if (!name_free(u, FONT_BOLD, sx, y - 16, q->t.name)) break; if (t[0]) { Color e = c; e.a = (U8)(e.a * 0.8f); text_mid(u, FONT_SMALL, sx, y - 13, e, t); y -= 12; } text_mid(u, FONT_BOLD, sx, y - 16, c, q->t.name); break; }
@@ -182,7 +193,7 @@ static void hud_map(App *a)
         for (i = 0; i < PLACE_COUNT; i++) { SPOT(PLACES[i].x, PLACES[i].z); if (out) continue; if (PLACES[i].kind == PLACE_BEACON) { disc(u, qx, qy, 4.5f, INK); disc(u, qx, qy, 3.2f, f->flames[PLACES[i].zone] ? EMBER : FAINT); } else if (PLACES[i].kind == PLACE_DESCENT || PLACES[i].kind == PLACE_TOWER) { box(u, qx - 4, qy - 4, 8, 8, INK); box(u, qx - 2.6f, qy - 2.6f, 5.2f, 5.2f, rgba(190, 150, 240, 1)); } }
         for (i = 0; i < ZONE_COUNT; i++) if (f->terrors[i].alive) { SPOT(place_unwire(f->terrors[i].x), place_unwire(f->terrors[i].z)); if (!out) { disc(u, qx, qy, 6, rgba(120, 20, 30, 0.9f)); disc(u, qx, qy, 2.4f, PAPER); } }
     }
-    for (i = 0; i < ACTOR_MAX; i++) { Actor *q = &a->actors[i]; if (!q->id || q->id == f->self) continue; { SPOT(q->x, q->z); if (out) continue; if (q->t.kind == KIND_MOB && !(q->state & ES_DEAD)) { if (q->t.flags & TF_HOSTILE || q->state & ES_FIGHT) disc(u, qx, qy, q->t.flags & (TF_BOSS | TF_WORLD) ? 4.5f : 2, rgba(240, 80, 66, 1)); } else if (q->t.kind == KIND_PLAYER) disc(u, qx, qy, 2.5f, rgba(130, 200, 255, 1)); else if (q->t.kind == KIND_CHEST && !(q->t.flags & TF_USED)) disc(u, qx, qy, 3, rgba(255, 210, 90, 1)); else if (q->t.kind == KIND_NODE) disc(u, qx, qy, 2, q->t.type == NODE_BLOOM ? rgba(255, 140, 120, 1) : rgba(150, 230, 250, 1)); else if (q->t.kind == KIND_STAIR) disc(u, qx, qy, 4, EMBER); } }
+    for (i = 0; i < ACTOR_MAX; i++) { Actor *q = &a->actors[i]; if (!q->id || q->id == f->self) continue; { SPOT(q->x, q->z); if (out) continue; if (quest_wants(f, q)) { disc(u, qx, qy, 4, INK); disc(u, qx, qy, 2.9f, rgba(255, 210, 90, 1)); } else if (q->t.kind == KIND_MOB && !(q->state & ES_DEAD)) { if (q->t.flags & TF_HOSTILE || q->state & ES_FIGHT) disc(u, qx, qy, q->t.flags & (TF_BOSS | TF_WORLD) ? 4.5f : 2, rgba(240, 80, 66, 1)); } else if (q->t.kind == KIND_PLAYER) disc(u, qx, qy, 2.5f, rgba(130, 200, 255, 1)); else if (q->t.kind == KIND_CHEST && !(q->t.flags & TF_USED)) disc(u, qx, qy, 3, rgba(255, 210, 90, 1)); else if (q->t.kind == KIND_NODE) disc(u, qx, qy, 2, q->t.type == NODE_BLOOM ? rgba(255, 140, 120, 1) : rgba(150, 230, 250, 1)); else if (q->t.kind == KIND_STAIR) disc(u, qx, qy, 4, EMBER); } }
     if (!a->space) { for (i = 0; i < PERSON_COUNT; i++) { U32 m = person_mark(f, i); F32 wx, wz; if (!m) continue; person_place(i, &wx, &wz); { SPOT(wx, wz); if (!out) quest_glyph(u, qx, qy, 0.62f, m); } }
         for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id) { F32 wx, wz; if (quest_spot(a, f->quests[i].id - 1u, &wx, &wz)) { SPOT(wx, wz); ring(u, qx, qy, 3.5f, 5.5f, 0, 360, f->quests[i].state & QS_READY ? rgba(255, 214, 90, 1) : rgba(255, 240, 200, 1)); } } }
     #undef SPOT

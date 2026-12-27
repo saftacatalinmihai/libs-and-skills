@@ -7,13 +7,16 @@ lands, and stairs that lead somewhere else every time. Written in C with raylib,
 
 It takes its genre from the big online RPGs of the 2000s: a trinity of tank, healer and
 fighters, quests, talents, gear, dungeons, guilds. The world, names, creatures, music and
-pictures are its own; every model, texture, icon and sound is made by code at start.
+pictures are its own. Sculptures and painted surfaces were generated with Higgsfield from concept pictures made for this
+game, then made light, jointed and packed by [tools/art](tools/art); animation, light, sky, water, effects, icons and
+every sound are code.
 
 | | |
 | :--- | :--- |
 | ![A town square at dusk](media/town.jpg) | ![Wrecked ships on a dried sea](media/flats.jpg) |
-| ![A glass giant about to strike along four lines](media/vault.jpg) | ![The Dark Keeper in a brick hall](media/keeper.jpg) |
-| ![The last lamp burning in a dark hall](media/lamp.jpg) | ![The same hall on a phone, with buttons for two thumbs](media/phone.jpg) |
+| ![A glass giant about to strike along four lines](media/vault.jpg) | ![The Hollow Cantor in the Sunken Choir, about to strike in a circle](media/keeper.jpg) |
+| ![The last lamp burning in a dark hall](media/lamp.jpg) | ![A leader of the Sunken Choir on a phone, with buttons for two thumbs](media/phone.jpg) |
+| ![A rider on a stag between old oaks and heather](media/ride.jpg) | |
 
 ## Play
 
@@ -117,6 +120,25 @@ src/client/       the picture, the sound and the glass
   machine it used about 75 percent of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
 - **Solo is the same code** with the network left out: client, hall and bots in one process.
 - **Saves are read by name**, so a file from an older build loads and new fields keep their defaults.
+
+## The picture, and how fast it is
+
+`assets/art.pack` (9.5 MB) holds 69 sculptures with a near and a far shape each, 16 surfaces and 8 kinds of leaves.
+To make it again: `python3 tools/art/bake.py SOURCE_DIR BAKED_DIR`, then `python3 tools/art/pack.py BAKED_DIR TILES_DIR assets/art.pack`.
+The sources (GLB files and paintings) are not in the repository.
+
+The menu has three picture settings: Fast, Good and Finest. When pictures come too slowly the 3D is drawn smaller while the
+letters stay sharp, and if that is not enough and nobody chose a setting, the game goes to Fast. A phone starts there.
+
+Milliseconds for one picture of 1280x720, on four processor cores with **no graphics card**, before and after the sculptures:
+
+| | Fast, before | Fast | Good, before | Good | Finest |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Town | 162 | 219 | 308 | 606 | 639 |
+| Woods | 248 | 268 | 385 | 639 | 681 |
+| Belfries | 113 | 129 | 222 | 360 | 390 |
+
+That compares one version with the other. It says little about a real graphics card, which nobody has measured yet.
 
 ## Checks
 

@@ -2,9 +2,13 @@
    time and the action the server named, then hung with parts from parts.h. */
 
 #define PARTS_MAX 9000u
+#define BODIES_MAX 320u
+/* One sculpted body in its pose; colours as the shader wants them, see VS_SKIN */
+typedef struct { M34 bone[BONES_MAX]; F32 paints[5][4], x, y, z, size; U8 art; } Body;
 typedef struct {
     Part part[PARTS_MAX]; U8 kind[PARTS_MAX]; U32 count;
     Part sorted[PARTS_MAX]; U32 first[P_COUNT + 1u];
+    Body body[BODIES_MAX]; U32 bodies; const Art *art; Vector3 eye;
     F32 hurt, shine, rim, aside;         /* for the actor being drawn */
 } Stage;
 
@@ -21,7 +25,7 @@ static void put(Stage *s, U32 kind, M34 m, F32 sx, F32 sy, F32 sz, Tint c, F32 g
     p = &s->part[s->count]; s->kind[s->count++] = (U8)kind;
     p->m = m34_scale(m, sx, sy, sz);
     p->color[0] = c.r; p->color[1] = c.g; p->color[2] = c.b; p->color[3] = (U8)(clampf(glow, 0, 1) * 255);
-    p->other[0] = (U8)(clampf(s->shine, 0, 1) * 255); p->other[1] = (U8)(clampf(s->hurt, 0, 1) * 255); p->other[2] = (U8)(clampf(s->rim, 0, 1) * 255); p->other[3] = s->aside > 0 ? 255 : 0;
+    p->other[0] = (U8)(clampf(s->shine, 0, 1) * 255); p->other[1] = (U8)(clampf(s->hurt, 0, 1) * 255); p->other[2] = (U8)(clampf(s->rim, 0, 1) * 255); p->other[3] = s->aside > 0 ? 255 : 0; memset(p->skin, 0, 4); memset(p->hair, 0, 4);
 }
 static void stage_sort(Stage *s)
 {
@@ -33,6 +37,37 @@ static void stage_sort(Stage *s)
     for (i = 0; i < s->count; i++) s->sorted[at[s->kind[i]]++] = s->part[i];
 }
 
+/* ---- sculpted things ---- */
+static int stage_far(const Stage *s, const M34 *m, F32 reach) { F32 x = m->a[3] - s->eye.x, y = m->a[7] - s->eye.y, z = m->a[11] - s->eye.z; return x * x + y * y + z * z > reach * reach; }
+/* c tints it, or with skin and hair given only its cloth */
+static void put_art(Stage *s, U32 art, M34 m, F32 size, Tint c, const Tint *skin, const Tint *hair, F32 glow)
+{
+    U32 i, before = s->count; Part *p; for (i = 0; i < COUNT_OF(PART_ART) && PART_ART[i] != art; i++) { } if (i == COUNT_OF(PART_ART)) return;
+    put(s, P_ART + i * 2u + (U32)stage_far(s, &m, 24.0f), m, size, size, size, c, glow); if (s->count == before || !skin) return;
+    p = &s->part[before]; p->skin[0] = skin->r; p->skin[1] = skin->g; p->skin[2] = skin->b; p->skin[3] = 255; p->hair[0] = hair->r; p->hair[1] = hair->g; p->hair[2] = hair->b; p->hair[3] = 255;
+}
+static void paint_set(F32 p[4], Tint c, F32 a) { p[0] = c.r / 255.0f; p[1] = c.g / 255.0f; p[2] = c.b / 255.0f; p[3] = a; }
+static Body *body_put(Stage *s, U32 art, const M34 *root, F32 size, Tint c)
+{
+    Body *q; U32 i; if (s->bodies == BODIES_MAX || !s->art || !s->art->mesh[art][0].bones) return NULL;
+    q = &s->body[s->bodies++]; q->art = (U8)art; q->x = root->a[3]; q->y = root->a[7]; q->z = root->a[11]; q->size = size * sqrtf(root->a[1] * root->a[1] + root->a[5] * root->a[5] + root->a[9] * root->a[9]);
+    for (i = 0; i < 5u; i++) paint_set(q->paints[i], tint(255, 255, 255), 0); paint_set(q->paints[4], c, 0);
+    q->paints[3][0] = clampf(s->shine, 0, 1); q->paints[3][1] = clampf(s->hurt, 0, 1); q->paints[3][2] = clampf(s->rim, 0, 1); q->paints[3][3] = s->aside > 0 ? 1.0f : 0.0f;
+    for (i = 0; i < BONES_MAX; i++) q->bone[i] = *root; return q;
+}
+/* the matrix that leaves point p where it is and lets something turn about it */
+static M34 m34_about(M34 m, const F32 p[3]) { return m34_move(m, p[0], p[1], p[2]); }
+static M34 m34_back(M34 m, const F32 p[3]) { return m34_move(m, -p[0], -p[1], -p[2]); }
+/* what takes a sculpted limb, from its joint a to its end b, to one that hangs straight down from the frame m */
+static M34 m34_hang(M34 m, const F32 a[3], const F32 b[3])
+{
+    Vector3 d = v3_unit(v3(b[0] - a[0], b[1] - a[1], b[2] - a[2])); F32 c = -d.y, k = 1.0f / maxf(0.05f, 1 + c), x = -d.z, z = d.x; M34 r = m34_one();     /* the axis lies flat: (0,-1,0) x d = (-dz, 0, dx) */
+    /* the turn from straight down to d, transposed: it undoes the sculptor's pose */
+    r.a[0] = c + x * x * k; r.a[1] = z; r.a[2] = x * z * k; r.a[4] = -z; r.a[5] = c; r.a[6] = x; r.a[8] = x * z * k; r.a[9] = -x; r.a[10] = c + z * z * k;
+    return m34_back(m34_mul(&m, &r), a);
+}
+static F32 span_of(const F32 b[2][3]) { F32 x = b[1][0] - b[0][0], y = b[1][1] - b[0][1], z = b[1][2] - b[0][2]; return sqrtf(x * x + y * y + z * z); }
+
 /* ---- what somebody wears ---- */
 enum { HEAD_BARE, HEAD_HOOD, HEAD_HELM, HEAD_HAT, HEAD_CAP, HEAD_BELL, HEAD_MUSHROOM, HEAD_MASK, HEAD_NONE, HEAD_KEEPER, HEAD_CRYSTAL, HEAD_CAPTAIN };
 enum { HOLD_NONE, HOLD_MAUL, HOLD_KNIFE, HOLD_STAFF, HOLD_BELL, HOLD_SABER, HOLD_SPADE, HOLD_SNUFFER, HOLD_DOOR, HOLD_LANTERN, HOLD_ROD };
@@ -40,7 +75,10 @@ typedef struct {
     Tint skin, hair, main, second, trim, metal, glow;
     U8 head, hair_kind, right, left, robe, cape, beard, scarf, pads, lamp;
     F32 build, tall, hunch, head_size;      /* build: breadth */
+    U8 old;
     U8 weapon_rarity, coat_rarity;
+    U8 body, own;                            /* which sculpted body, and whether it keeps the colours it was painted with */
+    Tint wash;
 } Outfit;
 
 typedef struct {
@@ -52,22 +90,23 @@ static F32 swing_curve(F32 t, F32 wind, F32 hit, F32 end) { return t < wind ? -s
 
 static void weapon_put(Stage *s, U32 hold, M34 hand, const Outfit *o, F32 time)
 {
+    (void)time;
     static const F32 GLOW[RARE_COUNT] = { 0, 0, 0.12f, 0.3f, 0.5f };
     Tint c = o->metal; F32 g = GLOW[minu(o->weapon_rarity, RARE_COUNT - 1u)], keep = s->rim, shine = s->shine; M34 m = hand;
     if (o->weapon_rarity >= RARE_BRIGHT) { c = tint_mix(c, tint_of(RARITY_COLORS[o->weapon_rarity]), 0.45f); s->rim = g * 1.6f; }
+    if (hold == HOLD_MAUL || hold == HOLD_KNIFE || hold == HOLD_STAFF || hold == HOLD_BELL || hold == HOLD_DOOR || hold == HOLD_LANTERN)
+    {
+        static const U8 art[] = { 0, ART_maul, ART_knife, ART_staff, ART_bellmace, 0, 0, 0, ART_door, ART_lantern }; static const F32 grip[] = { 0, 0.40f, 0.10f, 0.95f, 0.16f, 0, 0, 0, 0.55f, 0.40f }; F32 size = hold == HOLD_KNIFE ? 1.1f : hold == HOLD_MAUL ? 0.82f : hold == HOLD_DOOR ? 0.90f : hold == HOLD_STAFF ? 0.94f : 0.85f;
+        c = o->weapon_rarity >= RARE_BRIGHT ? tint_mix(tint(255, 255, 255), tint_of(RARITY_COLORS[o->weapon_rarity]), 0.30f) : tint(255, 255, 255); s->shine = 0;
+        if (hold == HOLD_DOOR) m = m34_move(m, 0, 0.08f, 0.16f); put_art(s, art[hold], m34_move(m, 0, -grip[hold] * size, 0), size, c, NULL, NULL, 0); s->rim = keep; s->shine = shine; return;
+    }
     s->shine = 0.9f;
     switch (hold)
     {
-    case HOLD_MAUL: put(s, P_MAUL, m, 1.05f, 1.05f, 1.05f, c, g * 0.5f); break;
-    case HOLD_KNIFE: put(s, P_KNIFE, m, 1.05f, 1.05f, 1.05f, c, g * 0.6f); break;
-    case HOLD_STAFF: put(s, P_STAFF, m34_move(m, 0, 0.1f, 0), 1, 1, 1, c, 0); m = m34_move(m, -0.03f, 1.24f + 0.03f * sinf(time * 3), 0); s->rim = 0; put(s, P_GEM, m34_turn_y(m, time * 1.4f), 0.10f, 0.16f, 0.10f, o->glow, 0.95f); break;
-    case HOLD_BELL: put(s, P_BELLMACE, m, 1.1f, 1.1f, 1.1f, c, g * 0.5f); break;
     case HOLD_SABER: put(s, P_SABER, m, 1, 1, 1, c, g * 0.6f); break;
     case HOLD_SPADE: put(s, P_SPADE, m, 1, 1, 1, c, 0); break;
     case HOLD_SNUFFER: put(s, P_SNUFFER, m, 1, 1, 1, c, 0); break;
-    case HOLD_DOOR: put(s, P_DOOR, m34_move(m, 0, 0.12f, 0.14f), 0.92f, 0.92f, 1, tint_mix(tint(152, 104, 74), c, 0.2f), g * 0.35f); break;
     case HOLD_ROD: s->shine = 0; put(s, P_LIMB, m34_turn_x(m34_move(m, 0, 0, -0.35f), -1.5708f), 0.022f, 1.6f, 0.022f, tint(150, 104, 62), 0); put(s, P_LIMB, m34_turn_x(m34_move(m, 0, 0, 1.2f), -1.5f), 0.012f, 1.1f, 0.012f, tint(196, 160, 104), 0); break;
-    case HOLD_LANTERN: put(s, P_LANTERN, m, 0.9f, 0.9f, 0.9f, o->glow, 0.95f); break;
     default: break;
     }
     s->rim = keep; s->shine = shine;
@@ -77,7 +116,7 @@ static void weapon_put(Stage *s, U32 hold, M34 hand, const Outfit *o, F32 time)
 static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
 {
     F32 run = clampf(v->speed / 7.0f, 0, 1.4f), walk = clampf(v->speed / 2.0f, 0, 1), sn = sinf(v->phase), cs = cosf(v->phase), breath = sinf(v->time * 1.9f + v->seed), t = v->action_time, tall = o->tall, b = o->build;
-    F32 rise = 0, lean = 0.10f * run + o->hunch, twist = 0, side = 0, head_x = 0, head_y = 0, arm_x[2], arm_z[2], arm_y[2] = { 0, 0 }, elbow[2], leg_x[2], knee[2], leg_z[2], tilt[2] = { 0, 0 }, hip = 0.88f; U32 i; Vector3 top; M34 body, chest, neck, m;
+    F32 rise = 0, lean = 0.10f * run + o->hunch, twist = 0, side = 0, head_x = 0, head_y = 0, arm_x[2], arm_z[2], arm_y[2] = { 0, 0 }, elbow[2], leg_x[2], knee[2], leg_z[2], tilt[2] = { 0, 0 }, hip = 0.88f; U32 i; Vector3 top; M34 body, m;
     int two_hands = o->right == HOLD_STAFF || o->right == HOLD_SPADE || o->right == HOLD_SNUFFER;
     /* gait */
     leg_x[0] = sn * 0.85f * minf(run * 1.15f, 1) + 0.03f; leg_x[1] = -sn * 0.85f * minf(run * 1.15f, 1) + 0.03f; knee[0] = walk * (0.25f + 0.95f * run * maxf(0, cs)) ; knee[1] = walk * (0.25f + 0.95f * run * maxf(0, -cs));
@@ -117,66 +156,42 @@ static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
     TRADE(arm_x, +) TRADE(elbow, +) TRADE(tilt, +) TRADE(leg_x, +) TRADE(knee, +) TRADE(arm_z, -) TRADE(arm_y, -) TRADE(leg_z, -) twist = -twist; side = -side; head_y = -head_y;
     #undef TRADE
     m = m34_scale(root, tall, tall, tall);
-    if (v->dead > 0) { F32 k = 1 - (1 - clampf(v->dead / 0.65f, 0, 1)) * (1 - clampf(v->dead / 0.65f, 0, 1)); m = m34_turn_x(m34_move(m, 0, 0.17f * k, -0.2f * k), -1.5f * k); arm_z[0] = -0.2f - 0.9f * k; arm_z[1] = 0.2f + 0.7f * k; leg_z[0] = -0.15f * k - 0.05f; knee[1] = 0.5f * k; lean = -0.1f; }
+    if (v->dead > 0) { F32 k = 1 - (1 - clampf(v->dead / 0.65f, 0, 1)) * (1 - clampf(v->dead / 0.65f, 0, 1)); m = m34_turn_x(m34_move(m, 0, 0.27f * k, -0.2f * k), -1.5f * k); arm_z[0] = -0.2f - 0.9f * k; arm_z[1] = 0.2f + 0.7f * k; leg_z[0] = -0.15f * k - 0.05f; knee[1] = 0.5f * k; lean = -0.1f; }
     if (v->roll > 0) { F32 a = v->roll * TAU_F; m = m34_move(m34_turn_x(m34_move(m, 0, 0.55f, 0), a), 0, -0.55f, 0); hip = 0.62f; lean = 1.0f; leg_x[0] = leg_x[1] = 1.7f; knee[0] = knee[1] = 2.0f; arm_x[0] = arm_x[1] = 1.4f; elbow[0] = elbow[1] = 1.5f; head_x = 0.6f; }
 
-    body = m34_turn_z(m34_turn_y(m34_move(m, 0, hip + rise, 0), -twist * 0.4f), side);
-    /* legs */
-    for (i = 0; i < 2u; i++)
     {
-        F32 x = (i ? 0.115f : -0.115f) * b; M34 l = m34_turn_x(m34_turn_z(m34_move(body, x, 0, 0), leg_z[i]), -leg_x[i]);
-        if (!o->robe) put(s, P_LIMB, l, 0.105f * b, 0.40f, 0.115f * b, o->second, 0);
-        l = m34_turn_x(m34_move(l, 0, -0.41f, 0), knee[i]);
-        put(s, P_LIMB, l, 0.085f * b, 0.32f, 0.09f * b, o->robe ? o->second : tint_shade(o->second, 0.9f), 0);
-        l = m34_turn_x(m34_move(l, 0, -0.335f, 0.0f), clampf(leg_x[i] - knee[i], -0.5f, 0.4f) * 0.4f);
-        put(s, P_BOOT, l, 0.098f * b, 0.115f, 0.105f * b, tint_shade(o->trim, 0.55f), 0);
-    }
-    /* trunk */
-    chest = m34_turn_y(m34_turn_x(body, lean), -twist);
-    put(s, P_TORSO, chest, 0.25f * b, 0.56f, 0.25f * b, o->main, 0);
-    if (o->robe) put(s, P_ROBE, m34_turn_x(m34_move(body, 0, 0.1f, 0), lean * 0.3f - 0.12f * run), 0.30f * b, 0.86f, 0.27f * b, o->main, 0); else put(s, P_COAT, m34_turn_x(m34_move(body, 0, 0.05f, 0), lean * 0.4f - 0.18f * run), 0.255f * b, 0.40f, 0.21f * b, tint_shade(o->main, 0.92f), 0);
-    s->shine = 0.5f; put(s, P_BELT, m34_move(chest, 0, 0.045f, 0), 0.158f * b, 0.075f, 0.165f * b, tint_shade(o->trim, 0.6f), 0); s->shine = 0;
-    if (o->lamp) put(s, P_LANTERN, m34_turn_x(m34_move(body, 0.2f * b, 0.02f, 0.08f), -0.3f * run * sn), 0.36f, 0.36f, 0.36f, o->glow, 0.9f);
-    if (o->scarf) put(s, P_SCARF, m34_move(chest, 0, 0.56f, 0.01f), 0.135f, 0.12f, 0.135f, o->trim, 0);
-    if (o->cape) { F32 q = 0.12f + 0.55f * run + 0.05f * sinf(v->time * 2.3f + v->seed); M34 c = m34_turn_x(m34_move(chest, 0, 0.55f, -0.17f * b), q * 0.5f); for (i = 0; i < 3u; i++) { put(s, P_CAPE, c, 0.62f * b * (1 + 0.12f * (F32)i), 0.36f, 0.6f, o->trim, 0); c = m34_turn_x(m34_move(c, 0, -0.35f, 0), q * 0.30f + 0.10f * sinf(v->time * 4 + (F32)i * 1.3f) * run); } }
-    /* arms */
-    for (i = 0; i < 2u; i++)
-    {
-        F32 x = (i ? 0.265f : -0.265f) * b; U32 hold = v->action == ACTION_FISH ? (i ? HOLD_NONE : HOLD_ROD) : i ? o->left : o->right; M34 a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, x, 0.48f, 0), arm_y[i]), arm_z[i]), -arm_x[i]);
-        put(s, P_LIMB, a, 0.078f * b, 0.27f, 0.08f * b, o->main, 0);
-        if (o->pads) { F32 big = 0.135f + 0.02f * (F32)o->pads; s->shine = 0.8f; if (o->coat_rarity >= RARE_RADIANT) s->rim = 0.35f + 0.25f * (F32)(o->coat_rarity - RARE_RADIANT); put(s, P_PAULDRON, m34_turn_z(m34_move(chest, x * 1.08f, 0.51f, 0), i ? -0.55f : 0.55f), big * b, big, big * b, o->metal, 0); s->shine = 0; s->rim = 0; }
-        a = m34_turn_x(m34_move(a, 0, -0.28f, 0), -elbow[i]);
-        put(s, P_LIMB, a, 0.068f * b, 0.23f, 0.07f * b, o->pads > 1u ? o->metal : tint_shade(o->main, 0.86f), 0);
-        a = m34_move(a, 0, -0.275f, 0); put(s, P_HAND, i ? m34_turn_y(a, 3.14159f) : a, 0.072f, 0.075f, 0.07f, o->pads > 1u ? tint_shade(o->trim, 0.6f) : o->skin, 0);
-        if (hold) { M34 h = m34_turn_x(m34_move(a, 0, 0, 0.02f), 1.5708f + elbow[i] * 0.45f - 0.35f + tilt[i] * 0.55f - 0.3f); if (hold == HOLD_STAFF || hold == HOLD_SNUFFER || hold == HOLD_SPADE) h = m34_turn_x(m34_move(a, 0, 0, 0.03f), arm_x[i] + elbow[i] - lean - 0.1f + tilt[i] * 0.6f); if (hold == HOLD_DOOR) h = m34_turn_y(m34_turn_x(a, arm_x[i] + elbow[i] - lean), 0.15f); if (hold == HOLD_LANTERN) h = m34_turn_x(a, arm_x[i] + elbow[i] - lean); weapon_put(s, hold, h, o, v->time); }
-    }
-    /* head */
-    neck = m34_turn_x(m34_turn_y(m34_move(chest, 0, 0.575f, 0.01f), head_y + twist), head_x - lean * 0.75f);
-    if (o->head != HEAD_NONE && o->head != HEAD_CAPTAIN) put(s, P_LIMB, m34_move(neck, 0, 0.09f, 0), 0.06f, 0.14f, 0.06f, o->skin, 0);
-    neck = m34_move(neck, 0, 0.215f, 0.015f); m = m34_scale(neck, o->head_size, o->head_size, o->head_size);
-    switch (o->head)
-    {
-    case HEAD_BELL: s->shine = 0.8f; put(s, P_BELL, m34_turn_z(m, 0.06f * sinf(v->time * 3) + 0.1f * sn * run), 0.21f, 0.23f, 0.21f, o->metal, 0); s->shine = 0; put(s, P_BALL, m34_move(m, 0, -0.1f, 0.06f), 0.05f, 0.05f, 0.05f, o->glow, 1); break;
-    case HEAD_MUSHROOM: put(s, P_BALL, m, 0.17f, 0.19f, 0.17f, o->skin, 0); put(s, P_EYE, m34_move(m, -0.065f, 0.02f, 0.15f), 0.035f, 0.045f, 0.03f, o->skin, 0); put(s, P_EYE, m34_move(m, 0.065f, 0.02f, 0.15f), 0.035f, 0.045f, 0.03f, o->skin, 0); put(s, P_MUSHROOM, m34_turn_z(m34_move(m, 0, 0.1f, 0), 0.05f * sinf(v->time * 4)), 0.36f, 0.32f, 0.36f, o->trim, 0.12f); break;
-    case HEAD_MASK: put(s, P_HOOD, m, 0.175f, 0.185f, 0.18f, o->main, 0); put(s, P_MASK, m34_move(m, 0, 0, 0.12f), 0.15f, 0.19f, 0.15f, o->trim, 0.25f); break;
-    case HEAD_KEEPER: put(s, P_HOOD, m, 0.19f, 0.2f, 0.19f, o->main, 0); put(s, P_LANTERN, m34_move(m, 0, 0.16f, 0.03f), 0.62f, 0.62f, 0.62f, o->glow, 0.9f); break;
-    case HEAD_CRYSTAL: put(s, P_BALL, m, 0.15f, 0.17f, 0.16f, o->skin, 0); s->shine = 1; put(s, P_CRYSTALS, m34_move(m, 0, 0.05f, -0.03f), 0.32f, 0.3f, 0.32f, o->glow, 0.25f); s->shine = 0; put(s, P_BALL, m34_move(m, -0.06f, 0.02f, 0.14f), 0.026f, 0.026f, 0.02f, o->glow, 1); put(s, P_BALL, m34_move(m, 0.06f, 0.02f, 0.14f), 0.026f, 0.026f, 0.02f, o->glow, 1); break;
-    case HEAD_CAPTAIN: put(s, P_HAT, m34_turn_x(m34_move(m, 0, 0.05f + 0.03f * sinf(v->time * 2), 0), 0.1f), 0.17f, 0.12f, 0.17f, o->second, 0); put(s, P_BALL, m34_move(m, -0.055f, 0.03f, 0.08f), 0.03f, 0.03f, 0.03f, o->glow, 1); put(s, P_BALL, m34_move(m, 0.055f, 0.03f, 0.08f), 0.03f, 0.03f, 0.03f, o->glow, 1); break;
-    case HEAD_NONE: break;
-    default:
-        put(s, P_HEAD, m, 0.158f, 0.175f, 0.165f, o->skin, 0);
-        if (o->head == HEAD_HOOD) put(s, P_HOOD, m, 0.172f, 0.18f, 0.182f, o->main, 0);
-        else if (o->head == HEAD_HELM) { s->shine = 0.9f; put(s, P_HELM, m34_move(m, 0, 0.02f, 0), 0.165f, 0.17f, 0.172f, o->metal, 0); s->shine = 0; }
-        else
+        const Sculpt *k = &s->art->mesh[o->body][0]; Body *q = body_put(s, o->body, &m, k->span[1], o->wash); const F32 (*B)[2][3] = k->bone; M34 chest, neck, hang; F32 y, drop = 0, high = k->bone[0][0][1], wide = B[7][0][0]; int stands = !(v->air > 0 || v->swim > 0 || v->ride > 0 || v->roll > 0 || v->dead > 0 || v->action == ACTION_SIT || v->action == ACTION_LEAP);
+        if (!q) return m34_point(&m, 0, 2, 0);
+        if (!o->own) { paint_set(q->paints[0], o->main, 1); paint_set(q->paints[1], o->skin, 1); paint_set(q->paints[2], o->hair, 1); }
+        /* whoever stands has the lower foot on the ground, however the knees are bent */
+        for (i = 0; i < 2u; i++) drop = maxf(drop, cosf(leg_z[i]) * (span_of(B[7]) * cosf(leg_x[i]) + span_of(B[9]) * cosf(knee[i] - leg_x[i])));
+        y = high * hip / 0.88f + rise; if (stands) y = B[11][0][1] + drop + (B[0][0][1] - B[7][0][1]) + 0.05f * fabsf(cs) * run + (v->action == ACTION_DANCE || v->action == ACTION_CHEER || v->action == ACTION_RAISE ? rise * 0.7f : 0);
+        body = m34_turn_z(m34_turn_y(m34_move(m, 0, y, B[0][0][2]), -twist * 0.4f), side);
+        hang = m34_turn_x(body, lean * 0.35f); q->bone[0] = m34_back(hang, B[0][0]);
+        chest = m34_turn_x(m34_turn_y(m34_move(hang, 0, B[1][0][1] - B[0][0][1], B[1][0][2] - B[0][0][2]), -twist), lean * 0.65f); q->bone[1] = m34_back(chest, B[1][0]);
+        neck = m34_turn_x(m34_turn_y(m34_move(chest, 0, B[2][0][1] - B[1][0][1], B[2][0][2] - B[1][0][2]), head_y + twist), head_x - lean * 0.75f); q->bone[2] = m34_back(neck, B[2][0]);
+        for (i = 0; i < 2u; i++)
         {
-            put(s, P_HAIR_SHORT + o->hair_kind % 4u, m, 0.163f, 0.175f, 0.17f, o->hair, 0);
-            if (o->head == HEAD_HAT) put(s, P_HAT, m34_move(m, 0, 0.02f, 0), 0.158f, 0.15f, 0.158f, o->second, 0);
-            if (o->head == HEAD_CAP) put(s, P_CAP, m34_move(m, 0, 0.02f, 0), 0.165f, 0.15f, 0.17f, o->second, 0);
+            U32 c = 1u - i, hold = v->action == ACTION_FISH ? (i ? HOLD_NONE : HOLD_ROD) : i ? o->left : o->right; F32 side_x = i ? 1.0f : -1.0f; M34 a, l;      /* the sculpted limbs come in pairs, first the one at +x */
+            l = m34_turn_x(m34_turn_z(m34_move(body, side_x * wide, B[7][0][1] - B[0][0][1], B[7][0][2] - B[0][0][2]), leg_z[i]), -leg_x[i]); q->bone[7u + c] = m34_hang(l, B[7u + c][0], B[7u + c][1]);
+            l = m34_turn_x(m34_move(l, 0, -span_of(B[7]), 0), knee[i]); q->bone[9u + c] = m34_hang(l, B[9u + c][0], B[9u + c][1]);
+            l = m34_turn_x(m34_move(l, 0, -span_of(B[9]), 0), clampf(leg_x[i] - knee[i], -0.7f, 0.5f) * (stands ? 0.8f : 0.4f)); q->bone[11u + c] = m34_back(l, B[11u + c][0]);
+            a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, side_x * B[3][0][0], B[3][0][1] - B[1][0][1], B[3][0][2] - B[1][0][2]), arm_y[i]), arm_z[i] + side_x * o->pads * 0.06f), -arm_x[i]); q->bone[3u + c] = m34_hang(a, B[3u + c][0], B[3u + c][1]);
+            a = m34_turn_x(m34_move(a, 0, -span_of(B[3]), 0), -elbow[i]); q->bone[5u + c] = m34_hang(a, B[5u + c][0], B[5u + c][1]); a = m34_move(a, 0, -span_of(B[5]) * 0.80f, 0);
+            if (hold) { M34 h = m34_turn_x(m34_move(a, 0, 0, 0.02f), 1.5708f + elbow[i] * 0.45f - 0.35f + tilt[i] * 0.55f - 0.3f); if (hold == HOLD_STAFF || hold == HOLD_SNUFFER || hold == HOLD_SPADE) h = m34_turn_x(m34_move(a, 0, 0, 0.03f), arm_x[i] + elbow[i] - lean - 0.1f + tilt[i] * 0.6f); if (hold == HOLD_DOOR) h = m34_turn_y(m34_turn_x(a, arm_x[i] + elbow[i] - lean), 0.15f); if (hold == HOLD_LANTERN) h = m34_turn_x(a, arm_x[i] + elbow[i] - lean); weapon_put(s, hold, h, o, v->time); }
         }
-        if (o->beard) put(s, P_BEARD, m, 0.16f, 0.175f, 0.165f, o->hair, 0);
+        if (o->cape) { F32 w = 0.10f + 0.55f * run + 0.05f * sinf(v->time * 2.3f + v->seed), broad = B[3][0][0] * 2.3f; M34 c = m34_turn_x(m34_move(chest, 0, B[3][0][1] - B[1][0][1] + 0.05f, -0.10f * k->span[1]), w * 0.5f + 0.06f); for (i = 0; i < 3u; i++) { put(s, P_CAPE, c, broad * (1 + 0.12f * (F32)i), 0.40f, 0.6f, tint_shade(tint_mix(o->main, o->trim, 0.35f), 0.75f), 0); c = m34_turn_x(m34_move(c, 0, -0.39f, 0), w * 0.30f + 0.10f * sinf(v->time * 4 + (F32)i * 1.3f) * run); } }
+        if (!o->own)
+        {   /* a hero's head is sculpted apart, and so is what is on it */
+            static const U8 HEADS[4] = { ART_head0, ART_head2, ART_head3, ART_head4 }; U32 head = o->old ? ART_head5 : o->beard && o->hair_kind != 1u ? ART_head1 : HEADS[o->hair_kind & 3u]; F32 size = o->head_size * 0.94f; M34 h = m34_move(neck, 0, -0.055f, 0.0f);
+            if (o->head == HEAD_HOOD || o->head == HEAD_HELM || o->head == HEAD_HAT || o->head == HEAD_CAP) head = o->beard ? ART_head1 : ART_head0;
+            if (o->head == HEAD_HELM) put_art(s, ART_helm, m34_move(h, 0, 0.02f, 0), size, tint(255, 255, 255), NULL, NULL, 0); else put_art(s, head, h, size, o->main, &o->skin, &o->hair, 0);
+            if (o->head == HEAD_HOOD) put_art(s, ART_hood, m34_move(h, 0, 0, 0), size, o->main, &o->skin, &o->hair, 0);
+            if (o->head == HEAD_HAT) put_art(s, ART_hat, m34_move(h, 0, 0.20f, 0), size, o->second, &o->skin, &o->hair, 0);
+            if (o->head == HEAD_CAP) put(s, P_CAP, m34_move(h, 0, 0.21f, 0), 0.145f, 0.14f, 0.155f, o->second, 0);
+        }
+        (void)breath; (void)b; (void)tall; top = m34_point(&neck, 0, B[2][1][1] - B[2][0][1] + 0.12f, 0); return top;
     }
-    top = m34_point(&m, 0, 0.25f, 0);
-    return top;
 }
 
 /* ---- outfits ---- */
@@ -187,12 +202,13 @@ static Outfit outfit_blank(void)
 {
     Outfit o; memset(&o, 0, sizeof o);
     o.skin = tint(232, 190, 158); o.hair = tint(112, 72, 48); o.main = tint(120, 100, 90); o.second = tint(84, 74, 76); o.trim = tint(190, 150, 90); o.metal = tint(160, 164, 176); o.glow = tint(255, 200, 110);
-    o.build = 1; o.tall = 1; o.head_size = 1; return o;
+    o.build = 1; o.tall = 1; o.head_size = 1; o.wash = tint(255, 255, 255); o.body = ART_worker; return o;
 }
 static Outfit outfit_player(U32 class_id, const U8 look[4], U32 weapon, U32 coat)
 {
     Outfit o = outfit_blank(); Tint c = tint_of(CLASSES[class_id].color); U32 dye = look[3] & 7u;
     o.skin = tint_of(SKINS[look[0] & 7u]); o.hair_kind = look[1] & 3u; o.beard = look[1] >> 2 & 1u; o.hair = tint_of(HAIRS[look[2] & 7u]); o.weapon_rarity = (U8)weapon; o.coat_rarity = (U8)coat; o.lamp = 1;
+    { static const U8 BODIES[CLASS_COUNT] = { ART_bulwark, ART_duelist, ART_mage, ART_healer }; o.body = BODIES[class_id]; }
     if (dye) c = tint_of(CLOTHS[dye]);
     o.main = c; o.build = look[3] & 8u ? 1.1f : 0.97f;
     switch (class_id)
@@ -203,7 +219,7 @@ static Outfit outfit_player(U32 class_id, const U8 look[4], U32 weapon, U32 coat
     default: o.main = tint_mix(c, tint(230, 226, 210), 0.35f); o.second = tint(92, 110, 116); o.trim = tint(214, 178, 104); o.metal = tint(222, 184, 104); o.head = look[1] & 8u ? HEAD_BARE : HEAD_CAP; o.robe = 1; o.right = HOLD_BELL; o.scarf = 1; break;
     }
     if (coat >= RARE_BRIGHT) o.cape = 1;
-    if (coat >= RARE_RADIANT && !o.pads) o.pads = 1;
+    o.tall = look[3] & 8u ? 1.05f : 1.0f;
     if (coat >= RARE_BRIGHT) o.trim = tint_mix(o.trim, tint_of(RARITY_COLORS[coat]), 0.35f);
     return o;
 }
@@ -211,84 +227,90 @@ static Outfit outfit_person(U32 who)
 {
     const PersonInfo *p = &PEOPLE[who]; Outfit o = outfit_blank(); U32 h = hash2(who, 17);
     o.main = tint_of(p->color); o.trim = tint_of(p->accent); o.skin = tint_of(SKINS[h % 6u]); o.hair = tint_of(HAIRS[(h >> 4) % 6u]); o.hair_kind = (U8)(h >> 8 & 3u); o.build = 0.95f + 0.2f * hash01(h);
+    o.body = h >> 10 & 1u ? ART_herbalist : ART_worker;
     switch (p->look)
     {
-    case 0: o.head = HEAD_BARE; o.hair_kind = 2; o.hair = tint(196, 190, 184); o.left = HOLD_LANTERN; o.cape = 1; o.robe = 1; break;
-    case 1: o.head = HEAD_CAP; o.build = 1.28f; o.beard = 1; o.second = tint(200, 190, 170); break;
-    case 2: o.head = HEAD_BARE; o.build = 1.2f; o.right = HOLD_MAUL; o.beard = h & 1u; o.trim = tint(110, 80, 60); break;
-    case 3: o.head = HEAD_HAT; o.scarf = 1; o.build = 0.88f; break;
-    case 4: o.head = HEAD_HOOD; o.robe = 1; o.left = HOLD_LANTERN; o.glow = tint(130, 236, 216); break;
-    case 5: o.head = HEAD_HAT; o.second = tint(150, 110, 70); break;
-    case 6: o.head = HEAD_BARE; o.build = 1.25f; o.beard = 1; o.hair = tint(210, 206, 198); o.right = HOLD_SPADE; o.cape = 1; break;
-    case 7: o.head = HEAD_HAT; o.right = HOLD_STAFF; o.glow = tint(120, 220, 240); o.scarf = 1; break;
-    case 8: o.head = HEAD_CAP; o.scarf = 1; o.build = 0.86f; o.tall = 0.92f; break;
-    case 9: o.head = HEAD_BARE; o.hair_kind = 1; o.hair = tint(200, 196, 200); o.right = HOLD_BELL; o.metal = tint(214, 176, 96); o.cape = 1; break;
-    case 10: o.head = HEAD_HOOD; o.beard = 1; o.hair = tint(190, 196, 190); o.right = HOLD_STAFF; o.glow = tint(150, 220, 190); o.robe = 1; break;
-    case 11: o.head = HEAD_HELM; o.pads = 2; o.right = HOLD_MAUL; o.build = 1.2f; o.metal = tint(150, 128, 120); break;
-    case 12: o.head = HEAD_CAP; o.second = tint(214, 206, 180); o.scarf = 1; break;
-    default: o.head = HEAD_BARE; o.hair_kind = 3; o.hair = tint(190, 120, 60); o.head_size = 1.25f; o.left = HOLD_LANTERN; o.tall = 1.0f; break;
+    case 0: o.head = HEAD_BARE; o.hair_kind = 2; o.hair = tint(196, 190, 184); o.left = HOLD_LANTERN; o.cape = 1; o.robe = 1; o.body = ART_healer; break;
+    case 1: o.head = HEAD_CAP; o.build = 1.28f; o.beard = 1; o.second = tint(200, 190, 170); o.body = ART_worker; break;
+    case 2: o.head = HEAD_BARE; o.build = 1.2f; o.right = HOLD_MAUL; o.beard = h & 1u; o.trim = tint(110, 80, 60); o.body = ART_worker; break;
+    case 3: o.head = HEAD_HAT; o.scarf = 1; o.build = 0.88f; o.body = ART_herbalist; break;
+    case 4: o.head = HEAD_HOOD; o.robe = 1; o.left = HOLD_LANTERN; o.glow = tint(130, 236, 216); o.body = ART_healer; break;
+    case 5: o.head = HEAD_HAT; o.second = tint(150, 110, 70); o.body = ART_worker; break;
+    case 6: o.head = HEAD_BARE; o.build = 1.25f; o.beard = 1; o.hair = tint(210, 206, 198); o.right = HOLD_SPADE; o.cape = 1; o.body = ART_worker; o.old = 1; break;
+    case 7: o.head = HEAD_HAT; o.right = HOLD_STAFF; o.glow = tint(120, 220, 240); o.scarf = 1; o.body = ART_mage; break;
+    case 8: o.head = HEAD_CAP; o.scarf = 1; o.build = 0.86f; o.tall = 0.92f; o.body = ART_herbalist; break;
+    case 9: o.head = HEAD_BARE; o.hair_kind = 1; o.hair = tint(200, 196, 200); o.right = HOLD_BELL; o.metal = tint(214, 176, 96); o.cape = 1; o.body = ART_healer; break;
+    case 10: o.head = HEAD_HOOD; o.beard = 1; o.hair = tint(190, 196, 190); o.right = HOLD_STAFF; o.glow = tint(150, 220, 190); o.robe = 1; o.body = ART_mage; break;
+    case 11: o.head = HEAD_HELM; o.pads = 2; o.right = HOLD_MAUL; o.build = 1.2f; o.metal = tint(150, 128, 120); o.body = ART_bulwark; break;
+    case 12: o.head = HEAD_CAP; o.second = tint(214, 206, 180); o.scarf = 1; o.body = ART_worker; break;
+    default: o.head = HEAD_BARE; o.hair_kind = 3; o.hair = tint(190, 120, 60); o.head_size = 1.15f; o.left = HOLD_LANTERN; o.tall = 0.8f; o.body = ART_herbalist; break;
     }
     return o;
 }
 static Outfit outfit_mob(U32 type)
 {
-    const MobInfo *q = &MOBS[type]; Outfit o = outfit_blank();
-    o.main = tint_of(q->color); o.trim = tint_of(q->accent); o.second = tint_shade(o.main, 0.7f); o.glow = o.trim; o.metal = tint(140, 132, 130);
-    switch (q->look)
-    {
-    case 1: o.head = HEAD_HOOD; o.skin = tint(120, 112, 124); o.right = HOLD_SNUFFER; o.metal = tint(176, 148, 90); o.hunch = 0.16f; o.scarf = 1; break;
-    case 2: o.head = HEAD_MASK; o.robe = 1; o.right = HOLD_STAFF; o.hunch = 0.12f; break;
-    case 3: o.head = HEAD_MUSHROOM; o.skin = o.main; o.build = 1.35f; o.head_size = 1.5f; break;
-    case 4: o.head = HEAD_CRYSTAL; o.skin = tint(200, 196, 190); o.glow = tint(130, 220, 240); o.hunch = 0.3f; o.right = HOLD_SPADE; o.metal = tint(150, 200, 214); break;
-    case 5: o.head = HEAD_BELL; o.skin = tint(110, 140, 140); o.metal = tint(196, 156, 84); o.build = 1.2f; o.right = HOLD_MAUL; o.robe = 1; break;
-    case 6: o.head = HEAD_CAPTAIN; o.skin = tint(90, 110, 130); o.right = HOLD_SABER; o.cape = 1; o.pads = 1; o.trim = tint(200, 170, 96); o.second = tint(40, 44, 60); break;
-    case 7: o.head = HEAD_BELL; o.metal = tint(150, 130, 84); o.right = HOLD_SPADE; o.robe = 1; o.cape = 1; o.build = 1.25f; o.skin = tint(110, 140, 130); break;
-    case 8: o.head = HEAD_MASK; o.robe = 1; o.cape = 1; o.right = HOLD_BELL; o.metal = tint(150, 230, 210); o.weapon_rarity = RARE_BRIGHT; o.pads = 1; break;
-    case 9: o.head = HEAD_HAT; o.skin = tint(190, 206, 214); o.robe = 1; o.right = HOLD_STAFF; o.glow = tint(110, 230, 250); o.scarf = 1; break;
-    default: o.head = HEAD_KEEPER; o.robe = 1; o.cape = 1; o.pads = 2; o.right = HOLD_STAFF; o.left = HOLD_LANTERN; o.glow = tint(255, 200, 100); o.metal = tint(70, 64, 84); o.trim = tint(56, 50, 74); o.build = 1.15f; break;
-    }
+    static const struct { U8 body, right, left; F32 hunch; } LOOKS[11] = { [1] = { ART_snuffer, HOLD_SNUFFER, 0, 0.10f }, [2] = { ART_whisperer, HOLD_STAFF, 0, 0.06f }, [3] = { ART_sporeling, 0, 0, 0 }, [4] = { ART_saltwalker, HOLD_SPADE, 0, 0.12f }, [5] = { ART_ringer, HOLD_MAUL, 0, 0.05f }, [6] = { ART_captain, HOLD_SABER, 0, 0 }, [7] = { ART_ringer, HOLD_SPADE, 0, 0.08f }, [8] = { ART_whisperer, HOLD_BELL, 0, 0 }, [9] = { ART_mage, HOLD_STAFF, 0, 0.04f }, [10] = { ART_keeper, HOLD_STAFF, HOLD_LANTERN, 0 }, [0] = { ART_keeper, HOLD_STAFF, HOLD_LANTERN, 0 } };
+    const MobInfo *q = &MOBS[type]; Outfit o = outfit_blank(); U32 look = q->look > 10u ? 0u : q->look;
+    o.main = tint_of(q->color); o.trim = tint_of(q->accent); o.second = tint_shade(o.main, 0.7f); o.glow = o.trim; o.metal = tint(140, 132, 130); o.own = 1; o.body = LOOKS[look].body; o.right = LOOKS[look].right; o.left = LOOKS[look].left; o.hunch = LOOKS[look].hunch;
+    /* three share a body with somebody else and wear it in other colours */
+    if (look == 7u) o.wash = tint(196, 226, 190); if (look == 8u) { o.wash = tint(178, 236, 255); o.weapon_rarity = RARE_BRIGHT; o.cape = 1; } if (look == 9u) { o.own = 0; o.head = HEAD_HAT; o.skin = tint(186, 208, 222); o.hair = tint(214, 226, 236); }
     return o;
 }
 
 /* ---- four legs ---- */
-static Vector3 quad_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const Moves *v)
+/* Beasts and giants keep the stance they were sculpted in; what they do is added to it, joint by joint. */
+static Vector3 quad_draw(Stage *s, M34 root, U32 look, Tint c, const Moves *v)
 {
-    F32 run = clampf(v->speed / 6.5f, 0, 1.3f), sn = sinf(v->phase), cs = cosf(v->phase), h = 0.62f, len = 0.55f, fat = 0.33f, leg = 0.075f, t = v->action_time, lunge = 0, crouch = 0, up; U32 i; M34 m = root, body, head; Vector3 top;
-    if (look == 0 || look == 4) { h = 0.55f; len = 0.62f; fat = 0.40f; leg = 0.085f; } else if (look == 1) { h = 0.55f; len = 0.62f; fat = 0.42f; leg = 0.08f; } else if (look == 2) { h = 0.72f; len = 0.72f; fat = 0.26f; leg = 0.07f; } else if (look == 3) { h = 0.78f; len = 0.72f; fat = 0.33f; leg = 0.09f; } else if (look == 5) { h = 1.22f; len = 0.72f; fat = 0.36f; leg = 0.085f; }
-    if (v->action == ACTION_SWING || v->action == ACTION_THRUST) lunge = maxf(0, swing_curve(t, 0.08f, 0.2f, 0.5f)); if (v->action == ACTION_LEAP) { F32 k = 1 - stepf(0.1f, 0.5f, t); m = m34_turn_x(m34_move(m, 0, 0.7f * k, 0), -0.4f * k); }
-    if (v->cast > 0) crouch = 0.12f * clampf(v->cast * 3, 0, 1);
-    if (v->dead > 0) { F32 k = clampf(v->dead / 0.5f, 0, 1); k = k * k; m = m34_turn_z(m34_move(m, 0, fat * 0.8f * k, 0), 1.5f * k); h *= 1 - 0.45f * k; }
-    up = h - crouch + fabsf(cs) * 0.08f * run + 0.01f * sinf(v->time * 2 + v->seed) + 0.03f * v->air;
-    body = m34_turn_x(m34_move(m, 0, up, 0.12f * lunge), 0.10f * sn * run - 0.2f * lunge);
-    put(s, P_BODY, body, fat, fat * 1.05f, len, c, 0);
-    if (look == 5) put(s, P_BALL, m34_move(body, 0, 0.12f, len * 0.6f), fat * 0.85f, fat * 1.05f, fat * 0.9f, c, 0);
+    static const U8 ARTS[6] = { ART_boar, ART_hare, ART_cat, ART_hound, ART_boar, ART_stag }; U32 art = ARTS[look % 6u], i; F32 run = clampf(v->speed / 6.5f, 0, 1.3f), sn = sinf(v->phase), cs = cosf(v->phase), t = v->action_time, lunge = 0, crouch = 0, gallop = run > 0.7f ? 0.35f : 1.0f;
+    M34 m = look == 4 ? m34_scale(root, 1.12f, 1.12f, 1.12f) : root, body, q; const Sculpt *k = &s->art->mesh[art][0]; const F32 (*B)[2][3] = k->bone; Body *o;
+    if (v->action == ACTION_SWING || v->action == ACTION_THRUST) lunge = maxf(0, swing_curve(t, 0.08f, 0.2f, 0.5f)); if (v->action == ACTION_LEAP) { F32 j = 1 - stepf(0.1f, 0.5f, t); m = m34_turn_x(m34_move(m, 0, 0.7f * j, 0), -0.4f * j); }
+    if (v->cast > 0) crouch = clampf(v->cast * 3, 0, 1);
+    if (v->dead > 0) { F32 j = clampf(v->dead / 0.5f, 0, 1); j *= j; m = m34_turn_z(m34_move(m, 0, 0.16f * k->span[1] * j, 0), 1.45f * j); }
+    if (!(o = body_put(s, art, &m, k->span[2], c))) return m34_point(&m, 0, 1, 0);
+    m = m34_move(m, 0, fabsf(cs) * 0.07f * run + 0.03f * v->air - 0.08f * crouch, 0.15f * lunge);
+    body = m34_turn_x(m34_about(m, B[0][0]), 0.08f * sn * run - 0.16f * lunge + 0.05f * crouch); o->bone[0] = m34_back(body, B[0][0]);
+    q = m34_turn_x(m34_about(o->bone[0], B[1][0]), -0.14f * cs * run * (run > 0.7f ? 1 : 0.3f) + 0.008f * sinf(v->time * 2 + v->seed)); q = m34_turn_y(q, 0.05f * sn * run); o->bone[1] = m34_back(q, B[1][0]);
+    q = m34_turn_y(m34_turn_x(m34_about(o->bone[1], B[2][0]), 0.10f * sn * run - 0.30f * lunge + 0.25f * crouch + 0.04f * sinf(v->time * 1.1f + v->seed)), 0.22f * sinf(v->time * 0.5f + v->seed) * (v->fight ? 0 : 1)); o->bone[2] = m34_back(q, B[2][0]);
+    q = m34_turn_x(m34_about(o->bone[2], B[3][0]), 0.35f * lunge - 0.06f * sn * run - 0.12f * crouch); o->bone[3] = m34_back(q, B[3][0]);
+    q = m34_turn_y(m34_turn_x(m34_about(o->bone[0], B[4][0]), 0.10f * sinf(v->time * 1.7f + v->seed) + 0.25f * run), 0.25f * sinf(v->time * 2.2f + v->seed)); o->bone[4] = m34_back(q, B[4][0]);
+    q = m34_turn_y(m34_about(o->bone[4], B[5][0]), 0.40f * sinf(v->time * 2.2f + v->seed - 0.8f)); o->bone[5] = m34_back(q, B[5][0]);
     for (i = 0; i < 4u; i++)
-    {
-        F32 side = i & 1u ? 1.0f : -1.0f, front = i < 2u ? 1.0f : -1.0f, q = sinf(v->phase + (i == 1u || i == 2u ? PI_F : 0) * (run > 0.7f ? 0.35f : 1.0f) + (front < 0 ? PI_F * (run > 0.7f ? 0.9f : 0) : 0)), k = maxf(0, cosf(v->phase + (i == 1u || i == 2u ? PI_F : 0))), half = h * 0.52f;
-        M34 l = m34_turn_x(m34_move(body, side * fat * 0.62f, -fat * 0.2f, front * len * 0.62f), -q * 0.75f * minf(run * 1.2f, 1) + (front < 0 ? 0.12f : -0.05f) + (v->dead > 0 ? 0.3f * front : 0));
-        put(s, P_LIMB, l, leg * 1.35f, half, leg * 1.5f, c, 0); l = m34_turn_x(m34_move(l, 0, -half * 0.96f, 0), (front < 0 ? -0.2f : 0.12f) + 0.8f * k * run * (front < 0 ? 1 : 1)); put(s, P_LIMB, l, leg * 0.85f, half * 0.95f, leg * 0.9f, look == 3 ? c : tint_shade(c, 0.75f), 0); put(s, P_BALL, m34_move(l, 0, -half * 0.95f, 0.03f), leg * 1.1f, leg * 0.8f, leg * 1.4f, tint_shade(look == 1 ? a : c, 0.6f), 0);
+    {   /* first the fore legs, +x before -x, then the hind legs; a trot goes crosswise, a gallop in pairs */
+        int hind = i > 1u; F32 at = v->phase + (i == 1u || i == 2u ? PI_F : 0) * gallop + (hind && run > 0.7f ? PI_F * 0.9f : 0), swing = sinf(at) * 0.62f * minf(run * 1.2f, 1), lift = maxf(0, cosf(at)) * minf(run * 1.3f, 1); U32 upper = 6u + i + (hind ? 2u : 0u), lower = upper + 2u;
+        q = m34_turn_x(m34_about(o->bone[hind ? 0 : 1], B[upper][0]), -swing - 0.35f * crouch * (hind ? -0.6f : 1) + (v->dead > 0 ? (hind ? -0.3f : 0.3f) * minf(1, v->dead * 3) : 0) - 0.4f * lunge * !hind); o->bone[upper] = m34_back(q, B[upper][0]);
+        q = m34_turn_x(m34_about(o->bone[upper], B[lower][0]), (hind ? 0.55f : 0.9f) * lift + 0.3f * crouch * (hind ? -1 : 1)); o->bone[lower] = m34_back(q, B[lower][0]);
     }
-    head = m34_turn_y(m34_turn_x(m34_move(body, 0, fat * 0.35f, len * 0.92f), 0.12f * lunge - 0.08f * sn * run + 0.05f * sinf(v->time * 1.1f + v->seed)), 0.2f * sinf(v->time * 0.5f + v->seed) * (v->fight ? 0 : 1));
-    switch (look)
+    { Vector3 top = m34_point(&o->bone[3], B[3][0][0], B[3][0][1] + 0.18f * k->span[1], B[3][0][2]); if (look == 5) put_art(s, ART_lantern, m34_move(m34_move(o->bone[2], (B[2][0][0] + B[2][1][0]) / 2, (B[2][0][1] + B[2][1][1]) / 2, (B[2][0][2] + B[2][1][2]) / 2), 0, -0.62f, 0.22f), 0.9f, tint(255, 255, 255), NULL, NULL, 0); return top; }
+}
+
+/* A walker on two legs, or a ghost, as sculpted: arms lifted by up, spread by out and bent by bend, all from the pose it has */
+typedef struct { F32 lean, twist, nod, turn, up[2], out[2], bend[2], leg[2], knee[2]; } Stance;
+static Body *stance_put(Stage *s, U32 art, M34 m, const Stance *p, Tint c)
+{
+    const Sculpt *k = &s->art->mesh[art][0]; const F32 (*B)[2][3] = k->bone; U32 i; M34 q; Body *o = body_put(s, art, &m, k->span[1], c); if (!o) return NULL;
+    o->bone[0] = m34_back(m34_turn_x(m34_about(m, B[0][0]), p->lean * 0.3f), B[0][0]); q = m34_turn_x(m34_turn_y(m34_about(o->bone[0], B[1][0]), p->twist), p->lean * 0.7f); o->bone[1] = m34_back(q, B[1][0]);
+    q = m34_turn_x(m34_turn_y(m34_about(o->bone[1], B[2][0]), p->turn - p->twist * 0.7f), p->nod - p->lean * 0.7f); o->bone[2] = m34_back(q, B[2][0]);
+    for (i = 0; i < 2u; i++)
     {
-    case 0: case 4:
-        put(s, P_BOARHEAD, m34_move(head, 0, -0.03f, 0.12f), 0.3f, 0.3f, 0.3f, c, 0); put(s, P_EAR, m34_turn_z(m34_move(head, -0.2f, 0.2f, 0.06f), 0.5f), 0.12f, 0.2f, 0.12f, c, 0); put(s, P_EAR, m34_turn_z(m34_move(head, 0.2f, 0.2f, 0.06f), -0.5f), 0.12f, 0.2f, 0.12f, c, 0);
-        put(s, P_SPIKES, m34_move(body, 0, fat * 0.75f, 0), look == 4 ? 0.95f : 0.62f, look == 4 ? 1.15f : 0.62f, len * 0.95f, a, 0); if (look == 4) { put(s, P_SPIKES, m34_turn_z(m34_move(body, -fat * 0.5f, fat * 0.45f, 0), 0.7f), 0.8f, 0.85f, len * 0.85f, a, 0); put(s, P_SPIKES, m34_turn_z(m34_move(body, fat * 0.5f, fat * 0.45f, 0), -0.7f), 0.8f, 0.85f, len * 0.85f, a, 0); } put(s, P_LIMB, m34_turn_x(m34_move(body, 0, 0.05f, -len), 0.8f), 0.025f, 0.25f, 0.025f, c, 0); break;
-    case 1: put(s, P_HAREHEAD, m34_move(head, 0, 0.12f, 0.08f), 0.3f, 0.3f, 0.3f, c, 0); put(s, P_BALL, m34_move(body, 0, 0.1f, -len * 0.98f), 0.13f, 0.13f, 0.13f, a, 0); put(s, P_BALL, m34_move(body, 0, -0.1f, len * 0.55f), 0.24f, 0.24f, 0.26f, a, 0); break;
-    case 2: put(s, P_CATHEAD, m34_move(head, 0, 0.08f, 0.12f), 0.24f, 0.24f, 0.26f, c, 0); for (i = 0; i < 2u; i++) put(s, P_BALL, m34_move(head, i ? 0.1f : -0.1f, 0.13f, 0.32f), 0.034f, 0.03f, 0.03f, a, 1); for (i = 0; i < 5u; i++) put(s, P_BALL, m34_move(body, 0, fat * 0.92f, len * (0.7f - 0.35f * (F32)i)), 0.045f, 0.03f, 0.07f, a, 0.9f); { M34 q = m34_turn_x(m34_move(body, 0, 0.1f, -len * 0.95f), 1.2f); for (i = 0; i < 4u; i++) { put(s, P_LIMB, q, 0.05f - 0.007f * (F32)i, 0.24f, 0.05f - 0.007f * (F32)i, c, 0); q = m34_turn_x(m34_turn_z(m34_move(q, 0, -0.23f, 0), 0.25f * sinf(v->time * 2.2f + (F32)i)), 0.28f); } put(s, P_BALL, q, 0.07f, 0.07f, 0.07f, a, 0.9f); } break;
-    case 3: put(s, P_CATHEAD, m34_move(head, 0, 0.06f, 0.16f), 0.29f, 0.29f, 0.36f, c, 0); for (i = 0; i < 2u; i++) put(s, P_BALL, m34_move(head, i ? 0.12f : -0.12f, 0.13f, 0.42f), 0.04f, 0.035f, 0.035f, a, 1); put(s, P_ROCKS, m34_move(body, 0, fat * 0.4f, len * 0.35f), fat * 1.05f, fat * 0.8f, 0.34f, tint_shade(c, 0.85f), 0); put(s, P_SPIKES, m34_move(body, 0, fat * 0.9f, 0.05f), 0.8f, 0.7f, len * 0.8f, a, 0.85f); for (i = 0; i < 4u; i++) put(s, P_BALL, m34_move(body, (i & 1u ? 1 : -1) * fat * 0.88f, -0.02f, len * (i < 2u ? 0.25f : -0.3f)), 0.05f, 0.09f, 0.13f, a, 0.85f); put(s, P_LIMB, m34_turn_x(m34_move(body, 0, 0.1f, -len * 0.95f), 0.9f), 0.05f, 0.45f, 0.05f, c, 0); break;
-    default:        /* the stag people ride */
-        { M34 q = m34_turn_x(m34_move(body, 0, 0.12f, len * 0.75f), -0.75f + 0.08f * sn * run); put(s, P_LIMB, m34_turn_x(m34_move(q, 0, 0.62f, 0), 0), 0.15f, 0.62f, 0.19f, c, 0); put(s, P_DEERHEAD, m34_turn_x(m34_move(q, 0, 0.72f, 0.04f), 0.72f), 0.28f, 0.28f, 0.28f, c, 0); put(s, P_ANTLER, m34_turn_x(m34_move(q, 0, 0.86f, -0.02f), 0.6f), 1, 1, 1, tint(206, 186, 152), 0); put(s, P_LANTERN, m34_turn_x(m34_move(q, 0, 0.42f, 0.2f), 0.7f), 0.42f, 0.42f, 0.42f, a, 0.95f); }
-        put(s, P_BLOCK, m34_move(body, 0, fat * 0.95f, -0.05f), 0.46f, 0.1f, 0.62f, tint(140, 70, 66), 0); put(s, P_BLOCK, m34_move(body, 0, fat * 0.5f, -0.05f), fat * 2.12f, 0.5f, 0.5f, tint(196, 160, 96), 0); put(s, P_BALL, m34_move(body, 0, 0.18f, -len * 0.98f), 0.09f, 0.16f, 0.09f, tint(236, 226, 206), 0); break;
+        F32 side = i ? -1.0f : 1.0f; q = m34_turn_x(m34_turn_z(m34_about(o->bone[1], B[3u + i][0]), side * p->out[i]), -p->up[i]); o->bone[3u + i] = m34_back(q, B[3u + i][0]); q = m34_turn_x(m34_about(o->bone[3u + i], B[5u + i][0]), -p->bend[i]); o->bone[5u + i] = m34_back(q, B[5u + i][0]);
+        q = m34_turn_x(m34_about(m, B[7u + i][0]), -p->leg[i]); o->bone[7u + i] = m34_back(q, B[7u + i][0]); q = m34_turn_x(m34_about(o->bone[7u + i], B[9u + i][0]), p->knee[i]); o->bone[9u + i] = m34_back(q, B[9u + i][0]); q = m34_turn_x(m34_about(o->bone[9u + i], B[11u + i][0]), clampf(p->leg[i] - p->knee[i], -0.6f, 0.5f) * 0.8f); o->bone[11u + i] = m34_back(q, B[11u + i][0]);
     }
-    top = m34_point(&head, 0, 0.45f, 0.1f);
-    return top;
+    return o;
 }
 
 /* ---- things that hang in the air ---- */
-static Vector3 floater_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const Moves *v)
+static Vector3 floater_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, Tint wash, const Moves *v)
 {
     F32 bob = 0.12f * sinf(v->time * 1.7f + v->seed), t = v->action_time, push = v->action == ACTION_CAST || v->action == ACTION_SWING ? maxf(0, 1 - t / 0.35f) : 0, charge = clampf(v->cast * 2, 0, 1), gone = v->dead > 0 ? clampf(v->dead / 0.7f, 0, 1) : 0; U32 i; M34 m = m34_turn_x(m34_move(root, 0, 1.05f + bob - 0.9f * gone, 0.25f * push), 0.05f * v->speed), q; Vector3 top;
+    if (look != 0 && look != 2)
+    {
+        static const U8 ARTS[6] = { 0, ART_choirless, 0, ART_hushling, ART_choirless, ART_knell }; U32 art = ARTS[look % 6u]; Stance p; F32 fade = 1 - gone * 0.75f; memset(&p, 0, sizeof p);
+        p.lean = 0.05f * v->speed + 0.18f * push - 0.12f * charge + 0.5f * gone; p.twist = 0.06f * sinf(v->time * 0.9f + v->seed); p.nod = 0.06f * sinf(v->time * 1.3f + v->seed) - 0.25f * charge; p.turn = 0.15f * sinf(v->time * 0.5f + v->seed);
+        for (i = 0; i < 2u; i++) { F32 w = sinf(v->time * 1.8f + (F32)i * 1.2f + v->seed); p.up[i] = 0.10f * w + 0.9f * charge + 0.7f * push - 0.5f * gone; p.out[i] = 0.06f * sinf(v->time * 1.3f + (F32)i) + 0.25f * charge; p.bend[i] = 0.10f * w - 0.2f * push; p.leg[i] = 0.10f * sinf(v->time * 1.5f + v->seed + (F32)i * 0.4f) - 0.05f * v->speed; p.knee[i] = 0.12f * sinf(v->time * 1.5f + v->seed - 0.9f) + 0.06f * v->speed; }
+        m = m34_scale(m34_move(root, 0, 0.22f + bob - 0.2f * gone, 0.25f * push), fade, fade, fade); if (look == 4) m = m34_scale(m, 1.15f, 1.15f, 1.15f); stance_put(s, art, m, &p, wash); top = m34_point(&m, 0, s->art->mesh[art][0].span[1] + 0.2f, 0);
+        if (look == 4) { M34 other = m34_scale(m34_turn_y(m34_move(m, 0.55f, 0.15f * sinf(v->time * 2), -0.35f), 0.3f), 0.8f, 0.8f, 0.8f); stance_put(s, art, other, &p, tint(255, 190, 170)); }       /* one voice, two bodies */
+        return top;
+    }
     m = m34_scale(m, 1 - gone * 0.8f, 1 - gone * 0.8f, 1 - gone * 0.8f);
     switch (look)
     {
@@ -296,116 +318,88 @@ static Vector3 floater_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const 
         put(s, P_BALL, m, 0.2f + 0.02f * sinf(v->time * 7), 0.2f, 0.2f, a, 1); for (i = 0; i < 3u; i++) { q = m34_turn_z(m34_turn_y(m, v->time * (1.1f + 0.3f * (F32)i) + (F32)i * 2), 0.5f + 0.4f * (F32)i); put(s, P_RING, q, 0.34f + 0.07f * (F32)i, 0.4f, 0.34f + 0.07f * (F32)i, c, 0.75f); } q = m; for (i = 0; i < 4u; i++) { q = m34_turn_x(m34_move(q, 0.05f * sinf(v->time * 4 + (F32)i), -0.16f, -0.05f), 0.2f); put(s, P_BALL, q, 0.1f - 0.02f * (F32)i, 0.12f - 0.02f * (F32)i, 0.1f - 0.02f * (F32)i, c, 0.85f); } break;
     case 2:
         put(s, P_ROCKS, m34_turn_y(m, v->time), 0.24f, 0.24f, 0.24f, tint(74, 54, 52), 0); put(s, P_BALL, m, 0.215f, 0.215f, 0.215f, c, 1); for (i = 0; i < 6u; i++) { F32 k = v->time * 1.6f + (F32)i * 1.047f; put(s, P_ROCKS, m34_turn_y(m34_move(m, sinf(k) * (0.42f + 0.25f * charge), 0.14f * sinf(k * 2), cosf(k) * (0.42f + 0.25f * charge)), k), 0.09f, 0.08f, 0.08f, tint(84, 60, 56), 0); } for (i = 0; i < 2u; i++) put(s, P_BALL, m34_move(m, i ? 0.08f : -0.08f, 0.05f, 0.19f), 0.035f, 0.05f, 0.03f, tint(60, 20, 20), 0); break;
-    case 5:         /* a bell that mourns */
-        s->shine = 0.8f; put(s, P_BELL, m34_turn_z(m, 0.16f * sinf(v->time * 2)), 0.55f, 0.6f, 0.55f, tint(196, 164, 96), 0); s->shine = 0; put(s, P_VEIL, m34_move(m, 0, 0.12f, -0.04f), 0.68f, 0.62f, 0.66f, c, 0.12f); put(s, P_MASK, m34_move(m, 0, 0.22f, 0.5f), 0.2f, 0.26f, 0.2f, a, 0.35f); for (i = 0; i < 2u; i++) { q = m34_turn_x(m34_turn_z(m34_move(m, i ? 0.62f : -0.62f, 0.12f, 0.12f), i ? 0.55f : -0.55f), -0.7f - 0.5f * push - 0.8f * charge); put(s, P_LIMB, q, 0.07f, 0.55f, 0.07f, c, 0.1f); put(s, P_HAND, m34_move(q, 0, -0.62f, 0), 0.1f, 0.13f, 0.1f, c, 0.1f); } break;
-    case 4:         /* one voice, two faces */
-        put(s, P_VEIL, m34_move(m, 0, 0, 0), 0.42f, 0.62f, 0.4f, c, 0.12f); for (i = 0; i < 2u; i++) { q = m34_turn_y(m34_move(m, i ? 0.26f : -0.26f, 0.5f + 0.06f * sinf(v->time * 2 + (F32)i * 2), 0.12f), i ? 0.35f : -0.35f); put(s, P_HOOD, q, 0.2f, 0.21f, 0.2f, i ? tint_mix(c, a, 0.5f) : tint_shade(c, 0.7f), 0); put(s, P_MASK, m34_move(q, 0, 0, 0.14f), 0.17f, 0.21f, 0.17f, i ? a : tint(170, 230, 250), 0.4f); q = m34_turn_x(m34_turn_z(m34_move(m, i ? 0.4f : -0.4f, 0.15f, 0.05f), i ? 0.8f : -0.8f), -0.8f - 0.9f * charge - 0.4f * push); put(s, P_LIMB, q, 0.06f, 0.5f, 0.06f, c, 0.1f); put(s, P_BALL, m34_move(q, 0, -0.62f, 0), 0.09f, 0.09f, 0.09f, i ? a : tint(130, 220, 255), 0.95f); } break;
-    default:        /* 1: the choirless, 3: hushlings */
-        put(s, P_VEIL, m, look == 3 ? 0.30f : 0.34f, look == 3 ? 0.5f : 0.6f, look == 3 ? 0.30f : 0.32f, c, look == 3 ? 0.35f : 0.1f);
-        q = m34_turn_z(m34_move(m, 0, look == 3 ? 0.42f : 0.55f, 0.06f), 0.1f * sinf(v->time * 1.3f + v->seed)); if (look == 1) { put(s, P_HOOD, q, 0.19f, 0.2f, 0.19f, tint_shade(c, 0.8f), 0); put(s, P_BALL, m34_move(q, 0, 0, 0.05f), 0.14f, 0.17f, 0.13f, a, 0.3f); put(s, P_BALL, m34_move(q, 0, -0.07f, 0.17f), 0.05f, 0.03f + 0.06f * charge, 0.02f, tint(30, 20, 50), 0); } else { put(s, P_BALL, q, 0.17f, 0.19f, 0.17f, c, 0.4f); put(s, P_BALL, m34_move(q, -0.06f, 0.02f, 0.14f), 0.032f, 0.05f, 0.03f, tint(40, 50, 80), 0); put(s, P_BALL, m34_move(q, 0.06f, 0.02f, 0.14f), 0.032f, 0.05f, 0.03f, tint(40, 50, 80), 0); }
-        for (i = 0; i < 2u; i++) { q = m34_turn_x(m34_turn_z(m34_move(m, i ? 0.3f : -0.3f, 0.2f, 0.05f), i ? 0.45f : -0.45f), -0.9f - 0.7f * push - 0.8f * charge + 0.2f * sinf(v->time * 2 + (F32)i)); put(s, P_LIMB, q, 0.055f, 0.48f, 0.055f, c, look == 3 ? 0.35f : 0.1f); if (look == 3) put(s, P_SPIKES, m34_turn_x(m34_move(q, 0, -0.55f, 0), 3.14f), 0.25f, 0.4f, 0.08f, a, 0.4f); else put(s, P_BALL, m34_move(q, 0, -0.52f, 0), 0.06f, 0.08f, 0.06f, a, 0.3f); }
-        break;
+    default: break;
     }
-    top = m34_point(&m, 0, look == 5 ? 0.95f : 0.85f, 0);
+    top = m34_point(&m, 0, 0.85f, 0);
     return top;
 }
 
 /* ---- big ones ---- */
-static Vector3 giant_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const Moves *v)
+static Vector3 giant_draw(Stage *s, M34 root, U32 look, Tint wash, const Moves *v)
 {
-    F32 run = clampf(v->speed / 4.0f, 0, 1.2f), sn = sinf(v->phase * 0.8f), cs = cosf(v->phase * 0.8f), t = v->action_time, k = 0, lean = 0.22f + 0.08f * run, arm[2], out[2] = { -0.35f, 0.35f }, bend[2] = { 0.35f, 0.35f }; U32 i; M34 m = root, body, chest, q; Vector3 top; F32 glow = look == 1 || look == 3 ? 0.9f : look == 2 ? 0.4f : 0.15f;
-    U32 rock = look == 0 ? P_BALL : look == 4 ? P_CRYSTALS : P_ROCKS;
-    arm[0] = 0.25f - sn * 0.6f * run; arm[1] = 0.25f + sn * 0.6f * run;
-    if (v->action == ACTION_SWING) { k = swing_curve(t, 0.14f, 0.28f, 0.7f); arm[1] = 1.4f - 0.8f * k; out[1] = 0.8f - 0.9f * k; lean += 0.15f * k; }
-    if (v->action == ACTION_SLAM || v->cast > 0) { F32 up = v->cast > 0 ? clampf(v->cast * 2.2f, 0, 1) : 0, down = v->cast > 0 ? stepf(0.92f, 1.0f, v->cast) : v->action == ACTION_SLAM ? 1 - stepf(0.1f, 0.6f, t) : 0; arm[0] = mixf(arm[0], 2.7f, up); arm[1] = mixf(arm[1], 2.7f, up); arm[0] = mixf(arm[0], 0.7f, down); arm[1] = mixf(arm[1], 0.7f, down); lean += -0.25f * up + 0.7f * down; }
-    if (v->dead > 0) { F32 d = clampf(v->dead / 0.9f, 0, 1); d *= d; m = m34_turn_x(m34_move(m, 0, 0.2f * d, 0), 1.45f * d); }
-    body = m34_turn_z(m34_move(m, 0, 0.92f + fabsf(cs) * 0.08f * run + 0.02f * sinf(v->time * 1.2f + v->seed), 0), 0.06f * sn * run);
-    for (i = 0; i < 2u; i++)
-    {
-        F32 side = i ? 1.0f : -1.0f, swing = (i ? -sn : sn) * 0.6f * run; q = m34_turn_x(m34_move(body, side * 0.32f, -0.05f, 0), -swing); put(s, P_LIMB, q, 0.2f, 0.42f, 0.22f, tint_shade(c, 0.85f), 0); q = m34_turn_x(m34_move(q, 0, -0.42f, 0), 0.15f + 0.4f * run * maxf(0, i ? -cs : cs)); put(s, P_LIMB, q, 0.17f, 0.34f, 0.18f, c, 0); put(s, P_BALL, m34_move(q, 0, -0.38f, 0.07f), 0.2f, 0.12f, 0.27f, tint_shade(c, 0.7f), 0);
-    }
-    chest = m34_turn_x(body, lean); put(s, look == 0 ? P_BALL : P_ROCKS, m34_move(chest, 0, 0.18f, 0), 0.44f, 0.4f, 0.38f, c, 0); put(s, look == 0 ? P_BALL : P_ROCKS, m34_turn_y(m34_move(chest, 0, 0.62f, 0), 1), 0.62f, 0.46f, 0.46f, c, 0);
-    if (look == 1 || look == 3) { put(s, P_BALL, m34_move(chest, 0, 0.42f, 0.3f), 0.2f, 0.24f, 0.14f, a, 1); for (i = 0; i < 6u; i++) put(s, P_BALL, m34_move(chest, 0.45f * sinf((F32)i * 1.9f), 0.25f + 0.1f * (F32)i, 0.36f * cosf((F32)i * 1.9f)), 0.05f, 0.11f, 0.06f, a, 0.95f); }
-    if (look == 0) for (i = 0; i < 12u; i++) { F32 z = (F32)i * 2.4f, y = 0.35f + 0.055f * (F32)i; put(s, P_CONE, m34_turn_x(m34_turn_y(m34_move(chest, 0, y, -0.08f), 3.14f + 0.9f * sinf(z)), 0.9f), 0.06f, 0.75f, 0.06f, tint_mix(c, a, 0.35f), 0); }
-    if (look == 0 || look == 2) for (i = 0; i < 3u; i++) put(s, look == 0 ? P_MUSHROOM : P_CRYSTALS, m34_turn_x(m34_move(chest, -0.34f + 0.34f * (F32)i, 0.95f - 0.06f * (F32)(i & 1u ? 0u : 1u), -0.14f), -0.3f), 0.22f, 0.22f, 0.22f, a, look == 2 ? 0.4f : 0.2f);
-    if (look == 4) for (i = 0; i < 3u; i++) { s->shine = 1; put(s, P_CRYSTALS, m34_turn_z(m34_move(chest, -0.5f + 0.5f * (F32)i, 0.85f, -0.1f), 0.5f - 0.5f * (F32)i), 0.5f, 0.75f, 0.5f, a, 0.3f); s->shine = 0; }
-    if (look == 5) { s->shine = 0.8f; put(s, P_BELL, m34_turn_x(m34_move(chest, 0, 0.5f, -0.42f), -0.3f), 0.42f, 0.42f, 0.42f, a, 0); s->shine = 0; }
-    for (i = 0; i < 2u; i++)
-    {
-        F32 side = i ? 1.0f : -1.0f; q = m34_turn_x(m34_turn_z(m34_move(chest, side * 0.62f, 0.72f, 0), out[i]), -arm[i]); put(s, P_ROCKS, m34_move(q, 0, 0.02f, 0), 0.27f, 0.25f, 0.27f, tint_shade(c, 1.1f), 0); put(s, P_LIMB, q, 0.17f, 0.5f, 0.17f, c, 0); q = m34_turn_x(m34_move(q, 0, -0.5f, 0), -bend[i]); put(s, look == 0 ? P_LIMB : P_LIMB, q, 0.2f, 0.42f, 0.2f, tint_shade(c, 0.95f), 0); put(s, rock == P_CRYSTALS ? P_ROCKS : rock, m34_move(q, 0, -0.52f, 0), 0.25f, 0.23f, 0.25f, look == 1 || look == 3 ? tint_mix(c, a, 0.4f) : tint_shade(c, 0.85f), look == 3 ? 0.4f : 0);
-        if (look == 5 && i) { s->shine = 0.8f; put(s, P_BELL, m34_turn_x(m34_move(q, 0, -0.75f, 0), 0), 0.34f, 0.4f, 0.34f, a, 0); s->shine = 0; }
-    }
-    q = m34_turn_x(m34_move(chest, 0, 1.0f, 0.24f), -lean * 0.8f); if (look == 5) { s->shine = 0.8f; put(s, P_HELM, q, 0.22f, 0.25f, 0.22f, a, 0); s->shine = 0; } else put(s, look == 0 ? P_BALL : P_ROCKS, q, 0.24f, 0.22f, 0.24f, tint_shade(c, 1.12f), 0);
-    for (i = 0; i < 2u; i++) put(s, P_BALL, m34_move(q, i ? 0.09f : -0.09f, 0.04f, 0.2f), 0.042f, 0.036f, 0.035f, look == 2 ? tint(40, 50, 80) : a, look == 2 ? 0 : 1); if (look == 0 || look == 3) for (i = 0; i < 2u; i++) put(s, P_HORN, m34_turn_z(m34_turn_x(m34_move(q, i ? 0.16f : -0.16f, 0.14f, 0), -0.4f), i ? -0.6f : 0.6f), 0.42f, 0.42f, 0.42f, look == 3 ? a : tint(200, 186, 160), look == 3 ? 0.6f : 0);
-    if (look == 2) { put(s, P_BALL, m34_move(chest, 0, 0.45f, 0.36f), 0.3f, 0.1f + 0.14f * v->cast, 0.12f, tint(40, 50, 80), 0); for (i = 0; i < 6u; i++) put(s, P_CONE, m34_turn_x(m34_move(chest, -0.2f + 0.08f * (F32)i, 0.52f + 0.06f * v->cast, 0.44f), 3.14f), 0.035f, 0.12f, 0.035f, a, 0.4f); }
-    (void)glow; top = m34_point(&q, 0, 0.5f, 0);
-    return top;
+    static const U8 ARTS[6] = { ART_briarback, ART_kiln, ART_hushmaw, ART_kiln, ART_glasswright, ART_warden }; U32 art = ARTS[look % 6u], i; F32 run = clampf(v->speed / 4.0f, 0, 1.2f), sn = sinf(v->phase * 0.8f), cs = cosf(v->phase * 0.8f), t = v->action_time; Stance p; M34 m = root; Body *o; const Sculpt *k = &s->art->mesh[art][0];
+    memset(&p, 0, sizeof p); p.lean = 0.06f * run + 0.015f * sinf(v->time * 1.2f + v->seed); p.twist = 0.10f * sn * run; p.nod = 0.04f * sinf(v->time * 0.7f + v->seed); p.turn = 0.12f * sinf(v->time * 0.4f + v->seed) * (v->fight ? 0 : 1);
+    for (i = 0; i < 2u; i++) { F32 w = i ? sn : -sn; p.up[i] = w * 0.45f * run + 0.03f * sinf(v->time * 1.2f + v->seed + (F32)i); p.leg[i] = -w * 0.5f * run; p.knee[i] = 0.55f * run * maxf(0, i ? cs : -cs); }
+    if (v->action == ACTION_SWING) { F32 j = swing_curve(t, 0.14f, 0.28f, 0.7f); p.up[1] = 0.9f - 0.5f * j; p.out[1] = -0.35f * j + 0.15f; p.bend[1] = 0.2f - 0.3f * j; p.twist += 0.35f * j; p.lean += 0.14f * j; }
+    if (v->action == ACTION_SLAM || v->cast > 0) { F32 up = v->cast > 0 ? clampf(v->cast * 2.2f, 0, 1) : 0, down = v->cast > 0 ? stepf(0.92f, 1.0f, v->cast) : v->action == ACTION_SLAM ? 1 - stepf(0.1f, 0.6f, t) : 0; for (i = 0; i < 2u; i++) { p.up[i] = mixf(mixf(p.up[i], 2.0f, up), 0.5f, down); p.bend[i] = mixf(0.35f * up, 0, down); } p.lean += -0.22f * up + 0.55f * down; }
+    if (v->dead > 0) { F32 d = clampf(v->dead / 0.9f, 0, 1); d *= d; m = m34_turn_x(m34_move(m, 0, 0.25f * d, 0), 1.40f * d); p.up[0] = p.up[1] = 0.6f * d; }
+    m = m34_move(m, 0, fabsf(cs) * 0.05f * run, 0); if (look == 5) s->shine = 0.2f; o = stance_put(s, art, m, &p, wash); s->shine = 0; if (!o) return m34_point(&m, 0, 2.4f, 0);
+    return m34_point(&o->bone[2], k->bone[2][0][0], maxf(k->bone[2][0][1], k->bone[2][1][1]) + 0.35f, k->bone[2][0][2]);
 }
 
 /* ---- crabs and eels ---- */
-static Vector3 crawler_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const Moves *v)
+static Vector3 crawler_draw(Stage *s, M34 root, U32 look, Tint wash, const Moves *v)
 {
-    F32 t = v->action_time, snap = v->action == ACTION_SWING ? maxf(0, swing_curve(t, 0.08f, 0.2f, 0.5f)) : 0, up = clampf(v->cast * 2, 0, 1); U32 i; M34 m = root, q; Vector3 top;
+    F32 t = v->action_time, snap = v->action == ACTION_SWING ? maxf(0, swing_curve(t, 0.08f, 0.2f, 0.5f)) : 0, up = clampf(v->cast * 2, 0, 1), go = clampf(v->speed / 2, 0, 1); U32 i; M34 m = root, q; Vector3 top;
     if (look == 0)
-    {
-        if (v->dead > 0) { F32 d = clampf(v->dead / 0.5f, 0, 1); m = m34_turn_z(m34_move(m, 0, 0.5f * d, 0), 3.0f * d); }
-        m = m34_move(m, 0, 0.42f + 0.02f * sinf(v->phase * 2), 0); s->shine = 0.9f; put(s, P_SHELL, m, 0.5f, 0.5f, 0.5f, c, 0.05f); put(s, P_CRYSTALS, m34_move(m, 0, 0.16f, -0.1f), 0.5f, 0.55f, 0.5f, a, 0.25f); s->shine = 0;
-        for (i = 0; i < 6u; i++) { F32 side = i & 1u ? 1.0f : -1.0f, z = -0.25f + 0.22f * (F32)(i / 2u), w = sinf(v->phase * 1.6f + (F32)i * 2.1f) * 0.25f * clampf(v->speed / 2, 0, 1); q = m34_turn_z(m34_turn_y(m34_move(m, side * 0.45f, -0.05f, z), side * (w - 0.3f * (F32)((S32)(i / 2u) - 1))), side * 1.9f); put(s, P_LIMB, q, 0.06f, 0.38f, 0.06f, tint_shade(c, 0.85f), 0); q = m34_turn_z(m34_move(q, 0, -0.38f, 0), -side * 1.55f); put(s, P_LIMB, q, 0.045f, 0.45f, 0.045f, tint_shade(c, 0.75f), 0); }
-        for (i = 0; i < 2u; i++) { F32 side = i ? 1.0f : -1.0f; q = m34_turn_y(m34_move(m, side * 0.45f, 0.05f, 0.35f), side * (0.45f - 0.7f * snap)); put(s, P_CLAW, m34_turn_x(m34_move(q, 0, 0.05f + 0.35f * up, 0.22f + 0.25f * snap), -0.5f * up), 0.42f, 0.42f, 0.42f, tint_mix(c, a, 0.3f), 0.03f); put(s, P_LIMB, m34_turn_x(m34_move(m, side * 0.12f, 0.36f, 0.42f), 0.2f), 0.022f, 0.2f, 0.022f, c, 0); put(s, P_EYE, m34_move(m, side * 0.12f, 0.4f, 0.44f), 0.06f, 0.06f, 0.06f, a, 0); }
-        top = m34_point(&m, 0, 1.0f, 0); return top;
+    {   /* a crab is one hard piece: it rocks from side to side as it scuttles */
+        if (v->dead > 0) { F32 d = clampf(v->dead / 0.5f, 0, 1); m = m34_turn_z(m34_move(m, 0, 0.75f * d, 0), 3.0f * d); }
+        m = m34_turn_y(m34_turn_z(m34_turn_x(m34_move(m, 0, 0.05f * fabsf(sinf(v->phase * 2)) * go + 0.01f * sinf(v->time * 2 + v->seed), 0.3f * snap), -0.30f * up - 0.15f * snap), 0.07f * sinf(v->phase * 2) * go), 0.08f * sinf(v->phase) * go); put_art(s, ART_crab, m, 1, wash, NULL, NULL, 0);
+        top = m34_point(&m, 0, 1.25f, 0); return top;
     }
-    /* an eel that swims through mist, a bell in its throat */
-    { F32 flat = v->dead > 0 ? 1 - clampf(v->dead / 0.5f, 0, 1) : 1, z = 0.55f + 0.5f * snap, y = (0.72f + 0.3f * up) * flat + 0.16f; Tint d = c;
-      for (i = 0; i < 9u; i++) { F32 k = (F32)i, r = i < 2u ? 0.17f : 0.2f - 0.018f * k, x = sinf(v->time * 3.5f - k * 0.7f + v->seed) * 0.13f * (1 + 0.1f * k); q = m34_move(m, x, y, z); put(s, P_BALL, q, r, r * 1.1f, 0.2f, d, 0); if (i > 1u) put(s, P_FEATHER, m34_turn_x(m34_move(q, 0, r * 0.7f, 0.1f), -2.2f), 0.34f - 0.02f * k, 0.4f, 0.34f, a, 0.55f); if (i == 1u) { s->shine = 0.8f; put(s, P_BELL, m34_move(q, 0, -0.24f, 0), 0.11f, 0.12f, 0.11f, a, 0.1f); s->shine = 0; } z -= 0.2f; y = maxf(0.18f, y - 0.11f * flat); d = tint_shade(c, 1.0f - 0.03f * k); }
-      q = m34_turn_x(m34_move(m, sinf(v->time * 3.5f + 0.7f + v->seed) * 0.13f, (0.76f + 0.3f * up) * flat + 0.16f, 0.72f + 0.5f * snap), -0.15f); put(s, P_CATHEAD, q, 0.19f, 0.18f, 0.27f, c, 0); for (i = 0; i < 2u; i++) put(s, P_BALL, m34_move(q, i ? 0.1f : -0.1f, 0.07f, 0.17f), 0.035f, 0.04f, 0.03f, a, 1); top = m34_point(&q, 0, 0.4f, 0); return top; }
+    /* an eel that swims through mist */
+    { const Sculpt *k = &s->art->mesh[ART_eel][0]; const F32 (*B)[2][3] = k->bone; F32 flat = v->dead > 0 ? 1 - clampf(v->dead / 0.5f, 0, 1) : 1; Body *o; m = m34_move(m, 0, (0.55f + 0.08f * sinf(v->time * 1.6f + v->seed) + 0.25f * up) * flat, 0.4f * snap); if (flat < 1) m = m34_turn_z(m, 1.3f * (1 - flat)); if (!(o = body_put(s, ART_eel, &m, k->span[2], wash))) return m34_point(&m, 0, 1, 0);
+      q = m34_turn_y(m34_turn_x(m34_about(m, B[1][0]), -0.35f * up), 0.16f * sinf(v->time * 3.5f + v->seed)); o->bone[1] = m34_back(q, B[1][0]); q = m34_turn_x(m34_about(o->bone[1], B[0][1]), 0.10f * sinf(v->time * 2) + 0.3f * snap); o->bone[0] = m34_back(q, B[0][1]);
+      for (i = 2; i < k->bones; i++) { q = m34_turn_y(m34_about(o->bone[i - 1u], B[i][0]), 0.30f * sinf(v->time * 3.5f - (F32)i * 0.75f + v->seed) * (0.4f + 0.6f * flat)); o->bone[i] = m34_back(q, B[i][0]); }
+      top = m34_point(&o->bone[0], 0, 0.75f, B[0][0][2]); return top; }
 }
 
 /* ---- wings ---- */
-static Vector3 moth_draw(Stage *s, M34 root, U32 look, Tint c, Tint a, const Moves *v)
+static Vector3 moth_draw(Stage *s, M34 root, U32 look, Tint a, Tint wash, const Moves *v)
 {
-    F32 beat = sinf(v->time * (look == 1 ? 7.0f : look == 2 ? 6.0f : 11.0f) + v->seed), t = v->action_time, dive = v->action == ACTION_SWING ? maxf(0, swing_curve(t, 0.1f, 0.22f, 0.5f)) : 0, up = clampf(v->cast * 2, 0, 1), fall = v->dead > 0 ? clampf(v->dead / 0.6f, 0, 1) : 0; U32 i; Vector3 top;
-    M34 m = m34_turn_x(m34_move(root, 0, (1.35f + 0.1f * beat * -0.5f + 0.08f * sinf(v->time * 1.4f)) * (1 - fall) + 0.2f, 0.3f * dive), 0.25f + 0.5f * dive - 0.6f * up), q; if (fall > 0) beat = 0.8f;
-    put(s, P_BODY, m34_move(m, 0, 0, -0.2f), 0.14f, 0.14f, 0.4f, c, 0); put(s, P_BALL, m34_move(m, 0, 0.03f, 0.1f), 0.18f, 0.17f, 0.2f, look == 1 ? c : tint_mix(c, tint(250, 244, 230), 0.4f), 0);
-    q = m34_move(m, 0, 0.06f, 0.33f); if (look == 1) { put(s, P_MASK, m34_move(q, 0, 0, 0.02f), 0.13f, 0.15f, 0.2f, tint(236, 236, 226), 0.1f); put(s, P_CONE, m34_turn_x(m34_move(q, 0, -0.04f, 0.1f), 1.7f), 0.06f, 0.3f, 0.06f, tint(220, 170, 90), 0); } else { put(s, P_BALL, q, 0.13f, 0.13f, 0.12f, c, 0); for (i = 0; i < 2u; i++) { put(s, P_BALL, m34_move(q, i ? 0.08f : -0.08f, 0.03f, 0.07f), 0.06f, 0.07f, 0.05f, tint(30, 26, 40), 0); put(s, P_FEATHER, m34_turn_y(m34_turn_x(m34_move(q, i ? 0.05f : -0.05f, 0.1f, 0.05f), -0.9f), i ? 0.5f : -0.5f), 0.4f, 0.4f, 0.4f, a, 0.4f); } }
-    for (i = 0; i < 2u; i++)
-    {   /* the left wing is the right one mirrored */
-        F32 side = i ? 1.0f : -1.0f; q = m34_turn_z(m34_move(m, side * 0.1f, 0.06f, 0.05f), side * (0.25f + 0.75f * beat)); put(s, P_WING, m34_scale(q, side, 1, 1), look == 1 ? 1.35f : 1.05f, 1, look == 1 ? 0.62f : 1.0f, c, 0.03f); q = m34_turn_y(m34_turn_z(m34_move(m, side * 0.08f, 0.02f, -0.12f), side * (0.15f + 0.6f * beat)), side * 0.6f); put(s, P_WING, m34_scale(q, side, 1, 1), 0.72f, 1, look == 1 ? 0.5f : 0.75f, tint_mix(c, a, 0.4f), 0.06f);
-    }
-    if (look != 1) put(s, P_BALL, m34_move(m, 0, -0.06f, -0.52f), 0.13f, 0.12f, 0.16f, a, 1); if (look == 2) for (i = 0; i < 5u; i++) { M34 l = m34_turn_z(m34_move(m, -0.24f + 0.12f * (F32)i, -0.1f, -0.25f), 0.1f * sinf(v->time * 2 + (F32)i)); put(s, P_LIMB, l, 0.008f, 0.3f + 0.08f * (F32)(i & 1u), 0.008f, tint(60, 50, 60), 0); put(s, P_LANTERN, m34_move(l, 0, -0.3f - 0.08f * (F32)(i & 1u), 0), 0.24f, 0.24f, 0.24f, a, 1); }
-    top = m34_point(&m, 0, 0.55f, 0.2f);
-    return top;
+    F32 pace = look == 1 ? 6.0f : look == 2 ? 5.0f : 10.0f, at = v->time * pace + v->seed, t = v->action_time, dive = v->action == ACTION_SWING ? maxf(0, swing_curve(t, 0.1f, 0.22f, 0.5f)) : 0, up = clampf(v->cast * 2, 0, 1), fall = v->dead > 0 ? clampf(v->dead / 0.6f, 0, 1) : 0, beat = fall > 0 ? 0.8f : sinf(at), late = fall > 0 ? 0.4f : sinf(at - 0.9f); U32 i, art = look == 1 ? ART_gull : ART_moth; Body *o; const Sculpt *k = &s->art->mesh[art][0]; const F32 (*B)[2][3] = k->bone; M34 q;
+    M34 m = m34_turn_x(m34_move(root, 0, (1.0f - 0.08f * beat + 0.08f * sinf(v->time * 1.4f)) * (1 - fall), 0.3f * dive), 0.12f + 0.5f * dive - 0.5f * up); if (!(o = body_put(s, art, &m, k->span[0], wash))) return m34_point(&m, 0, 1, 0);
+    q = m34_turn_x(m34_about(m, B[1][0]), -0.10f - 0.4f * dive + 0.06f * sinf(v->time * 1.3f)); o->bone[1] = m34_back(q, B[1][0]);
+    for (i = 0; i < 2u; i++) { F32 side = i ? -1.0f : 1.0f; q = m34_turn_z(m34_about(m, B[2u + i][0]), side * (0.08f + 0.62f * beat)); o->bone[2u + i] = m34_back(q, B[2u + i][0]); q = m34_turn_z(m34_about(o->bone[2u + i], B[4u + i][0]), side * 0.50f * late); o->bone[4u + i] = m34_back(q, B[4u + i][0]); }
+    q = m34_turn_x(m34_about(m, B[6][0]), 0.15f * late); o->bone[6] = m34_back(q, B[6][0]);
+    if (look == 2) for (i = 0; i < 5u; i++) { M34 l = m34_turn_z(m34_move(m, -0.30f + 0.15f * (F32)i, 0.28f, -0.25f), 0.1f * sinf(v->time * 2 + (F32)i)); F32 low = 0.45f + 0.10f * (F32)(i & 1u); put(s, P_LIMB, l, 0.008f, low, 0.008f, tint(60, 50, 60), 0); put_art(s, ART_lantern, m34_move(l, 0, -low - 0.40f, 0), 1, a, NULL, NULL, 0.2f); }
+    return m34_point(&m, 0, k->span[1] + 0.25f, 0.2f);
 }
 
-static Vector3 mob_draw(Stage *s, M34 root, U32 type, const Moves *v)
+/* Those who share a sculpted body are washed in other colours */
+static Tint mob_wash(U32 type) { const MobInfo *q = &MOBS[type]; int other = (q->rig == RIG_QUAD && q->look == 4) || (q->rig == RIG_GIANT && q->look == 1) || (q->rig == RIG_FLOATER && q->look == 4) || (q->rig == RIG_MOTH && q->look == 2); return tint_mix(tint(255, 255, 255), tint_of(q->color), other ? 0.35f : 0.0f); }
+static Vector3 creature_draw(Stage *s, M34 root, const MobInfo *q, Tint c, Tint a, Tint wash, const Moves *v)
 {
-    const MobInfo *q = &MOBS[type]; Tint c = tint_of(q->color), a = tint_of(q->accent);
     switch (q->rig)
     {
-    case RIG_QUAD: return quad_draw(s, root, q->look, c, a, v);
-    case RIG_FLOATER: return floater_draw(s, root, q->look, c, a, v);
-    case RIG_GIANT: return giant_draw(s, root, q->look, c, a, v);
-    case RIG_CRAWLER: return crawler_draw(s, root, q->look, c, a, v);
-    case RIG_MOTH: return moth_draw(s, root, q->look, c, a, v);
-    default: { Outfit o = outfit_mob(type); return biped_draw(s, root, &o, v); }
+    case RIG_QUAD: return quad_draw(s, root, q->look, wash, v);
+    case RIG_FLOATER: return floater_draw(s, root, q->look, c, a, wash, v);
+    case RIG_GIANT: return giant_draw(s, root, q->look, wash, v);
+    case RIG_CRAWLER: return crawler_draw(s, root, q->look, wash, v);
+    case RIG_MOTH: return moth_draw(s, root, q->look, a, wash, v);
+    default: { Outfit o = outfit_mob((U32)(q - MOBS)); if (wash.r != 255 || wash.g != 255 || wash.b != 255) { o.wash = wash; o.main = c; } return biped_draw(s, root, &o, v); }
     }
 }
+static Vector3 mob_draw(Stage *s, M34 root, U32 type, const Moves *v) { const MobInfo *q = &MOBS[type]; return creature_draw(s, root, q, tint_of(q->color), tint_of(q->accent), mob_wash(type), v); }
 
 /* ---- lamplings: the shapes of others, small, in their own colours, with a light of their own ---- */
 static Vector3 lampling_put(Stage *s, M34 root, U32 kind, const Moves *v)
 {
-    const LamplingInfo *l = &LAMPLINGS[kind];
-    const MobInfo *q = &MOBS[l->mob];
-    Tint c = tint_of(l->color), a = tint_of(l->accent);
-    M34 m = m34_scale(root, l->size, l->size, l->size);
-    Vector3 top;
-    switch (q->rig)
-    {
-    case RIG_QUAD: top = quad_draw(s, m, q->look, c, a, v); break;
-    case RIG_FLOATER: top = floater_draw(s, m, q->look, c, a, v); break;
-    case RIG_GIANT: top = giant_draw(s, m, q->look, c, a, v); break;
-    case RIG_CRAWLER: top = crawler_draw(s, m, q->look, c, a, v); break;
-    case RIG_MOTH: top = moth_draw(s, m, q->look, c, a, v); break;
-    default: { Outfit o = outfit_mob(l->mob); o.main = c; o.glow = a; o.head_size *= 1.35f; top = biped_draw(s, m, &o, v); }
-    }
-    return top;
+    const LamplingInfo *l = &LAMPLINGS[kind]; Tint c = tint_of(l->color);
+    return creature_draw(s, m34_scale(root, l->size, l->size, l->size), &MOBS[l->mob], c, tint_of(l->accent), tint_mix(tint(255, 255, 255), c, 0.45f), v);
 }
+
+#if defined(LR_CHEATS)
+/* for looking at everybody: a row of heroes, townsfolk or creatures, all doing the same */
+static U32 parade, parade_action; static F32 parade_speed;
+static void parade_put(Stage *s, F32 x, F32 y, F32 z, F32 time)
+{
+    U32 i, n = parade == 1u ? 12u : parade == 2u ? 14u : 11u; for (i = 0; i < n; i++)
+    {
+        Moves m; M34 root = m34_turn_y(m34_move(m34_one(), x + ((F32)i - (F32)(n - 1u) / 2) * (parade < 3u ? 1.5f : 2.7f), y, z), PI_F + (parade < 3u ? 0.0f : 0.6f)); memset(&m, 0, sizeof m); m.time = time + (F32)i; m.seed = (F32)i; m.speed = parade_speed; m.phase = time * 9 + (F32)i; m.action = parade_action; m.action_time = 0.2f; m.fight = parade_action != 0; if (parade_action >= 100u) { m.action = 0; m.fight = 0; m.dead = parade_action == 100u ? 1.0f : 0.0f; m.roll = parade_action == 101u ? 0.4f : 0.0f; m.swim = parade_action == 102u ? 1.0f : 0.0f; }     /* 100 fallen, 101 rolling, 102 swimming */
+        if (parade == 1u) { U8 look[4]; Outfit o; look[0] = (U8)i; look[1] = (U8)(i % 4u | (i & 1u) << 2 | (i > 3u ? 8u : 0u)); look[2] = (U8)(i * 3u); look[3] = (U8)(i > 7u ? i : 0u); o = outfit_player(i % 4u, look, i > 7u ? 4 : 0, i > 7u ? 4 : 0); biped_draw(s, root, &o, &m); }
+        else if (parade == 2u) { Outfit o = outfit_person(i % PERSON_COUNT); biped_draw(s, root, &o, &m); }
+        else if ((parade - 3u) * n + i < MOB_COUNT) mob_draw(s, root, (parade - 3u) * n + i, &m);
+    }
+}
+#endif

@@ -43,6 +43,12 @@ static int script_run(App *a, int count, char **w)
         else if (WORD("trip_to", 2)) { trip_begin(a, TRIP_POINT, 0, (F32)atof(w[i + 1]), (F32)atof(w[i + 2])); i += 3; }
         else if (WORD("foe", 0)) { U32 k; a->target = 0; for (k = 0; k < 4u && !a->target; k++) { target_next(a, 1); if (!a->target) a->face = angle_wrap(a->face + PI_F / 2); } i += 1; }
         else if (WORD("click", 2)) { U32 k; for (k = 0; k < 2u; k++) { app_sizes(a); app_pointer(a); a->ui.mx = (F32)atof(w[i + 1]); a->ui.my = (F32)atof(w[i + 2]); a->ui.pressed = k == 1u; app_picture(a, TICK_DT * 0.5f); app_glass(a); EndDrawing(); } a->ui.pressed = 0; i += 3; }
+        else if (WORD("quality", 1)) { a->settings.flags = (a->settings.flags & ~3u) | (U32)atoi(w[i + 1]); i += 2; }
+        else if (WORD("time", 1))       /* how long a picture takes here, the video card waited for */
+        {
+            U32 k, n = (U32)atoi(w[i + 1]); double from = 0; U8 dot[4]; for (k = 0; k <= n; k++) { app_sizes(a); app_pointer(a); a->frame_count++; app_picture(a, TICK_DT * 0.5f); glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, dot); EndDrawing(); if (!k) from = GetTime(); }
+            printf("quality %u: %.0f ms a picture, %u draws, %u triangles, %ux%u\n", a->settings.flags & 3u, (GetTime() - from) * 1000 / n, a->gfx.draws, a->gfx.triangles, a->gfx.scene_w, a->gfx.scene_h); i += 2;
+        }
         else if (WORD("shot", 1)) { a->shot = 1; text_copy(a->shot_name, sizeof a->shot_name, w[i + 1]); tune_read(&a->tuner, &a->tune); app_sizes(a); app_pointer(a); a->ui.mx = a->ui.my = -100; a->frame_count++; app_picture(a, TICK_DT * 0.5f); app_glass(a); rlDrawRenderBatchActive(); { Image im; im.width = GetScreenWidth(); im.height = GetScreenHeight(); im.data = rlReadScreenPixels(im.width, im.height); im.mipmaps = 1; im.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8; ExportImage(im, a->shot_name); UnloadImage(im); } EndDrawing(); printf("%s: %u draws, %u triangles, %u parts, %u sprites, level %u, %u/%u health, %.0f %.0f %.0f space %u\n", a->shot_name, a->gfx.draws, a->gfx.triangles, a->stage.count, a->fx.sprite_count, a->frame.level, a->frame.health, a->frame.health_max, a->px, a->py, a->pz, a->space); a->shot = 0; i += 2; }
         else if (WORD("bite", 0)) { U32 k; for (k = 0; k < 900u && a->frame.fish_state != FISH_BITING; k++) script_time(a, 1); i += 1; }
         else if (WORD("friend", 0)) { U32 k, n = 0; for (k = 0; k < ACTOR_MAX && n < 2u; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && a->actors[k].id != a->frame.self) { play_order(a, ACT_FRIEND, 0, a->actors[k].id); n++; } i++; }
@@ -54,6 +60,7 @@ static int script_run(App *a, int count, char **w)
         else if (WORD("near", 1)) { U32 k, who = 0; F32 best = 1e9f; for (k = 0; k < ACTOR_MAX; k++) if (a->actors[k].id && a->actors[k].t.kind == KIND_PLAYER && a->actors[k].id != a->frame.self) { F32 d = dist2(a->actors[k].x, a->actors[k].z, a->px, a->pz); if (d < best) { best = d; who = a->actors[k].id; } } if (who) { a->target = who; play_order(a, (U32)atoi(w[i + 1]), 0, who); } else printf("nobody near\n"); i += 2; }
         else if (WORD("day", 1)) { a->day = (F32)atof(w[i + 1]); i += 2; }
 #if defined(LR_CHEATS)
+        else if (WORD("parade", 3)) { parade = (U32)atoi(w[i + 1]); parade_action = (U32)atoi(w[i + 2]); parade_speed = (F32)atof(w[i + 3]); i += 4; }
         else if (script_cheat(a, count, w, &i)) { }
 #endif
         else { printf("what is \"%s\"?\n", w[i]); return 1; }

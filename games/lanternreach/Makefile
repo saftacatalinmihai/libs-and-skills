@@ -92,7 +92,7 @@ $(BUILD)/web/obj/client.o: src/client/client.c $(SEEN) | $(BUILD)/web/obj
 	$(EMCC) $(WEB_FLAGS) -c $< -o $@
 $(BUILD)/web/index.html: $(WEB_OBJS) web/shell.html $(wildcard assets/*)
 	$(EMCC) -O3 $(WEB_OBJS) $(RAYLIB_WEB) -lwebsocket.js -lidbfs.js -sUSE_GLFW=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1 \
-	  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=201326592 -sSTACK_SIZE=4194304 -sFORCE_FILESYSTEM=1 -sSINGLE_FILE=1 -sENVIRONMENT=web \
+	  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=201326592 -sSTACK_SIZE=4194304 -sFORCE_FILESYSTEM=1 -sSINGLE_FILE=1 -sSINGLE_FILE_BINARY_ENCODE=0 -sENVIRONMENT=web \
 	  -sEXPORTED_FUNCTIONS=_main,_web_ready,_web_leaving -sEXPORTED_RUNTIME_METHODS=FS,IDBFS -sMINIFY_HTML=0 --embed-file assets@/assets --shell-file web/shell.html -o $@
 web: $(BUILD)/web/index.html
 

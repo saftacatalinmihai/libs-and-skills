@@ -29,6 +29,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b)
     else if (!strcmp(what, "room")) { const Place *q = &w->places[e->space]; const Room *r = &q->dig.rooms[(U32)a < q->dig.room_count ? (U32)a : q->dig.room_count - 1u]; hero_place(w, p, e->space, room_x(r) + b, room_z(r)); }
     else if (!strcmp(what, "lampling")) { p->hero.lamplings = (U32)b ? (U32)b : LAMPLING_COUNT < 32u ? (1u << LAMPLING_COUNT) - 1u : ~0u; p->hero.lampling = (U32)a; }
     else if (!strcmp(what, "gold")) p->hero.gold += (U32)a;
+    else if (!strcmp(what, "stag")) p->hero.rides = 1;
     else if (!strcmp(what, "gear")) for (i = 0; i < (U32)a; i++) item_give(w, p, item_make(w, rng_below(&w->rng, SLOT_COUNT), maxu(1, p->hero.level + 1u - rng_below(&w->rng, 4)), rng_below(&w->rng, 5)));
     else if (!strcmp(what, "rest")) { p->hero.rested = (U32)a; p->slept = 50; p->visit = 0; }
     else if (!strcmp(what, "glow")) xp_give(w, p, (U32)a);

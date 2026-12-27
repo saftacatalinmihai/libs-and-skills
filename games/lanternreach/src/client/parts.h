@@ -3,8 +3,11 @@
 enum {
     P_BALL, P_BLOCK, P_LIMB, P_CONE, P_TORSO, P_COAT, P_ROBE, P_HEAD, P_HAIR_SHORT, P_HAIR_LONG, P_HAIR_BUN, P_HAIR_WILD, P_HOOD, P_HELM, P_HAT, P_CAP, P_BOOT, P_HAND, P_PAULDRON,
     P_CAPE, P_BELT, P_LANTERN, P_DOOR, P_MAUL, P_KNIFE, P_STAFF, P_BELLMACE, P_BELL, P_HORN, P_EAR, P_WING, P_SPIKES, P_CLAW, P_SHELL, P_MASK, P_SABER, P_SPADE, P_SNUFFER, P_BEARD, P_ANTLER,
-    P_CRYSTALS, P_GEM, P_RING, P_MUSHROOM, P_BODY, P_MUZZLE, P_BOARHEAD, P_CATHEAD, P_HAREHEAD, P_DEERHEAD, P_SCARF, P_ROCKS, P_VEIL, P_EYE, P_SACK, P_FEATHER, P_COUNT
+    P_CRYSTALS, P_GEM, P_RING, P_MUSHROOM, P_BODY, P_MUZZLE, P_BOARHEAD, P_CATHEAD, P_HAREHEAD, P_DEERHEAD, P_SCARF, P_ROCKS, P_VEIL, P_EYE, P_SACK, P_FEATHER,
+    P_ART, P_COUNT = P_ART + 2 * 16         /* what was sculpted and does not bend, each near and far */
 };
+static const U8 PART_ART[16] = { ART_head0, ART_head1, ART_head2, ART_head3, ART_head4, ART_head5, ART_helm, ART_hat, ART_hood, ART_maul, ART_knife, ART_staff, ART_bellmace, ART_door, ART_lantern, ART_crab };
+CHECK_SIZE(parts_have_room, P_COUNT <= SHAPES_MAX);
 
 static void b_grey(Build *b, U32 v) { b_color(b, v, v, v); }
 static void b_own(Build *b, U32 r, U32 g, U32 bl) { b_color(b, r, g, bl); b->color[3] = 0; }
@@ -38,7 +41,7 @@ static void part_shape(Build *b, U32 kind)
     case P_BOOT: { F32 p[4][2] = { { 0.86f, -0.75f }, { 0.8f, -0.4f }, { 0.96f, 0.35f }, { 1.05f, 0.5f } }; b_lathe(b, p, 4, 9, 1); b->m = m34_scale(m34_move(keep, 0, -0.72f, 0.42f), 0.9f, 0.45f, 1.45f); b_ball(b, 1, 1, 1, 6, 0, 1); b->m = keep; b_grey(b, 70); b_box_at(b, 0, -1.12f, 0.45f, 1.6f, 0.2f, 2.6f); break; }
     case P_HAND: b->m = m34_scale(keep, 0.9f, 1.05f, 0.95f); b_ball(b, 1, 1, 1, 6, 0, 1); b->m = keep; b_ball_at(b, 0.55f, 0.1f, 0.65f, 0.42f, 4, 0, 1); break;
     case P_PAULDRON: for (i = 0; i < 3u; i++) { F32 p[4][2] = { { 1.0f, -0.25f }, { 0.96f, 0.05f }, { 0.62f, 0.42f }, { 0, 0.55f } }; F32 s = 1.0f - 0.2f * (F32)i; b->m = m34_scale(m34_move(keep, 0.05f * (F32)i, 0.02f - 0.0f * (F32)i + 0.24f * (F32)i, 0), s, s, s); b_grey(b, 112 + 22 * i); b_lathe(b, p, 4, 10, 0); } break;
-    case P_CAPE: { F32 w0 = 0.42f, w1 = 0.56f; for (i = 0; i < 4u; i++) { F32 x0 = -1 + 0.5f * (F32)i, x1 = x0 + 0.5f, d0 = 0.18f * (1 - x0 * x0), d1 = 0.18f * (1 - x1 * x1); b_quad(b, v3(x0 * w1, -1, -d0), v3(x0 * w0, 0, -d0), v3(x1 * w0, 0, -d1), v3(x1 * w1, -1, -d1)); b_grey(b, 84); b_quad(b, v3(x1 * w1, -1, -d1 + 0.02f), v3(x1 * w0, 0, -d1 + 0.02f), v3(x0 * w0, 0, -d0 + 0.02f), v3(x0 * w1, -1, -d0 + 0.02f)); b_grey(b, 128); } break; }
+    case P_CAPE: b_tile(b, TILE_CLOTH, 0.8f); { F32 w0 = 0.42f, w1 = 0.56f; for (i = 0; i < 4u; i++) { F32 x0 = -1 + 0.5f * (F32)i, x1 = x0 + 0.5f, d0 = 0.18f * (1 - x0 * x0), d1 = 0.18f * (1 - x1 * x1); b_quad(b, v3(x0 * w1, -1, -d0), v3(x0 * w0, 0, -d0), v3(x1 * w0, 0, -d1), v3(x1 * w1, -1, -d1)); b_grey(b, 84); b_quad(b, v3(x1 * w1, -1, -d1 + 0.02f), v3(x1 * w0, 0, -d1 + 0.02f), v3(x0 * w0, 0, -d0 + 0.02f), v3(x0 * w1, -1, -d0 + 0.02f)); b_grey(b, 128); } break; }
     case P_BELT: { F32 p[4][2] = { { 1.0f, -0.5f }, { 1.08f, -0.4f }, { 1.08f, 0.4f }, { 1.0f, 0.5f } }; b->m = m34_scale(keep, 1, 1, 0.72f); b_lathe(b, p, 4, 12, 0); b_own(b, 226, 180, 96); b->m = keep; b_box_at(b, 0, -0.55f, 0.76f, 0.44f, 1.1f, 0.14f); break; }
     case P_LANTERN: b_lantern(b, 1); for (i = 0; i < b->count; i++) if (b->v[i].c[3] >= A_PLAIN) b->v[i].c[3] = 0; else { b->v[i].c[0] = b->v[i].c[1] = b->v[i].c[2] = 128; b->v[i].c[3] = A_PLAIN; } break;
     case P_DOOR:        /* a Bulwark's shield was somebody's front door */
@@ -77,19 +80,19 @@ static void part_shape(Build *b, U32 kind)
     case P_EYE: b_own(b, 244, 240, 232); b_ball(b, 1, 1, 1, 6, 0, 1); b_own(b, 26, 22, 30); b->m = m34_scale(m34_move(keep, 0, 0, 0.72f), 0.55f, 0.6f, 0.35f); b_ball(b, 1, 1, 1, 6, 0, 1); break;
     case P_SACK: { F32 p[7][2] = { { 0, -0.02f }, { 0.75f, 0 }, { 0.98f, 0.4f }, { 0.75f, 0.95f }, { 0.32f, 1.2f }, { 0.42f, 1.42f }, { 0, 1.3f } }; b_lathe(b, p, 7, 9, 1); b_own(b, 224, 180, 96); { F32 q[2][2] = { { 0.38f, 1.14f }, { 0.38f, 1.28f } }; b_lathe(b, q, 2, 9, 0); } break; }
     case P_FEATHER: b_leaf(b, 1, 0.16f, 0.25f); break;
-    default: break;
+    default: if (kind >= P_ART) { b->far = (int)((kind - P_ART) & 1u); b_art(b, PART_ART[(kind - P_ART) / 2u]); } break;
     }
     b->m = keep;
 }
 
-static void parts_build(Shapes *s)
+static void parts_build(Shapes *s, const Art *art)
 {
     Build b; U32 i;
     b_begin(&b, 60000);
-    for (i = 0; i < P_COUNT; i++) { Build one; b_begin(&one, 4000); one.seed = i * 31u + 5u; part_shape(&one, i); s->first[i] = b.count; s->count[i] = one.count;
+    for (i = 0; i < P_COUNT; i++) { Build one; b_begin(&one, 4000); one.seed = i * 31u + 5u; one.art = art; part_shape(&one, i); s->first[i] = b.count; s->count[i] = one.count;
         if (b.count + one.count > b.capacity) { b.capacity = (b.count + one.count) * 2u; b.v = realloc(b.v, b.capacity * sizeof(Vert)); }
         memcpy(b.v + b.count, one.v, one.count * sizeof(Vert)); b.count += one.count; free(one.v); }
-    { Buffer q = buffer_make(b.v, b.count); s->vao = q.vao; s->vbo = q.vbo; }
+    shapes_load(s, b.v, b.count, P_COUNT);
     TraceLog(LOG_INFO, "parts: %u shapes, %u vertices", P_COUNT, b.count);
     free(b.v);
 }

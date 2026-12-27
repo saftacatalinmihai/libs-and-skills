@@ -13,6 +13,7 @@
 #include "../hall.h"
 #include "../store.h"
 #include "../bot.h"
+#include "art.h"
 #include "gfx.h"
 #include "shapes.h"
 #include "parts.h"
@@ -39,13 +40,13 @@ static void app_sizes(App *a)
 {
     static const F32 PIXELS[3] = { 1.0e6f, 2.1e6f, 5.0e6f }; Ui *u = &a->ui; F32 w = (F32)maxu(320, (U32)GetScreenWidth()), h = (F32)maxu(200, (U32)GetScreenHeight()), scale = h / (a->touch ? 452.0f : 720.0f) * a->tune.ui_scale * a->settings.scale, part; U32 q = minu(a->settings.flags & 3u, 2);
     scale = minf(scale, w / 868); scale = minf(scale, h / 452); scale = maxf(scale, 0.3f); u->scale = scale; u->w = w / scale; u->h = h / scale; ui_fonts(u);
-    part = a->tune.render_scale * (q == 0 ? 0.62f : 1) * (1 - a->ease); if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
+    part = a->tune.render_scale * (q == 0 ? 0.62f : 1) * (1 - a->ease); if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); gfx_quality(&a->gfx, q); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
 }
 
 static void app_begin(App *a)
 {
     Prop *scratch = malloc(sizeof(Prop) * PROP_MAX); U32 i;
-    a->socket = -1; a->bag_pick = -1; if (store_settings_read(save_path("settings.marshal"), &a->settings) != 1) { memset(&a->settings, 0, sizeof a->settings); a->settings.sound = 0.7f; a->settings.music = 0.5f; a->settings.turn = 0.5f; a->settings.scale = 1; a->settings.flags = 1; }
+    a->socket = -1; a->bag_pick = -1; if (store_settings_read(save_path("settings.marshal"), &a->settings) != 1) { memset(&a->settings, 0, sizeof a->settings); a->settings.sound = 0.7f; a->settings.music = 0.5f; a->settings.turn = 0.5f; a->settings.scale = 1; a->settings.flags = 1; a->unchosen = 1; }
     if (a->settings.scale < 0.5f) a->settings.scale = 1;
 #if defined(PLATFORM_WEB)
     /* a page that a server handed out knows its server */
@@ -57,7 +58,10 @@ static void app_begin(App *a)
     { char path[600]; snprintf(path, sizeof path, "%sview.marshal", GetApplicationDirectory()); tune_open(&a->tuner, path); }
 #endif
     tune_read(&a->tuner, &a->tune); a->island = malloc(sizeof *a->island); island_build(a->island, scratch); free(scratch);
-    gfx_init(&a->gfx); app_sizes(a); scene_init(&a->scene, a->island); fx_buffers(a); icons_paint(&a->ui); map_paint(&a->ui, a->island); items_photograph(a); sound_init(&a->sound);
+#if defined(PLATFORM_WEB)
+    if (a->unchosen && EM_ASM_INT({ return matchMedia('(pointer: coarse)').matches ? 1 : 0; })) a->settings.flags &= ~3u;     /* a phone starts with the light picture */
+#endif
+    a->gfx.quality = minu(a->settings.flags & 3u, 2); gfx_init(&a->gfx); app_sizes(a); a->stage.art = &a->gfx.art; scene_init(&a->scene, a->island, &a->gfx.art); fx_buffers(a); icons_paint(&a->ui); map_paint(&a->ui, a->island); items_photograph(a); sound_init(&a->sound);
 #if defined(PLATFORM_WEB)
     a->touch = EM_ASM_INT({ return matchMedia('(pointer: coarse)').matches ? 1 : 0; });       /* a phone, before the first finger lands */
 #endif
@@ -130,9 +134,11 @@ static void app_picture(App *a, F32 dt)
     scene_light(s, &g->v, cx, cz, a->day, hush, play ? (F32)a->frame.rain / 255.0f : 0, a->frame_count < 3u ? 100 : dt); scene_camera(&g->v, a->eye, a->look_at, a->tune.fov * (play && a->frame.self_state & ES_RIDE ? 1.08f : 1), w / h, reach, g->shadow_size);
     fx_step(a, dt); if (play) play_stage(a, dt); fx_places(a, dt); fx_rain(a, dt); stage_sort(&a->stage);
     scene_collect(s, &g->v, cx, cz, sight); scene_sort(s); if (!s->inside) scene_grass(s, cx, cz, a->tune.grass * ((a->settings.flags & 3u) == 0 ? 0.55f : 1)); else s->grass_count = 0; scene_lamps_choose(s, &g->v, cx, cz);
-    BeginDrawing(); ClearBackground(BLACK); scene_draw_shadows(s, g, &a->stage, cx, cz, reach + 5);
-    BeginTextureMode(g->scene); { const F32 *q = g->v.fog_color; rlClearColor((U8)(clampf(q[0], 0, 1) * 255), (U8)(clampf(q[1], 0, 1) * 255), (U8)(clampf(q[2], 0, 1) * 255), 0); } rlClearScreenBuffers(); scene_draw(s, g, &a->stage, a->px, a->py, a->pz); fx_draw(a); EndTextureMode();
-    { F32 low = play && a->frame.health_max ? clampf((0.35f - (F32)a->frame.health / (F32)a->frame.health_max) * 2, 0, 0.6f) : 0; fade[3] = smooth01(a->fade); scene_finish(g, (U32)w, (U32)h, a->tune.bloom, a->tune.saturation * (play && !a->frame.health ? 0.35f : 1), maxf(a->hurt * 0.7f, low * (0.8f + 0.2f * sinf(a->time * 5))), s->hush, fade); }
+    BeginDrawing(); ClearBackground(BLACK);
+    /* the shadows are drawn anew for every second picture, for every one on the finest setting; nobody can tell */
+    if (g->shadow_turn++ % (g->quality > 1u ? 1u : 2u) == 0 || distance(cx, cz, g->shadow_x, g->shadow_z) > 4) { scene_draw_shadows(s, g, &a->stage, cx, cz, reach + 5); g->shadow_seen = g->v.shadow_matrix; g->shadow_x = cx; g->shadow_z = cz; } else g->v.shadow_matrix = g->shadow_seen;
+    BeginTextureMode(g->scene); { U8 q[3]; develop(g->v.fog_color, q); rlClearColor(q[0], q[1], q[2], 0); } rlEnableDepthMask(); /* or the depth of the picture before stays */ rlClearScreenBuffers(); scene_draw(s, g, &a->stage, a->px, a->py, a->pz); fx_draw(a); EndTextureMode();
+    { F32 low = play && a->frame.health_max ? clampf((0.35f - (F32)a->frame.health / (F32)a->frame.health_max) * 2, 0, 0.6f) : 0; fade[3] = smooth01(a->fade); scene_finish(g, (U32)w, (U32)h, a->tune.bloom, a->tune.saturation * (play && !a->frame.health ? 0.35f : 1), maxf(a->hurt * 0.7f, low * (0.8f + 0.2f * sinf(a->time * 5))), s->hush, fade, s->inside); }
 }
 
 static void app_glass(App *a)
@@ -163,6 +169,7 @@ static void app_ease(App *a, F32 dt)
     a->ease_wait += dt; if (a->ease_wait < 2.0f) return;
     a->ease_wait = 0;
     if (a->frame_ms > 25 && a->ease < 0.45f) a->ease = minf(0.45f, a->ease + (a->frame_ms > 40 ? 0.2f : 0.1f));
+    else if (a->frame_ms > 33 && a->unchosen && a->settings.flags & 3u) { a->settings.flags &= ~3u; a->ease = 0; a->unchosen = 0; }      /* smaller was not enough: the light picture */
     else if (a->frame_ms < 13 && a->ease > 0) a->ease = maxf(0, a->ease - 0.05f);
 }
 

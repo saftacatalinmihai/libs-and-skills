@@ -289,13 +289,13 @@ static void items_photograph(App *a)
 {
     Ui *u = &a->ui; Gfx *g = &a->gfx; Stage *s = &a->stage; U32 i, k, columns = 8; View keep = g->v; F32 cell = 2.0f / (F32)columns; Matrix flat;
     u->items = LoadRenderTexture((int)(PICTURE * columns), (int)(PICTURE * columns)); SetTextureFilter(u->items.texture, TEXTURE_FILTER_BILINEAR);
-    s->count = 0; s->hurt = s->shine = s->rim = s->aside = 0;
+    s->count = s->bodies = 0; s->eye = v3(0, 0, 0); s->hurt = s->shine = s->rim = s->aside = 0;
     for (i = 0; i < ITEM_PICTURES; i++)
     {
         M34 m = m34_scale(m34_move(m34_one(), -1 + cell * ((F32)(i % columns) + 0.5f), 1 - cell * ((F32)(i / columns) + 0.5f), 0), cell * 0.5f, cell * 0.5f, cell * 0.5f), q; U32 rare = (i - CLASS_COUNT) % RARE_COUNT; Tint c = tint_of(RARITY_COLORS[rare]), dark = tint_mix(c, tint(70, 60, 74), 0.55f), body = tint_mix(c, tint(150, 120, 96), 0.55f); s->shine = 0.6f;
         if (i < CLASS_COUNT)
         {
-            static const U8 hold[CLASS_COUNT] = { HOLD_MAUL, HOLD_KNIFE, HOLD_STAFF, HOLD_BELL }; Outfit o = outfit_blank(); F32 k2 = i == 0 ? 0.95f : i == 1 ? 1.35f : i == 2 ? 0.74f : 1.15f; o.metal = i == 3 ? tint(222, 184, 104) : tint(178, 186, 206); o.glow = tint(255, 150, 60); q = m34_turn_z(m, -0.75f); q = m34_scale(q, k2, k2, k2); weapon_put(s, hold[i], m34_move(m34_turn_y(q, i == 1 ? 1.3f : 0.6f), i == 1 ? 0.15f : 0, i == 0 ? -0.42f : i == 1 ? -0.3f : i == 2 ? -0.38f : -0.42f, 0), &o, 0); if (i == 1) weapon_put(s, hold[i], m34_move(m34_turn_y(m34_scale(m34_turn_z(m, 0.75f), k2, k2, k2), 1.3f), 0, -0.3f, 0.2f), &o, 0);
+            static const U8 hold[CLASS_COUNT] = { HOLD_MAUL, HOLD_KNIFE, HOLD_STAFF, HOLD_BELL }; Outfit o = outfit_blank(); static const F32 GROW[CLASS_COUNT] = { 1.5f, 2.2f, 0.95f, 2.1f }, DOWN[CLASS_COUNT] = { -0.21f, -0.23f, 0, -0.23f }; F32 k2 = GROW[i]; o.metal = i == 3 ? tint(222, 184, 104) : tint(178, 186, 206); o.glow = tint(255, 150, 60); q = m34_turn_z(m, -0.75f); q = m34_scale(q, k2, k2, k2); weapon_put(s, hold[i], m34_move(m34_turn_y(q, i == 1 ? 1.3f : 0.6f), i == 1 ? 0.06f : 0, DOWN[i], 0), &o, 0); if (i == 1) weapon_put(s, hold[i], m34_move(m34_turn_y(m34_scale(m34_turn_z(m, 0.75f), k2, k2, k2), 1.3f), 0, DOWN[1], 0.2f), &o, 0);
         }
         else switch ((i - CLASS_COUNT) / RARE_COUNT)
         {
@@ -321,8 +321,8 @@ static void items_photograph(App *a)
     { F32 v[7][3] = { { 0.45f, 0.62f, 0.64f }, { 1.7f, 1.55f, 1.35f }, { 0.62f, 0.64f, 0.78f }, { 0.36f, 0.32f, 0.34f }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }; memcpy(g->v.sun, v[0], 12); memcpy(g->v.sun_color, v[1], 12); memcpy(g->v.sky_color, v[2], 12); memcpy(g->v.earth_color, v[3], 12); }
     BeginTextureMode(u->items); ClearBackground((Color){ 0, 0, 0, 0 }); rlEnableDepthTest(); rlEnableDepthMask(); rlDisableBackfaceCulling();
     rlSetBlendFactorsSeparate(RL_ONE, RL_ZERO, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD); rlEnableColorBlend(); rlSetBlendFactors(RL_ONE, RL_ZERO, RL_FUNC_ADD); rlSetBlendMode(RL_BLEND_CUSTOM);
-    draw_parts(&a->scene, g, s, SH_PART); rlDisableShader(); rlDisableDepthTest(); rlSetBlendMode(RL_BLEND_ALPHA); EndTextureMode();
-    s->count = 0; g->v = keep;
+    draw_parts(&a->scene, g, s, SH_PART); shade_use(g, SH_SKIN); shade_vec4(g, SH_SKIN, UN_A, 0, 0, 0, 0); draw_bodies(g, s, SH_SKIN, 0, 0, -1); rlDisableShader(); rlDisableDepthTest(); rlSetBlendMode(RL_BLEND_ALPHA); EndTextureMode();
+    s->count = s->bodies = 0; g->v = keep;
 }
 /* The parts shader leaves glow in alpha, so pictures are laid down with their own colours added onto a dark well. */
 static void item_draw(const Ui *u, Item it, U32 class_id, F32 x, F32 y, F32 size, F32 light)
@@ -351,7 +351,7 @@ static void map_paint(Ui *u, const Island *is)
     U8 *px = malloc(MAP_SIZE * MAP_SIZE * 4u); U32 x, z, i; Image im;
     for (z = 0; z < MAP_SIZE; z++) for (x = 0; x < MAP_SIZE; x++)
     {
-        U8 c[4], *p = px + (z * MAP_SIZE + x) * 4u; F32 h = island_grid_height(is, x, z), r = island_grid_height(is, minu(x + 1u, GRID_N - 1u), z), d = island_grid_height(is, x, minu(z + 1u, GRID_N - 1u)), light = clampf(1.02f + (h - r) * 0.16f + (h - d) * 0.16f, 0.5f, 1.5f), o[3]; ground_color(is, x, z, h, c);
+        U8 c[4], *p = px + (z * MAP_SIZE + x) * 4u; F32 h = island_grid_height(is, x, z), r = island_grid_height(is, minu(x + 1u, GRID_N - 1u), z), d = island_grid_height(is, x, minu(z + 1u, GRID_N - 1u)), light = clampf(1.02f + (h - r) * 0.16f + (h - d) * 0.16f, 0.5f, 1.5f), o[3]; { Vert q; ground_color(is, x, z, h, &q); memcpy(c, q.c, 4); }
         for (i = 0; i < 3u; i++) o[i] = (F32)c[i] * light * 1.08f; { F32 road = stepf(90, 190, is->road[z * GRID_N + x]); static const F32 path[3] = { 222, 204, 164 }; for (i = 0; i < 3u; i++) o[i] = mixf(o[i], path[i], road * 0.9f); }
         if (h < 0) { static const F32 shallow[3] = { 112, 172, 178 }, deep[3] = { 44, 74, 104 }; F32 t = clampf(-h / 9, 0, 1); for (i = 0; i < 3u; i++) o[i] = mixf(shallow[i], deep[i], sqrtf(t)); if (h > -0.5f) for (i = 0; i < 3u; i++) o[i] = 214; }
         for (i = 0; i < 3u; i++) p[i] = (U8)clampf(o[i], 0, 255); p[3] = 255;

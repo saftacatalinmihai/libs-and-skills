@@ -525,7 +525,7 @@ static void play_camera(App *a, F32 dt)
 static void play_stage(App *a, F32 dt)
 {
     Stage *s = &a->stage; U32 i; Fx *f = &a->fx;
-    s->count = 0; hold_draw_gates(a);
+    s->count = s->bodies = 0; s->eye = a->gfx.v.eye; hold_draw_gates(a);
     for (i = 0; i < ACTOR_MAX; i++)
     {
         Actor *q = &a->actors[i]; Moves m; M34 root; F32 far; if (!q->id) continue; far = distance(q->x, q->z, a->px, a->pz); memset(&m, 0, sizeof m);
@@ -550,7 +550,7 @@ static void play_stage(App *a, F32 dt)
                     if (bite && rng01(&f->rng) < dt * 24) { Particle *p = fx_particle(f, wx, WATER_Y + 0.1f, wz, tint(230, 244, 255), SPRITE_DOT, 0.12f, 0.6f); p->vx = fx_rand(f, -1.2f, 1.2f); p->vz = fx_rand(f, -1.2f, 1.2f); p->vy = fx_rand(f, 1.5f, 3.2f); p->gravity = 9; }
                 }
             }
-            if (q->state & ES_RIDE) { Moves r = m; Tint c = tint_mix(tint(150, 116, 84), tint_of(CLOTHS[q->t.look[2] % 8u]), q->t.look[2] % 8u ? 0.25f : 0); r.action = 0; quad_draw(s, root, 5, c, tint(255, 214, 130), &r); m.ride = 1; m.action = 0; q->top = biped_draw(s, m34_move(root, 0, 0.78f + 0.06f * fabsf(cosf(q->phase)) * clampf(q->speed / 7, 0, 1), -0.05f), &o, &m).y; scene_lamp(&a->scene, q->x, q->y + 2.4f, q->z, 9, 0.7f * a->gfx.v.night, 0.5f * a->gfx.v.night, 0.25f * a->gfx.v.night); }
+            if (q->state & ES_RIDE) { Moves r = m; Tint c = tint_mix(tint(150, 116, 84), tint_of(CLOTHS[q->t.look[2] % 8u]), q->t.look[2] % 8u ? 0.25f : 0); r.action = 0; quad_draw(s, root, 5, tint_mix(tint(255, 255, 255), c, q->t.look[2] % 8u ? 0.4f : 0), &r); m.ride = 1; m.action = 0; q->top = biped_draw(s, m34_move(root, 0, 0.78f + 0.06f * fabsf(cosf(q->phase)) * clampf(q->speed / 7, 0, 1), -0.05f), &o, &m).y; scene_lamp(&a->scene, q->x, q->y + 2.4f, q->z, 9, 0.7f * a->gfx.v.night, 0.5f * a->gfx.v.night, 0.25f * a->gfx.v.night); }
             else q->top = biped_draw(s, m34_move(root, 0, swim, 0), &o, &m).y;
             if (q->state & ES_DEAD) q->top = q->y + 1; if (far < 30) { F32 n = a->space ? 0.5f : a->gfx.v.night; scene_lamp(&a->scene, q->x + sinf(q->face) * 0.3f, q->y + 1.4f, q->z + cosf(q->face) * 0.3f, q->id == a->frame.self ? 11 : 6, 0.95f * n, 0.62f * n, 0.32f * n); }
             if (m.cast > 0 && q->state & ES_CAST) { Tint c = q->t.type == CLASS_CHIMEWRIGHT ? tint(150, 250, 210) : tint(255, 170, 80); F32 hx = q->x + sinf(q->face) * 0.55f, hz = q->z + cosf(q->face) * 0.55f; fx_sprite(f, hx, q->y + 1.5f, hz, 0.35f + 0.25f * minf(1, m.cast), c, 0.9f, SPRITE_STAR, 1, a->time * 0.2f - floorf(a->time * 0.2f)); if (rng01(&f->rng) < dt * 24) { Particle *p = fx_particle(f, hx + fx_rand(f, -0.7f, 0.7f), q->y + 1.5f + fx_rand(f, -0.6f, 0.6f), hz + fx_rand(f, -0.7f, 0.7f), c, SPRITE_SPARK, 0.11f, 0.35f); p->vx = (hx - p->x) * 2.6f; p->vy = (q->y + 1.5f - p->y) * 2.6f; p->vz = (hz - p->z) * 2.6f; } }
@@ -589,6 +589,9 @@ static void play_stage(App *a, F32 dt)
         }
         s->hurt = s->rim = s->shine = s->aside = 0;
     }
+#if defined(LR_CHEATS)
+    if (parade) parade_put(s, a->px, a->py, a->pz + 4, a->time);
+#endif
     watch_world(a, a->dt); lamplings_world(a, a->dt); letter_glint(a, a->dt);
     /* a ring under the chosen one */
     { Actor *t = actor_find(a, a->target); if (t && !(t->state & ES_DEAD) && t->id != a->frame.self) { U8 c[4] = { 255, 90, 70, 210 }; F32 r = 0.75f * maxf(0.8f, actor_size(t)) + 0.15f; if (!foe_is(t)) { c[0] = 120; c[1] = 230; c[2] = 130; } else if (t->t.kind == KIND_MOB && !(t->t.flags & TF_HOSTILE) && !(t->state & ES_FIGHT)) { c[0] = 255; c[1] = 214; c[2] = 90; } decal_ring(a, t->x, t->z, r * 0.78f, r, a->time * 0.6f, PI_F, 0, 0.5f, c, 0); } }

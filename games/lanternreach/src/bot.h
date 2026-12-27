@@ -144,7 +144,7 @@ static void bot_think(Bot *b, const WireFrame *f)
 {
     MoveInput m;
     F32 x = f->motion.x, z = f->motion.z, go_x = x, go_z = z, best = 1e9f, away, stop = 0.8f;
-    U32 i, foe = 0, want_mob = 255, base = f->class_id * ABILITY_SLOTS, k, helped = 0; F32 friend_far; int lost = 0;
+    U32 i, foe = 0, want_mob = 255, base = f->class_id * ABILITY_SLOTS, k, helped = 0; F32 friend_far; int lost = 0, guard;
     const WireBody *tb; const WireTraits *tt = NULL;
     int moving = 0;
     b->tick++;
@@ -237,6 +237,9 @@ static void bot_think(Bot *b, const WireFrame *f)
     if (f->space && b->has_goal) { go_x = b->goal_x; go_z = b->goal_z; moving = dist2(x, z, go_x, go_z) > 1; }     /* the test knows the way */
 
     if (f->watch.side) { bot_watch(b, f, x, z, &go_x, &go_z, &moving); friend_far = -1; }
+    /* the last lamp stands in the middle of its hall: be there, whatever the others do */
+    guard = f->space && f->depth == DIG_HOLD && !f->dig_done;
+    if (guard && !b->has_goal) { go_x = 96 + turn_sin((F32)(b->state % 7u)) * 7; go_z = 96 + turn_cos((F32)(b->state % 7u)) * 7; moving = dist2(x, z, go_x, go_z) > 6; stop = 1; }
     /* fight what fights us, or what the errand wants */
     for (i = 0; i < BODY_MAX; i++)
     {
@@ -249,7 +252,13 @@ static void bot_think(Bot *b, const WireFrame *f)
         { go_x = place_unwire(o->x); go_z = place_unwire(o->z); moving = d > 3; if (d < 5 && b->tick % 20u == 0) bot_order(b, ACT_INTERACT, 0, o->id); }
         if (t->kind == KIND_PLAYER && t->flags & TF_HOSTILE) { if (d - 100 < best && d < 22) { best = d - 100; foe = o->id; } continue; }     /* a duel, or a watch */
         if (t->kind != KIND_MOB) continue;
-        if (o->id == helped) d -= 40;
+        if (guard)
+        {   /* who gnaws at the lamp first, then who is nearest to it; not everybody after the same one */
+            F32 far = distance(96, 96, place_unwire(o->x), place_unwire(o->z));
+            if (far > 27) continue;
+            d = d * 0.5f + far + (F32)(hash2(o->id, b->state) & 7u) - (t->target == f->self ? 12.0f : 0) - (o->id == b->in.target ? 6.0f : 0);
+        }
+        else if (o->id == helped) d -= 40;
         else if (t->target == f->self && (o->state & ES_FIGHT)) d -= 60;
         else if (friend_far >= 0 && !(want_mob == 252u && d < 14)) continue;
         else if (f->space) { if (d > 12) continue; }

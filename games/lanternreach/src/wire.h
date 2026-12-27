@@ -61,7 +61,7 @@ typedef struct {                    /* changes rarely */
     char name[NAME_MAX_LR], lodge[NAME_MAX_LR];
 } WireTraits;
 CHECK_SIZE(wire_traits_is_four_blocks, sizeof(WireTraits) == 64);
-enum { TF_ELITE = 1, TF_BOSS = 2, TF_WORLD = 4, TF_COMPANION = 8, TF_GLEAM = 16, TF_HOSTILE = 32, TF_MINE = 64, TF_USED = 128 };
+enum { TF_ELITE = 1, TF_BOSS = 2, TF_WORLD = 4, TF_COMPANION = 8, TF_GLEAM = 16, TF_HOSTILE = 32, TF_MINE = 64, TF_USED = 128 };      /* TF_USED on a player: the game itself plays them */
 
 enum {
     EV_NONE, EV_HIT, EV_HEAL, EV_MISS, EV_BOLT, EV_CAST, EV_KILL, EV_XP, EV_GOLD, EV_ITEM, EV_LEVEL, EV_QUEST, EV_QUEST_READY,

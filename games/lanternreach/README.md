@@ -66,6 +66,9 @@ make web serve                           # port 7777: UDP, WebSocket and the pag
                             --web build/web --origin https://play.example.org
 ```
 
+While anybody is there, eight travellers played by the game itself walk the island too, marked as such. They keep up
+with the people, and come along when somebody asks for strangers. `--travellers 0` sends them home.
+
 The server is one Linux process with one port. Desktop clients speak UDP; browsers load the page
 and open a WebSocket on the same number. A page that comes from a world
 that is awake says how many are there and goes to it by itself; playing alone is one click beside it. For browsers on the internet, put a TLS proxy in front of

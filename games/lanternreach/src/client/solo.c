@@ -3,20 +3,11 @@
 #include "../sim.c"
 #include "../hall.c"
 
-/* The travellers of a solo world grow with the one who plays, or they could never come along. */
+#include "../travellers.h"
+
+/* The travellers of a solo world grow with the one who plays. */
 void solo_keep_up(Hall *h, U32 guest, U32 level);
-void solo_keep_up(Hall *h, U32 guest, U32 level)
-{
-    World *w = h->world; U32 i, n = h->guests[guest].player; Player *p; Entity *e;
-    if (!n) return;
-    p = &w->players[n - 1u]; e = entity_at(w, p->entity); level = minu(level, LEVEL_MAX);
-    if (!e || p->hero.level >= level) return;
-    p->hero.level = (U8)level; p->hero.xp = 0;
-    for (i = 0; i < SLOT_COUNT; i++) if (p->hero.worn[i].level + 2u < level) p->hero.worn[i] = item_make(w, i, level, i & 1u ? RARE_FINE : RARE_BRIGHT);
-    for (i = 0; i < QUEST_COUNT; i++) if (QUESTS[i].level + 1u < level) { WireQuest *q = quest_active(p, i); if (q) memset(q, 0, sizeof *q); p->hero.quests_done[i / 32u] |= 1u << (i % 32u); }       /* and have seen to the small errands, which leaves the boars to beginners */
-    if (level >= 6u) p->hero.rides = 1;
-    hero_stats(w, p); e->health = e->health_max; p->dirty = 1;
-}
+void solo_keep_up(Hall *h, U32 guest, U32 level) { traveller_raise(h, guest, level); }
 #if defined(LR_CHEATS)
 /* For looking at things that take hours to reach. Not in the builds people play. */
 int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b);

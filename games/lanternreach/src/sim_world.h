@@ -195,7 +195,7 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
             for (i = 0; i < 4u; i++) t->look[i] = q->hero.look[i];
             t->title = q->hero.title; t->lampling = (U8)q->hero.lampling; t->weapon_glow = q->hero.worn[SLOT_WEAPON].rarity; t->coat_glow = q->hero.worn[SLOT_COAT].rarity; t->target = q->target;
             memcpy(t->name, q->hero.name, NAME_MAX_LR); { const Lodge *l = lodge_of(w, q); if (l) memcpy(t->lodge, l->name, NAME_MAX_LR); }
-            if (p->duel == e->id) t->flags |= TF_HOSTILE;
+            if (q->helper) t->flags |= TF_USED; if (p->duel == e->id) t->flags |= TF_HOSTILE;
         }
         else
         {
@@ -278,7 +278,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     if (p->invite_from) { Entity *o = entity_at(w, p->invite_from); if (o && o->player) { memcpy(f->invite, w->players[o->player - 1u].hero.name, NAME_MAX_LR); f->invite_from = o->id; f->invite_kind = p->invite_kind; } }
     watch_frame(w, p, e, f); trade_frame(w, p, f); lodge_frame(w, index, f);
     { U8 o[3]; daily_omens(w, o); f->daily_descent = (U8)daily_descent(w); f->daily_depth = DAILY_DEPTH; f->daily_omens[0] = o[0]; f->daily_omens[1] = o[1]; f->daily_minutes = w->daily_minutes; f->daily_done = (U16)(minu(h->dailies, 32767u) | (h->daily_day == w->today ? 32768u : 0)); memcpy(f->daily_records, w->daily_records, sizeof f->daily_records); }
-    f->day = (U16)(w->day * 65535); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)w->online;
+    f->day = (U16)(w->day * 65535); f->tide = w->tide; f->tide_seconds = (U16)maxf(0, w->tide_time); f->online = (U16)(w->online - minu(w->online, w->helpers));
     for (i = 0; i < ZONE_COUNT; i++)
     {
         Entity *b = entity_at(w, w->beacons[i]), *t = entity_at(w, w->terrors[i]);

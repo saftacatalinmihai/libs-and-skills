@@ -4,12 +4,14 @@
 
    lanternreach-server [--port 7777] [--players 1000] [--save world.marshal] [--rules rules.marshal]
                        [--web build/web] [--origin https://example.org] [--local]
+                       [--travellers 8]     people the game itself plays while anybody is there; 0 for none, 32 at most
 
    Put a TLS proxy in front of the TCP port for browsers. UDP packets are not encrypted. */
 #define _GNU_SOURCE
 #define MARSHAL_STREAM_IMPLEMENTATION
 #include "sim.c"
 #include "hall.c"
+#include "travellers.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -218,6 +220,7 @@ static void ws_flush(U32 guest)
     if (c->out_size) conn_flush(index);
 }
 
+static U32 people_online(void) { return hall.world->online - minu(hall.world->online, hall.world->helpers); }
 static void reply(U32 index, const char *status, const char *more, const Page *page, int body)
 {
     char head[600]; const char *text = page ? "" : status;
@@ -322,7 +325,7 @@ static void conn_request(U32 index, U32 size, double now)
     if (!strcmp(path, "/health"))
     {
         static Page health; static char text[200];
-        health.size = (U32)snprintf(text, sizeof text, "{\"online\":%u,\"guests\":%u,\"tick\":%u}\n", hall.world->online, hall.guest_count, hall.world->tick);
+        health.size = (U32)snprintf(text, sizeof text, "{\"online\":%u,\"guests\":%u,\"tick\":%u}\n", people_online(), hall.guest_count, hall.world->tick);
         health.bytes = (U8 *)text; health.type = "application/json";
         reply(index, "200 OK", "Cache-Control: no-store\r\n", &health, is_get);
         return;
@@ -443,7 +446,7 @@ static int fail(const char *what) { fprintf(stderr, "%s: %s\n", what, strerror(e
 
 int main(int argc, char **argv)
 {
-    U32 port = LR_PORT, players = 500, i, one = 1; int local = 0, k;
+    U32 port = LR_PORT, players = 500, wanderers = 8, i, one = 1; int local = 0, k;
     const char *save = "world.marshal", *rules = "rules.marshal", *web = "build/web";
     struct sockaddr_in address; struct epoll_event e, events[256];
     double due, second, worst = 0, busy = 0, report; U64 random = 0; time_t rules_seen = 0;
@@ -456,6 +459,7 @@ int main(int argc, char **argv)
         else if (!v) { fprintf(stderr, "%s needs a value\n", argv[k]); return 2; }
         else if (!strcmp(argv[k], "--port")) port = (U32)atoi(argv[++k]);
         else if (!strcmp(argv[k], "--players")) players = (U32)clampf((F32)atoi(argv[++k]), 1, PLAYER_MAX);
+        else if (!strcmp(argv[k], "--travellers")) wanderers = (U32)clampf((F32)atoi(argv[++k]), 0, TRAVELLER_MAX);
         else if (!strcmp(argv[k], "--save")) save = argv[++k];
         else if (!strcmp(argv[k], "--rules")) rules = argv[++k];
         else if (!strcmp(argv[k], "--web")) web = argv[++k];
@@ -506,6 +510,7 @@ int main(int argc, char **argv)
         if (now < due) { busy += now_seconds() - start; continue; }
         due += 1.0 / TICK_HZ;
         if (now - due > 0.5) due = now;         /* fell behind: do not chase */
+        travellers_tick(&hall, wanderers, now);
         hall_tick(&hall, now);
         for (i = 0; i < hall.guest_limit; i++)
         {
@@ -529,7 +534,7 @@ int main(int argc, char **argv)
         if (start - report >= 60)
         {
             double t = start - report;
-            printf("%u online, busy %.1f%%, longest tick %.1f ms, out %.1f KB/s, in %.1f KB/s, %.0f packets/s in, %llu skipped\n", hall.world->online, 100 * busy / t, worst * 1e3, (double)bytes_out / t / 1024, (double)bytes_in / t / 1024, (double)packets_in / t, (unsigned long long)skipped);
+            printf("%u online, busy %.1f%%, longest tick %.1f ms, out %.1f KB/s, in %.1f KB/s, %.0f packets/s in, %llu skipped\n", people_online(), 100 * busy / t, worst * 1e3, (double)bytes_out / t / 1024, (double)bytes_in / t / 1024, (double)packets_in / t, (unsigned long long)skipped);
             fflush(stdout); report = start; busy = worst = 0; bytes_out = bytes_in = packets_in = 0;
         }
     }

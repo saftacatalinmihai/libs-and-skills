@@ -93,6 +93,7 @@ typedef struct {
     F32 watch_wait; U32 fight_kills, fight_deaths;     /* sim_watch.h; watch_wait 0: not waiting */
     U32 cast_ability, cast_target; F32 cast_x, cast_z;
     U32 fifth, seen_zone;
+    U32 helper;                         /* played by the game itself, travellers.h */
     F32 stat[STAT_COUNT], visit; U32 slept;     /* seconds since arriving, and what the time away was worth, in hundredths of a level */
     U32 kindle_bits;
     U32 party;                          /* index + 1 */
@@ -145,6 +146,7 @@ typedef struct World {
     Pending pending[PENDING_MAX]; U32 pending_count;
     WireRecord records[RECORDS_MAX];
     Lodge lodges[LODGE_MAX]; U16 lodge_of[PLAYER_MAX];      /* for each player: entry + 1 */
+    U32 helpers;                        /* how many of those online the game plays */
     U32 minute;                         /* since 1970, from whoever runs the world; 0: unknown */
     U32 today, daily_seed, daily_day; WireRecord daily_records[RECORDS_MAX]; U16 daily_minutes;
     Rules rules;

@@ -57,3 +57,14 @@ jobs:
         run: |
           make -j2 ui-check ui
           xvfb-run -a -s '-screen 0 1400x900x24' sh libs/marshal_raylib_ui/tests/reload.sh
+
+  tollmere:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make -C demos/tollmere -j2 test server

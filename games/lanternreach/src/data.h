@@ -343,7 +343,7 @@ static const KindleInfo KINDLES[KINDLE_COUNT] = {
     { "Hot Footing",    "Your roll leaves fire behind" },
     { "Stubborn Wick",  "Below 30% health, gain a large shield (every 30 seconds)" },
     { "Forked Temper",  "Critical hits leap to a second foe" },
-    { "The Chase",      "A kill makes you faster for 5 seconds" },
+    { "Chase",          "A kill makes you faster for 5 seconds" },
     { "Magpie's Eye",   "Twice as much gold, and more of everything" },
     { "Second Verse",   "Finishers give back a charge" },
     { "Loyal Lantern",  "A small lantern circles you and strikes on its own" },

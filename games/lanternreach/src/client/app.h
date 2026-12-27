@@ -89,6 +89,7 @@ typedef struct {
     U32 quarry[QUEST_COUNT + BOUNTY_SLOTS]; U32 trip, trip_what; F32 trip_x, trip_z, trip_best, trip_wait, way_off, way_time, own_action, wait_shown, looked, dragged, demo_x, demo_z; U32 struck; int auto_attack, approach, hide, drag, demo; Vector3 look_at;
     U32 target; int jump_held, roll_wish, auto_run; F32 cooldown_shown[ABILITY_SLOTS], act_wait, queued_time; U32 queued;
     U32 near_id, near_kind;         /* what E would touch */
+    F32 wear_wait;
     U32 hold_wave, hold_low, records_of;     /* the last lamp: the wave and the lack of light last spoken of; which table of the best is open */
     F32 watch_hold[WATCH_LAMPS];    /* how far the lamps have turned, as shown */
     Item letter; U32 letter_slot; F32 letter_x, letter_z, circle_x, circle_z;      /* letters.h; slot + 1 in the bag, 0: none */

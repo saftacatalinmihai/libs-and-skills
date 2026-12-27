@@ -130,7 +130,7 @@ static void fx_cast(App *a, U32 index, U32 source, U32 target, F32 gx, F32 gz)
         if (index == 5) { fx_burst(f, s->x, y + 0.3f, s->z, 40, 10, tint(150, 120, 96), SPRITE_SMOKE, 0.9f, 0.9f, -7); fx_burst(f, s->x, y + 0.3f, s->z, 26, 12, c, SPRITE_SPARK, 0.24f, 0.7f, -16); a->shake = maxf(a->shake, 0.35f); }
         else if (index == 21) { U32 i; for (i = 0; i < 46u; i++) { F32 w = TAU_F * (F32)i / 46; Particle *p = fx_particle(f, s->x + sinf(w), y + 0.3f, s->z + cosf(w), c, i & 1u ? SPRITE_STAR : SPRITE_SMOKE, i & 1u ? 0.4f : 0.9f, 0.8f); p->vx = sinf(w) * 15; p->vz = cosf(w) * 15; p->vy = fx_rand(f, 0, 2); p->drag = 2.2f; } }
         else fx_burst(f, s->x, y + 1.0f, s->z, 34, q->radius * 1.6f, c, index == 28 ? SPRITE_STAR : SPRITE_SPARK, 0.3f, 0.7f, 0);
-        if (index == 28) { U32 i; for (i = 0; i < 3u; i++) { Particle *p = fx_particle(f, s->x, y + 1.6f, s->z, c, SPRITE_RING, 0.6f, 0.55f + 0.15f * (F32)i); p->grow = 9 + 5 * (F32)i; p->spin = 0; } }
+        if (index == 28) { U32 i; for (i = 0; i < 3u; i++) { Particle *p = fx_particle(f, s->x, y + 1.6f, s->z, c, SPRITE_RING, 0.6f, 0.55f + 0.15f * (F32)i); p->grow = 0.9f + 0.4f * (F32)i;      /* no wider than its height above the floor, which would cut it off */ p->spin = 0; } }
     }
     else if (q->shape == SHAPE_LEAP) { U32 i; Actor *me = s; for (i = 0; i < 20u; i++) { Particle *p = fx_particle(f, me->x + fx_rand(f, -0.4f, 0.4f), y + fx_rand(f, 0.2f, 1.6f), me->z + fx_rand(f, -0.4f, 0.4f), c, index == 11 ? SPRITE_SMOKE : SPRITE_SPARK, index == 11 ? 0.8f : 0.3f, 0.6f); p->grow = 0.8f; } if (t) { Vector3 v = actor_chest(t); fx_beam(f, v3(s->x, s->y + 1, s->z), v, index == 11 ? 0.5f : 0.35f, 0.25f, c); fx_mark(f, t->x, t->y, t->z, 0.4f, 3.2f, 0.4f, c, 1); if (index == 3) a->shake = maxf(a->shake, 0.25f); } }
     else if (q->shape == SHAPE_FRIEND) { Actor *to = t ? t : s; if (to != s) fx_beam(f, v3(s->x, s->y + 1.5f, s->z), actor_chest(to), 0.14f, 0.35f, c); fx_heal(f, to, c, 18); fx_mark(f, to->x, to->y, to->z, 0.3f, 1.4f, 0.6f, c, 1); }
@@ -138,7 +138,7 @@ static void fx_cast(App *a, U32 index, U32 source, U32 target, F32 gx, F32 gz)
     {
         U32 i; Particle *p; fx_mark(f, s->x, y, s->z, 0.3f, q->shape == SHAPE_PARTY ? 9.0f : 2.4f, 0.6f, c, 1);
         for (i = 0; i < 28u; i++) { F32 w = TAU_F * (F32)i / 28; p = fx_particle(f, s->x + sinf(w) * 0.9f, y + 0.1f, s->z + cosf(w) * 0.9f, c, index == 14 ? SPRITE_SMOKE : SPRITE_SPARK, index == 14 ? 0.8f : 0.2f, 0.7f); p->vy = fx_rand(f, 2, 5); p->vx = cosf(w) * 2.5f; p->vz = -sinf(w) * 2.5f; p->drag = 1.5f; p->stretch = 0.05f; }
-        p = fx_particle(f, s->x, y + 1.1f, s->z, c, SPRITE_RING, 0.7f, 0.4f); p->grow = q->shape == SHAPE_PARTY ? 14 : 4; p->spin = 0;
+        p = fx_particle(f, s->x, y + 1.1f, s->z, c, SPRITE_RING, 0.7f, 0.4f); p->grow = 1; p->spin = 0;
     }
     if (q->shape == SHAPE_BOLT || (q->shape == SHAPE_FOE && !(q->flags & AF_MELEE))) fx_burst(f, s->x + sinf(s->face) * 0.7f, y + 1.35f, s->z + cosf(s->face) * 0.7f, 8, 3, c, SPRITE_SPARK, 0.2f, 0.25f, 0);
     if (q->shape == SHAPE_FOE && !(q->flags & AF_MELEE) && t) fx_beam(f, v3(s->x, s->y + 1.3f, s->z), actor_chest(t), 0.2f, 0.3f, c);

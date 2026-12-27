@@ -39,7 +39,8 @@ plain file server, on phones too, and keeps heroes in the browser.
 
 - **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
   Chimewright (mends with bells). Eight abilities each, four talent choices, a build-and-spend rhythm.
-- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, and the heaviest you caught is remembered), wandering terrors that
+- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, and the heaviest you caught is remembered),
+  suppers cooked from the catch that feed everybody near, wandering terrors that
   want a group, and bounties that never run out.
 - **The Hush**: every ten minutes or so fog comes in from the sea. Beacons that stay lit make their whole
   land give more experience, so strangers have a reason to stand together.
@@ -50,7 +51,7 @@ plain file server, on phones too, and keeps heroes in the browser.
   strong. Hired fighters fill the empty places, so there is always a match.
 - **Lamplings**: eighteen small creatures with a light of their own, each found by doing one thing often enough.
   One of them trots along behind you, and others see it.
-- **After level 20**: deeper descents, gear to strengthen and reforge, kindled items with powers of their
+- **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.
 - **People**: companies of four, trade, duels, lodges, emotes, chat.

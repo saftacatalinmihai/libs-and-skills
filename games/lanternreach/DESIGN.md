@@ -38,13 +38,18 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
 | four minutes | a long watch against other people, or against hired fighters who play to win |
 | half an hour | a descent with companions, one step deeper than last time |
 | a day | the dark of the day, the same for all, with its own table |
-| weeks | records, titles, +10, kindled pieces, a lodge that grows |
+| weeks | records, titles, +10, kindled pieces, lamplings, the afterglow, a lodge that grows |
 
 ## Numbers worth knowing
 
 - A bot that never sleeps reaches level 20 in about an hour; a person will need several.
 - Every calling clears the first depths alone at about the same pace. A company of four wears what it finds down
   to depth 10 without falling, begins to fall around 16, and needs skill beyond 20.
+- Each step of the afterglow costs what a last level cost, and 5 percent more with every step taken, up to five times
+  that. A full statistic (40 steps) is worth 20 percent might or 40 percent health, about two or three depths.
+- Whoever asks for strangers waits half a minute at most; hired companions fill what is still empty. A lampling comes by
+  luck, and for certain after twice the expected number of tries.
+- 1,000 bots in one world: 28 KB/s down each, 78 percent of one core, 217 MB, longest silence 100 ms.
 - Health of foes grows 5 percent a depth and their damage 2.2 percent; both are live rules.
 
 - A long watch between eight hired fighters lasts about three and a half minutes; over 60 of them neither side won

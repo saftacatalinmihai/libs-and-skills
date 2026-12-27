@@ -66,6 +66,13 @@ int main(void)
       EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
       act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
       hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
+    /* the afterglow: experience past the last level becomes steps, no more can be spent than were earned, and all come back */
+    { U32 keep = p[0].hero.level, xp = p[0].hero.xp; Entity *e = entity_at(&w, p[0].entity); F32 might, life; e->combat = 0; act(0, ACT_GLOW, 0, 1); EXPECT(!p[0].hero.glow[0]);
+      p[0].hero.level = LEVEL_MAX; p[0].hero.xp = 0; hero_stats(&w, &p[0]); might = e->might; life = e->health_max; xp_give(&w, &p[0], glow_xp(0) + glow_xp(1) + glow_xp(2) + 5u);
+      EXPECT(p[0].hero.afterglow >= 3u); { U32 all = p[0].hero.afterglow; e->combat = 0; act(0, ACT_GLOW, STAT_MIGHT, 1); act(0, ACT_GLOW, STAT_VIGOR, 10);
+        EXPECT(p[0].hero.glow[STAT_MIGHT] == 1 && p[0].hero.glow[STAT_VIGOR] == all - 1u && e->might > might && e->health_max > life); act(0, ACT_GLOW, STAT_CRIT, 1); EXPECT(!p[0].hero.glow[STAT_CRIT]);
+        EXPECT(hero_check(&p[0].hero) && p[0].hero.glow[STAT_MIGHT] == 1); p[0].hero.glow[STAT_WARD] = 200; EXPECT(hero_check(&p[0].hero) && !p[0].hero.glow[STAT_WARD]); }
+      act(0, ACT_GLOW, 255, 0); EXPECT(!p[0].hero.glow[STAT_VIGOR] && e->might == might); p[0].hero.level = (U8)keep; p[0].hero.xp = xp; p[0].hero.afterglow = 0; hero_stats(&w, &p[0]); }
     /* a supper: fish and flowers at a shop, and everybody near is fed, however far the cook is from the table afterwards */
     { U32 k, n = 0; Entity *e, *b; memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); for (k = 0; k < PERSON_COUNT; k++) if (PEOPLE[k].flags & NF_SHOP) break;
       e = entity_at(&w, p[0].entity); b = entity_at(&w, p[1].entity); hero_place(&w, &p[0], 0, 292, 1196); EXPECT(bag_add(&p[0], goods_make(ITEM_FISH + 1u, 3)) && bag_add(&p[0], goods_make(ITEM_FISH, 2)) && bag_add(&p[0], goods_make(ITEM_BLOOM, 2)));

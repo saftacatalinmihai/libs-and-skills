@@ -69,12 +69,27 @@ static void panel_hero(App *a)
     text_shadow(u, FONT_BOLD, sx, y + 352, PAPER, "Gear worth"); text_shadow(u, FONT_TITLE, sx, y + 368, EMBER, TextFormat("%u", f->score)); text_wrap(u, FONT_SMALL, sx + 110, y + 356, 290, FAINT, "Deeper descents want more of it. Better gear drops from leaders, chests, beacons and the terrors that roam each land.");
 }
 
+/* The light that goes on growing after the last level. */
+static void glow_board(App *a, F32 x, F32 y)
+{
+    static const char *const WHAT[STAT_COUNT] = { "might", "health", "critical", "haste", "ward", "leech" }; Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i, left = glow_left(f), spent = f->afterglow - left;
+    text_shadow(u, FONT_TITLE, x, y, EMBER, TextFormat("Afterglow %u", f->afterglow)); text_right(u, FONT_BOLD, x + 398, y + 10, left ? GOOD : FAINT, left ? TextFormat("%u step%s to spend", left, left == 1u ? "" : "s") : "Every step is spent");
+    bar(u, x, y + 38, 398, 7, (F32)f->xp / maxf(1, (F32)f->xp_next), 0, rgba(176, 130, 240, 1));
+    for (i = 0; i < STAT_COUNT; i++)
+    {
+        F32 py = y + 54 + (F32)i * 42; U32 n = f->glow[i]; box_round(u, x, py, 398, 38, 6, rgba(20, 16, 28, 0.65f)); text_shadow(u, FONT_BOLD, x + 10, py + 3, PAPER, STAT_NAMES[i]);
+        text_shadow(u, FONT_SMALL, x + 10, py + 20, FAINT, TextFormat("+%.1f%% %s", (double)(GLOW_WORTH[i] * (F32)n * 100), WHAT[i])); bar(u, x + 130, py + 15, 120, 8, (F32)n / GLOW_CAP, 0, EMBER); text_mid(u, FONT_BOLD, x + 274, py + 9, n ? PAPER : FAINT, TextFormat("%u", n));
+        if (button(u, x + 300, py + 5, 40, 28, "+1", left && n < GLOW_CAP)) { play_order(a, ACT_GLOW, i, 1); sound_play(&a->sound, S_CLICK, 0.5f, 0); } if (button(u, x + 346, py + 5, 46, 28, "+10", left && n < GLOW_CAP)) { play_order(a, ACT_GLOW, i, 10); sound_play(&a->sound, S_CLICK, 0.5f, 0); }
+    }
+    text_wrap(u, FONT_SMALL, x, y + 312, 270, FAINT, "All that taught you before still does. Each step wants a little more, and leaves four glim behind."); if (button(u, x + 288, y + 314, 110, 28, "Take all back", spent > 0)) play_order(a, ACT_GLOW, 255, 0);
+}
 static void panel_talents(App *a)
 {
     Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i, k; const ClassInfo *c = &CLASSES[f->class_id % CLASS_COUNT];
     board(u, x, y, w, PANEL_H, "Abilities and talents"); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
     text_wrap(u, FONT_SMALL, x + 20, y + 50, 380, FAINT, TextFormat("Builders give %s, up to five. Finishers spend them all, so the fifth one counts most.", c->charge));
     for (i = 0; i < ABILITY_SLOTS; i++) { U32 q = f->class_id * ABILITY_SLOTS + i; const AbilityInfo *b = &ABILITIES[q]; F32 py = y + 84 + (F32)i * 45; int known = f->level >= b->level, over = inside(u, x + 18, py, 390, 42); box_round(u, x + 18, py, 390, 42, 6, rgba(20, 16, 28, over ? 0.95f : 0.55f)); icon_draw(u, q, x + 21, py + 3, 36, known ? 1 : 0.3f, 1); slot_frame(u, x + 21, py + 3, 36, rgba(120, 96, 76, 1)); text_shadow(u, FONT_BOLD, x + 68, py + 3, known ? PAPER : FAINT, TextFormat("%u  %s", i + 1u, b->name)); text_right(u, FONT_SMALL, x + 400, py + 5, known ? FAINT : EMBER, known ? (b->flags & AF_BUILD ? "builds" : b->flags & AF_SPEND ? "finishes" : "") : TextFormat("level %u", b->level)); text_shadow(u, FONT_SMALL, x + 68, py + 22, rgba(190, 180, 170, known ? 1 : 0.6f), b->text); if (over && !a->touch) tip_set(u, x + 420, py + 60, b->name, c->color, ability_text(a, q)); }
+    if (f->level >= LEVEL_MAX) { if (tab(u, x + 430, y + 13, 90, "Talents", !a->show_glow)) a->show_glow = 0; if (tab(u, x + 526, y + 13, 100, "Afterglow", a->show_glow)) a->show_glow = 1; if (a->show_glow) { glow_board(a, x + 430, y + 56); return; } }
     for (i = 0; i < TALENT_ROWS; i++)
     {
         F32 py = y + 58 + (F32)i * 97; int open = f->level >= TALENT_LEVEL[i]; text_shadow(u, FONT_BOLD, x + 430, py, open ? EMBER : FAINT, open ? (f->talents[i] ? TextFormat("Level %u", TALENT_LEVEL[i]) : TextFormat("Level %u: choose one", TALENT_LEVEL[i])) : TextFormat("Opens at level %u", TALENT_LEVEL[i]));

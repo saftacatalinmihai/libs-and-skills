@@ -34,6 +34,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b)
     else if (!strcmp(what, "lampling")) { p->hero.lamplings = (U32)b ? (U32)b : LAMPLING_COUNT < 32u ? (1u << LAMPLING_COUNT) - 1u : ~0u; p->hero.lampling = (U32)a; }
     else if (!strcmp(what, "gold")) p->hero.gold += (U32)a;
     else if (!strcmp(what, "gear")) for (i = 0; i < (U32)a; i++) item_give(w, p, item_make(w, rng_below(&w->rng, SLOT_COUNT), maxu(1, p->hero.level + 1u - rng_below(&w->rng, 4)), rng_below(&w->rng, 5)));
+    else if (!strcmp(what, "glow")) xp_give(w, p, (U32)a);
     else if (!strcmp(what, "goods")) { item_give(w, p, goods_make(ITEM_GLIM, 60)); item_give(w, p, goods_make(ITEM_ORE, 20)); item_give(w, p, goods_make(ITEM_BLOOM, 20)); item_give(w, p, goods_make(ITEM_FISH, 5)); item_give(w, p, goods_make(ITEM_SUPPER, 2)); }
     else if (!strcmp(what, "tide")) { w->tide_time = 1; w->tide = TIDE_WARNING; }
     else if (!strcmp(what, "die")) { e->health = 0; hero_die(w, e); }

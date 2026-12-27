@@ -42,6 +42,7 @@ int hero_check(Hero *h)
     for (i = 0; i < SLOT_COUNT; i++) if (!item_sane(h->worn[i]) || (h->worn[i].kind && h->worn[i].kind != ITEM_GEAR + i)) h->worn[i] = none;
     for (i = 0; i < QUEST_SLOTS; i++) if (h->quests[i].id > QUEST_COUNT) memset(&h->quests[i], 0, sizeof h->quests[i]);
     for (i = 0; i < TALENT_ROWS; i++) if (h->talents[i] > 2u) h->talents[i] = 0;
+    { U32 spent = 0; for (i = 0; i < STAT_COUNT; i++) { if (h->glow[i] > GLOW_CAP) h->glow[i] = GLOW_CAP; spent += h->glow[i]; } if (spent > h->afterglow) memset(h->glow, 0, sizeof h->glow); }
     if (h->home >= PLACE_COUNT) h->home = 0;
     if (h->title > DEED_COUNT) h->title = 0;
     if (!(h->x > 20 && h->x < ISLAND_SIZE - 20 && h->z > 20 && h->z < ISLAND_SIZE - 20)) { h->x = PLACES[0].x + 3; h->z = PLACES[0].z + 22; }
@@ -69,6 +70,7 @@ static void hero_stats(World *w, Player *p)
     p->kindle_bits &= ~1u;
     life = c->health + c->health_level * (level - 1) + sum[STAT_VIGOR] * 3.0f;
     if ((t = talent_taken(p, TALENT_HEALTH, 255))) life *= 1 + t->value;
+    if (p->hero.level >= LEVEL_MAX) life *= 1 + GLOW_WORTH[STAT_VIGOR] * p->hero.glow[STAT_VIGOR];
     before = e->health_max > 1 ? e->health / e->health_max : 1;
     e->health_max = floorf(life); e->health = minf(e->health_max, before * e->health_max);
     e->might = 9.0f + 2.0f * level + sum[STAT_MIGHT];
@@ -80,6 +82,11 @@ static void hero_stats(World *w, Player *p)
     if ((t = talent_taken(p, TALENT_HASTE, 255))) e->haste += t->value;
     if ((t = talent_taken(p, TALENT_WARD, 255))) e->ward += t->value;
     if ((t = talent_taken(p, TALENT_LEECH, 255))) e->leech += t->value;
+    if (p->hero.level >= LEVEL_MAX)
+    {
+        const U8 *g = p->hero.glow; e->might *= 1 + GLOW_WORTH[STAT_MIGHT] * g[STAT_MIGHT]; e->crit += GLOW_WORTH[STAT_CRIT] * g[STAT_CRIT]; e->haste += GLOW_WORTH[STAT_HASTE] * g[STAT_HASTE];
+        e->ward += GLOW_WORTH[STAT_WARD] * g[STAT_WARD]; e->leech += GLOW_WORTH[STAT_LEECH] * g[STAT_LEECH];
+    }
     e->level = p->hero.level;
     if (e->side) watch_stats(e);
     p->stat[0] = e->might; p->stat[1] = e->health_max; p->stat[2] = e->crit; p->stat[3] = e->haste; p->stat[4] = e->ward; p->stat[5] = e->leech;
@@ -176,9 +183,10 @@ static void xp_give(World *w, Player *p, U32 xp)
         if (p->hero.level >= LEVEL_MAX) deed_give(w, p, DEED_LEVEL20);
         p->dirty = 1;
     }
-    if (p->hero.level >= LEVEL_MAX && p->hero.xp >= level_xp(LEVEL_MAX))
-    {   /* past the last level, experience becomes glim */
-        p->hero.xp -= level_xp(LEVEL_MAX);
+    while (p->hero.level >= LEVEL_MAX && p->hero.xp >= glow_xp(p->hero.afterglow))
+    {   /* past the last level the light still grows, and a little glim falls out */
+        p->hero.xp -= glow_xp(p->hero.afterglow); p->hero.afterglow++; p->dirty = 1;
+        note(p, NOTE_GLOW, (S32)p->hero.afterglow); event_near(w, e, EV_LEVEL, LEVEL_MAX, 0, e->id, e->id, 0);
         item_give(w, p, goods_make(ITEM_GLIM, 4));
     }
 }
@@ -715,6 +723,17 @@ static void hero_act(World *w, Player *p, const WireAction *a)
             p->hero.talents[a->a] = (U8)(a->b + 1u); hero_stats(w, p); p->dirty = 1; note(p, NOTE_LEARNED, 0);
         }
         break;
+    case ACT_GLOW:
+    {   /* a: a statistic, or anything else to take every step back */
+        U32 i, spent = 0;
+        if (p->hero.level < LEVEL_MAX) break;
+        if (e->combat > 0) { note(p, NOTE_IN_FIGHT, 0); break; }
+        for (i = 0; i < STAT_COUNT; i++) spent += p->hero.glow[i];
+        if (a->a >= STAT_COUNT) memset(p->hero.glow, 0, sizeof p->hero.glow);
+        else for (i = clampf((F32)a->b, 1, 10); i && spent < p->hero.afterglow && p->hero.glow[a->a] < GLOW_CAP; i--, spent++) p->hero.glow[a->a]++;
+        hero_stats(w, p); p->dirty = 1;
+        break;
+    }
     case ACT_QUEST_TAKE:
         if (a->a < QUEST_COUNT && quest_open(p, a->a) && hero_near_who(w, e, QUESTS[a->a].giver))
         {

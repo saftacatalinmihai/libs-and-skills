@@ -69,6 +69,7 @@ typedef struct {
     U32 watches, watches_won, watch_streak;
     U32 lamplings, lampling;            /* which have come along, and which one does now, + 1 */
     U8  lampling_tries[20];             /* tries without luck, for each kind */
+    U32 afterglow; U8 glow[8];          /* steps taken after the last level, and where they went, by statistic */
 } Hero;
 CHECK_SIZE(lamplings_fit, LAMPLING_COUNT <= 20);
 

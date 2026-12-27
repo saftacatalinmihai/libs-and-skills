@@ -74,6 +74,7 @@ static void notice(App *a, U32 what, S32 v)
     }
     case NOTE_SEEK: s = S_CLICK; c = v ? C_GOLD : c; t = v ? TextFormat("%s: asking around. Go on with what you do", DESCENTS[((U32)v - 1u) % DESCENT_COUNT].name) : "You no longer ask for company"; break;
     case NOTE_SUPPER: s = S_TAKE; c = v ? C_GOLD : C_RED; t = v > 1 ? TextFormat("Supper for %u. They look better already", (U32)v) : v ? "Supper for one. It would have done for everybody near" : TextFormat("A supper takes %u fish and %u emberbloom", SUPPER_FISH, SUPPER_BLOOM); break;
+    case NOTE_GLOW: big_show(a, C_GOLD, TextFormat("Afterglow %d", v), "A step to spend. Press N"); chat_add(a, "", C_GOLD, TextFormat("Your light grows. Afterglow %d", v)); sound_play(&a->sound, S_LEVEL, 0.9f, 0); a->level_flash = 1; a->show_glow = 1; return;
     case NOTE_LAMPLING: { const LamplingInfo *l = &LAMPLINGS[((U32)v - 1u) % LAMPLING_COUNT]; big_show(a, C_GOLD, l->name, "A lampling has taken to you. P shows them all"); chat_add(a, "", C_GOLD, TextFormat("%s follows you now", l->name)); sound_play(&a->sound, S_RARE, 0.9f, 0); return; }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
     default: return;
@@ -123,7 +124,7 @@ static void play_event(App *a, const WireEvent *e)
         break;
     }
     case EV_LEVEL: if (t) { U32 i; for (i = 0; i < 60u; i++) { F32 w = TAU_F * (F32)i / 20, r = 0.9f; Particle *p = fx_particle(f, t->x + sinf(w) * r, t->y + 0.05f * (F32)i, t->z + cosf(w) * r, tint(255, 220, 130), i & 1u ? SPRITE_STAR : SPRITE_SPARK, 0.35f, 1.4f); p->vy = 3.2f; p->vx = cosf(w) * 2.5f; p->vz = -sinf(w) * 2.5f; } fx_beam(f, v3(t->x, t->y + 26, t->z), v3(t->x, t->y, t->z), 1.8f, 1.5f, tint(255, 226, 150)); fx_mark(f, t->x, t->y, t->z, 0.3f, 7, 0.9f, tint(255, 220, 130), 1); }
-        if (e->target == me)
+        if (e->target == me && e->value)
         {
             U32 lv = e->a, i; const char *more = ""; for (i = 0; i < ABILITY_SLOTS; i++) if (ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].level == lv) more = TextFormat("New: %s, on key %u", ABILITIES[a->frame.class_id * ABILITY_SLOTS + i].name, i + 1u); for (i = 0; i < TALENT_ROWS; i++) if (TALENT_LEVEL[i] == lv) more = "A talent waits for you. Press N";
             big_show(a, C_GOLD, TextFormat("Level %u", lv), lv == WATCH_LEVEL ? "You may stand a long watch now. Press P, then Watch" : more[0] ? more : "Stronger, and fully healed"); a->level_flash = 1; sound_play(&a->sound, S_LEVEL, 1, 0);

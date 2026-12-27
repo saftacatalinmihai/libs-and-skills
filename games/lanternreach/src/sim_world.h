@@ -233,7 +233,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     f->say_ack = p->say_done; f->event_count = p->event_count; f->said_count = p->said_count;
     { Entity *t = entity_at(w, p->target); f->target_of_target = t ? t->target : 0; }
     f->health = (U32)ceilf(e->health); f->health_max = (U32)e->health_max; f->shield = (U32)e->shield; f->gold = h->gold;
-    f->xp = h->xp; f->xp_next = level_xp(h->level); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
+    f->xp = h->xp; f->xp_next = xp_wanted(h->level, h->afterglow); f->afterglow = h->afterglow; memcpy(f->glow, h->glow, sizeof f->glow); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
     for (i = 0; i < TALENT_ROWS; i++) f->talents[i] = h->talents[i];
     f->seek = (U8)p->seek; f->seek_depth = (U8)p->seek_depth; f->seek_near = (U8)p->seek_near; f->seek_seconds = (U8)minf(p->seek_time, 255);
     f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best); f->lamplings = h->lamplings; f->lampling = h->lampling; memcpy(f->lampling_tries, h->lampling_tries, sizeof f->lampling_tries);

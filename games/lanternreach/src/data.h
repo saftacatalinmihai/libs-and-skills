@@ -710,6 +710,11 @@ static inline void item_name(Item it, U32 class_id, char *out, U32 capacity)
 
 /* Experience to go from `level` to the next. About eight fights at first, forty at the end. */
 static inline U32 level_xp(U32 level) { return 80u + level * 62u + level * level * 14u; }
+/* After the last level the light goes on growing: each step is one point in one statistic, and each costs a little more. */
+#define GLOW_CAP 40u
+static const F32 GLOW_WORTH[STAT_COUNT] = { 0.005f, 0.01f, 0.002f, 0.002f, 0.002f, 0.001f };      /* a part of might and health; whole hundredths of the others */
+static inline U32 glow_xp(U32 steps) { return level_xp(LEVEL_MAX) / 20u * (20u + (steps < 80u ? steps : 80u)); }
+static inline U32 xp_wanted(U32 level, U32 afterglow) { return level < LEVEL_MAX ? level_xp(level) : glow_xp(afterglow); }
 static inline U32 mob_xp(U32 level) { return 10u + level * 7u; }
 
 #endif

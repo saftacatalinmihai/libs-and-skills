@@ -317,6 +317,32 @@ static const OmenInfo OMENS[OMEN_COUNT] = {
     { "Omen of Tithe",   "Health does not return by itself, but chests hold more" },
 };
 
+/* Sparks: on the way down one picks one of three, now and then. They go out when one leaves. */
+enum {
+    SPARK_TINDER, SPARK_WOOL, SPARK_HANDS, SPARK_EYE, SPARK_WALL, SPARK_THIRST, SPARK_BELLOWS, SPARK_ROLLING,
+    SPARK_GOODBYE, SPARK_BREATH, SPARK_COLD, SPARK_ENDS, SPARK_STRIDE, SPARK_SUN, SPARK_FIRST, SPARK_LAST, SPARK_COUNT
+};
+#define SPARK_CHOICES 3u
+typedef struct { const char *name, *text; U8 most; } SparkInfo;
+static const SparkInfo SPARKS[SPARK_COUNT] = {
+    { "Dry Tinder",     "You hurt foes 12% more", 3 },
+    { "Thick Wool",     "15% more health", 3 },
+    { "Quick Hands",    "12% more haste", 3 },
+    { "Keen Eye",       "8% more critical strikes", 3 },
+    { "Leaning Wall",   "Blows hurt you 8% less", 3 },
+    { "Deep Thirst",    "4% of the harm you do comes back as health", 3 },
+    { "Bellows",        "2% more harm for each foe you fell, up to fifteen", 3 },
+    { "Rolling Fire",   "Your roll leaves fire behind", 2 },
+    { "Loud Goodbye",   "Foes you fell burst and hurt those around them", 3 },
+    { "Second Breath",  "Once, what should fell you does not", 2 },
+    { "Cold Hands",     "Some strikes slow. The slowed are hurt 15% more", 2 },
+    { "Both Ends",      "You hurt foes 25% more and are hurt 12% more", 2 },
+    { "Long Stride",    "You run 10% faster", 2 },
+    { "Little Sun",     "A light of your own keeps burning what you fight", 3 },
+    { "First Word",     "40% more harm to foes that are hardly hurt", 2 },
+    { "Last Word",      "40% more harm to foes below a third", 2 },
+};
+
 #define DAILY_LEVEL 4u
 #define DAILY_DEPTH 4u
 

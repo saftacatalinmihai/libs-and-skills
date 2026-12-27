@@ -98,7 +98,7 @@ typedef struct {
     struct { Item item; F32 age; } loot[5]; U32 loot_next;
     struct { F32 age; U32 descent, depth, seconds, par; int swift, on; } result;
     /* panels */
-    U32 panel, person, person_type, tab, quest_open, deed_page, descend_kind, descend_depth, hero_slot; F32 panel_time, scroll; int bag_pick; U32 bind_wait; int leave_ask, show_glow;
+    U32 panel, person, person_type, tab, quest_open, deed_page, descend_kind, descend_depth, hero_slot; F32 panel_time, scroll; int bag_pick; U32 bind_wait; int leave_ask, show_glow; U32 spark_seen; int spark_open; F32 spark_wait;     /* the cards of sim_spark.h */
     F32 life_ghost, foe_ghost; U32 foe_ghost_id; F32 reveal; U8 seen[DIG_N][DIG_N]; U32 seen_seed; U32 track_quest;
     Finger fingers[8]; int touch; F32 stick_x, stick_y; U32 touch_jump;
     int tips_done; U32 hint; F32 hint_time; U32 hint_seen;

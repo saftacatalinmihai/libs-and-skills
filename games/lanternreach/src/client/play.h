@@ -302,6 +302,11 @@ static void chat_send(App *a)
     link_say(&a->link, a->chat_kind ? a->chat_kind : SAY_ALL, t);
 }
 
+static void play_spark(App *a, U32 i)
+{
+    if (a->spark_wait > 0 || !a->frame.spark_offer[i]) return;
+    play_order(a, ACT_SPARK, i, 0); a->spark_wait = 0.6f; sound_play(&a->sound, S_READY, 0.7f, 0);
+}
 static void play_keys(App *a)
 {
     static const int NUM[ABILITY_SLOTS] = { KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT }; U32 i; Ui *u = &a->ui; int c;
@@ -317,8 +322,12 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_E) && a->panel != PANEL_PERSON) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
     if (IsKeyPressed(KEY_Q)) { for (i = 0; i < BAG_MAX; i++) if (a->frame.bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); break; } if (i == BAG_MAX) note_show(a, C_RED, "No tonics left. A grocer sells them"); }
     if (IsKeyPressed(KEY_R)) a->auto_attack = a->approach = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
-    if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0);
-    if (IsKeyPressed(KEY_C) || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
+    if (a->spark_open)
+    {   /* the three keys choose while there is something to choose */
+        static const int PICK[SPARK_CHOICES] = { KEY_Z, KEY_X, KEY_C }; for (i = 0; i < SPARK_CHOICES; i++) if (IsKeyPressed(PICK[i])) play_spark(a, i);
+    }
+    else { if (IsKeyPressed(KEY_C)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0); }
+    if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
     if (IsKeyPressed(KEY_G)) trip_next(a); if (IsKeyPressed(KEY_V)) a->hide = !a->hide;
     if (IsKeyPressed(KEY_ESCAPE)) { if (a->panel) panel_toggle(a, a->panel); else if (a->target) { a->target = 0; a->auto_attack = 0; } else panel_toggle(a, PANEL_MENU); }
     if (IsKeyPressed(KEY_SPACE)) a->jump_held = 1; if (IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_RIGHT_SHIFT)) a->roll_wish = 4;

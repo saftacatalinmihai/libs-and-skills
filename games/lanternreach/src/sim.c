@@ -199,6 +199,11 @@ static void mob_die(World *w, Entity *e, Entity *killer);
 static void hero_die(World *w, Entity *e);
 static void hero_kindle_hit(World *w, Player *p, Entity *self, Entity *foe, F32 amount, int crit);
 static void beacon_fall(World *w, U32 zone);
+static F32 spark_strike(const Player *p, const Entity *foe);
+static F32 spark_struck(const Player *p);
+static void spark_felled(World *w, Player *p, Entity *self, Entity *foe);
+static void spark_clear(World *w, Player *p);
+static void spark_take(World *w, Player *p, Entity *e, U32 choice);
 static void watch_fell(World *w, Entity *e, Entity *killer);
 
 enum { HF_TICK = 1, HF_NO_PROC = 2, HF_WARNED = 4, HF_CRIT = 8, HF_NO_CRIT = 16 };
@@ -217,6 +222,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
         if (aura_on(source, AURA_RAGE)) amount *= 1.5f;
         if (aura_on(source, AURA_WELL_FED)) amount *= 1.08f;
         if (ps && (ps->kindle_bits >> KINDLE_NIGHT & 1u) && (w->day > 0.75f || w->day < 0.25f)) amount *= 1.15f;
+        if (ps && e->space) amount *= spark_strike(ps, e);
         amount *= rng_range(&w->rng, 0.93f, 1.07f);
     }
     if (aura_on(e, AURA_VEIL) && !(flags & HF_TICK) && rng01(&w->rng) < 0.8f)
@@ -233,6 +239,7 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
     if (aura_on(e, AURA_MARK)) amount *= 1.15f;
     if (aura_on(e, AURA_BRACE)) amount *= 0.5f;
     amount *= 1.0f - e->ward;
+    if (pe && e->space) amount *= spark_struck(pe);
     if (e->shield > 0)
     {
         F32 held = minf(e->shield, amount);
@@ -271,6 +278,11 @@ static F32 harm(World *w, Entity *source, Entity *e, F32 amount, U32 ability, U3
         }
         if (source->leech > 0 && !(flags & HF_NO_PROC)) source->health = minf(source->health_max, source->health + taken * source->leech);
         if (ps && !(flags & (HF_NO_PROC | HF_TICK))) hero_kindle_hit(w, ps, source, e, amount, crit);
+    }
+    if (e->health <= 0 && pe && pe->sparks[SPARK_BREATH])
+    {   /* the second breath */
+        pe->sparks[SPARK_BREATH]--; e->health = e->health_max * 0.4f; aura_put(w, e, AURA_SHIELD, 6, e->health_max * 0.25f, e->id);
+        event_near(w, e, EV_BLAST, 230, 0, e->id, wire_point(e->x, e->z), 500);
     }
     if (e->health <= 0)
     {
@@ -354,6 +366,7 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_hero.h"
 #include "sim_lampling.h"
 #include "sim_fish.h"
+#include "sim_spark.h"
 #include "sim_descent.h"
 #include "sim_tide.h"
 #include "sim_company.h"

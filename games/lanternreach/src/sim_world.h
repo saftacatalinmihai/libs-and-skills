@@ -255,7 +255,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     if (e->space)
     {
         const Place *place = &w->places[e->space];
-        f->dig_seed = place->seed; f->descent = place->descent; f->depth = place->depth; memcpy(f->omens, place->omens, 3);
+        f->dig_seed = place->seed; f->descent = place->descent; f->depth = place->depth; memcpy(f->omens, place->omens, 3); memcpy(f->sparks, p->sparks, sizeof f->sparks); memcpy(f->spark_offer, p->spark_offer, sizeof f->spark_offer); f->spark_waiting = p->spark_waiting;
         f->foes_left = (U8)minu(place->foes, 255); f->leaders_left = (U8)place->leaders; f->dig_done = place->done;
         f->descent_seconds = (U16)place->seconds; f->descent_par = (U16)place->par;
     }

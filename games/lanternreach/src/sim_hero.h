@@ -87,6 +87,11 @@ static void hero_stats(World *w, Player *p)
         const U8 *g = p->hero.glow; e->might *= 1 + GLOW_WORTH[STAT_MIGHT] * g[STAT_MIGHT]; e->crit += GLOW_WORTH[STAT_CRIT] * g[STAT_CRIT]; e->haste += GLOW_WORTH[STAT_HASTE] * g[STAT_HASTE];
         e->ward += GLOW_WORTH[STAT_WARD] * g[STAT_WARD]; e->leech += GLOW_WORTH[STAT_LEECH] * g[STAT_LEECH];
     }
+    if (e->space)
+    {   /* what was picked up on the way down */
+        F32 more = 1 + 0.15f * p->sparks[SPARK_WOOL]; e->health_max = floorf(e->health_max * more); e->health = minf(e->health_max, before * e->health_max);
+        e->haste += 0.12f * p->sparks[SPARK_HANDS]; e->crit += 0.08f * p->sparks[SPARK_EYE]; e->leech += 0.04f * p->sparks[SPARK_THIRST];
+    }
     e->level = p->hero.level;
     if (e->side) watch_stats(e);
     p->stat[0] = e->might; p->stat[1] = e->health_max; p->stat[2] = e->crit; p->stat[3] = e->haste; p->stat[4] = e->ward; p->stat[5] = e->leech;
@@ -362,6 +367,7 @@ static void mob_die(World *w, Entity *e, Entity *killer)
     }
     for (i = 0; i < n; i++) if (near[i]->player && near[i]->tapped) { near[i]->tapped = 0; hero_reward_kill(w, player_of(w, near[i]), e, world_foe ? 1u : minu(sharers, 4)); }
     if (e->space) descent_foe_died(w, e);
+    { Entity *by = killer && killer->minion ? NULL : killer; Player *q = by ? player_of(w, by) : NULL; if (q && !(e->flags & 2)) spark_felled(w, q, by, e); }
     if (MOBS[e->type].flags & MF_WORLD) for (i = 0; i < ZONE_COUNT; i++) if (w->terrors[i] == e->id) { w->terrors[i] = 0; w->terror_wait[i] = rng_range(&w->rng, 300, 540); }
 }
 
@@ -384,6 +390,7 @@ static void hero_kindle_hit(World *w, Player *p, Entity *self, Entity *foe, F32 
 {
     Entity *near[12];
     U32 n, i;
+    if (p->sparks[SPARK_COLD] && rng01(&w->rng) < 0.25f) aura_put(w, foe, AURA_SLOW, 3, 0, self->id);
     if (p->kindle_bits >> KINDLE_FIFTH & 1u) if (++p->fifth % 5u == 0)
     {
         n = world_near(w, foe->space, foe->x, foe->z, 5, FIGHTERS, near, 12);
@@ -411,6 +418,7 @@ static void hero_place(World *w, Player *p, U32 space, F32 x, F32 z)
     Space s = space_of(w, space);
     if (!e) return;
     if (!space && e->side) { e->side = 0; hero_stats(w, p); }
+    if (space != e->space) spark_clear(w, p);
     space_push_out(&s, &x, &z, BODY_RADIUS);
     e->space = (U16)space; e->x = x; e->z = z; e->y = space_height(&s, x, z);
     motion_init(&p->motion, x, e->y, z);
@@ -731,6 +739,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
             p->hero.talents[a->a] = (U8)(a->b + 1u); hero_stats(w, p); p->dirty = 1; note(p, NOTE_LEARNED, 0);
         }
         break;
+    case ACT_SPARK: spark_take(w, p, e, a->a); break;
     case ACT_GLOW:
     {   /* a: a statistic, or anything else to take every step back */
         U32 i, spent = 0;
@@ -877,7 +886,7 @@ static void hero_tick(World *w, U32 index)
     for (i = 0; i < ABILITY_SLOTS; i++) p->cooldown[i] = maxf(0, p->cooldown[i] - rate);
 
     /* feet: one order a tick, two when some arrived late; never more than time allows */
-    p->speed = RUN_SPEED * entity_speed_factor(e) * (e->state & ES_RIDE ? 1.85f : 1.0f);
+    p->speed = RUN_SPEED * entity_speed_factor(e) * (e->state & ES_RIDE ? 1.85f : 1.0f) * (1 + 0.1f * p->sparks[SPARK_STRIDE]);
     if (!e->alive || (e->side && w->places[e->space].watch.begin > 0)) p->speed = 0;
     if (p->cast_time > 0) p->speed *= 0.35f;
     p->move_credit = minu(p->move_credit + 1u, 8);
@@ -892,7 +901,7 @@ static void hero_tick(World *w, U32 index)
         if (e->state & ES_RIDE) in.buttons &= (U8)~MOVE_ROLL;
         { U8 rolling = p->motion.rolling; motion_step(&s, &p->motion, in, p->speed);
           if (p->motion.rolling && !rolling) { p->cast_time = 0;
-            if ((p->kindle_bits >> KINDLE_TRAIL & 1u) || talent_taken(p, TALENT_ROLL_FIRE, 255)) patch_make(w, e, e->x, e->z, 2.4f, 4, e->might * 0.45f, 1); } }
+            if ((p->kindle_bits >> KINDLE_TRAIL & 1u) || talent_taken(p, TALENT_ROLL_FIRE, 255) || p->sparks[SPARK_ROLLING]) patch_make(w, e, e->x, e->z, 2.4f, 4, e->might * (0.45f + 0.35f * p->sparks[SPARK_ROLLING]), 1); } }
         e->face = (F32)in.face * (TAU_F / 256.0f);
         e->x = p->motion.x; e->y = p->motion.y; e->z = p->motion.z;
         p->idle = in.buttons ? 0 : p->idle + TICK_DT;
@@ -921,6 +930,14 @@ static void hero_tick(World *w, U32 index)
         p->orbit_wait = 1.5f;
         if (t && hostile(w, e, t) && t->space == e->space && dist2(t->x, t->z, e->x, e->z) < 20 * 20)
         { event_near(w, e, EV_BOLT, 230, 0, e->id, t->id, 300); harm(w, e, t, e->might * 0.4f, 255, HF_NO_PROC, 0.3f); }
+    }
+
+    if (p->sparks[SPARK_SUN] && e->combat > 0 && (p->sun_wait -= TICK_DT) <= 0)
+    {
+        Entity *t = entity_at(w, p->target);
+        p->sun_wait = 1.5f;
+        if (t && hostile(w, e, t) && t->space == e->space && dist2(t->x, t->z, e->x, e->z) < 20 * 20)
+        { event_near(w, e, EV_BOLT, 230, 0, e->id, t->id, 300); harm(w, e, t, e->might * 0.4f * p->sparks[SPARK_SUN], 255, HF_NO_PROC, 0.3f); }
     }
 
     /* once a second: where are we? */

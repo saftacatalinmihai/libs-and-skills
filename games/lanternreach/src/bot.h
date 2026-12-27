@@ -142,6 +142,7 @@ static void bot_think(Bot *b, const WireFrame *f)
     if (!f->self) goto send;
     if (f->self_state & ES_DEAD) { if (b->tick % 40u == 0) bot_order(b, ACT_RELEASE, 0, 0); goto send; }
 
+    if (f->spark_waiting && f->spark_offer[0] && b->tick % 45u == 0) bot_order(b, ACT_SPARK, hash2(b->state, b->tick) % SPARK_CHOICES, 0);
     /* once in a while: better gear, talents */
     if (b->tick % 150u == 0)
     {

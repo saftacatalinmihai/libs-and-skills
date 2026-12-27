@@ -66,6 +66,17 @@ int main(void)
       EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
       act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
       hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
+    /* sparks: one at the start, three different ones to choose from, stronger while below, gone above */
+    { Entity *e = entity_at(&w, p[1].entity); F32 life, more; U32 i, k; const PersonInfo *who = NULL; const Party *t;
+      for (i = 0; i < PERSON_COUNT; i++) if (PEOPLE[i].flags & NF_DESCENT) { who = &PEOPLE[i]; break; }
+      e->combat = 0; if (p[1].party) act(1, ACT_LEAVE, 0, 0); t = party_of(&w, &p[1]); EXPECT(!t); p[1].hero.level = 20; hero_stats(&w, &p[1]); hero_place(&w, &p[1], 0, PLACES[who->place].x + who->dx + 2, PLACES[who->place].z + who->dz + 2); ticks(1);
+      act(1, ACT_SPARK, 0, 0); EXPECT(!p[1].sparks_taken);
+      act(1, ACT_DESCEND, 0, 1); EXPECT(e->space && p[1].spark_waiting == 1); life = e->health_max;
+      for (i = 0; i < 3; i++) { EXPECT(p[1].spark_offer[i] && p[1].spark_offer[i] <= SPARK_COUNT); for (k = 0; k < i; k++) EXPECT(p[1].spark_offer[i] != p[1].spark_offer[k]); }
+      act(1, ACT_SPARK, 3, 0); EXPECT(p[1].spark_waiting == 1); k = p[1].spark_offer[1] - 1u; act(1, ACT_SPARK, 1, 0); EXPECT(!p[1].spark_waiting && p[1].sparks[k] == 1 && !p[1].spark_offer[0]); act(1, ACT_SPARK, 1, 0); EXPECT(p[1].sparks_taken == 1);
+      for (i = 0; i < 60; i++) { spark_give(&w, &p[1], e->space); for (k = 0; k < 3 && !p[1].spark_offer[k]; k++) { } if (k < 3) spark_take(&w, &p[1], e, (k + i) % 3u); } for (i = 0; i < SPARK_COUNT; i++) EXPECT(p[1].sparks[i] <= SPARKS[i].most);
+      EXPECT(p[1].sparks[SPARK_BREATH]); more = e->health_max; EXPECT(more > life * 1.2f); e->shield = 0; k = p[1].sparks[SPARK_BREATH]; harm(&w, NULL, e, 1e6f, 255, 0, 0); EXPECT(e->alive && e->health > 0 && p[1].sparks[SPARK_BREATH] == k - 1u);
+      act(1, ACT_EXIT, 0, 0); EXPECT(!e->space && !p[1].sparks[SPARK_WOOL] && !p[1].spark_waiting && fabsf(e->health_max - life) < 1); }
     /* showers come and go by themselves, stop for the fog, and hurry the fish */
     { U32 i, wet = 0, turns = 0; U8 was = w.raining; F32 dry = 0, soon = 0; U8 tide = w.tide; w.tide = TIDE_CALM;
       for (i = 0; i < 30u * 60u * 60u; i++) { rain_tick(&w); EXPECT(w.rain >= 0 && w.rain <= 1); wet += w.rain > 0.5f; turns += was != w.raining; was = w.raining; }

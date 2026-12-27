@@ -42,7 +42,7 @@ static void descent_fill(World *w, U32 space)
             if (k == 0 && (i & 1u)) { e->flags |= 1; e->health = e->health_max *= 2.0f; e->might *= 1.2f; e->size *= 1.25f; }
         }
     }
-    p->leaders = leaders;
+    p->leaders = leaders; p->foes_first = p->foes;
 }
 
 static void party_remove(World *w, Entity *e);      /* sim_company.h */
@@ -106,6 +106,7 @@ static void descend_begin(World *w, Player *p, Entity *e, U32 descent, U32 depth
     }
     place->par = (320 + 10.0f * (F32)depth) * (descent == 3u ? 1.35f : descent == 2u ? 1.15f : 1.0f);
     descent_fill(w, space);
+    spark_everyone(w, space);
 }
 
 static void record_add(WireRecord *table, const Player *p, const Place *place)
@@ -134,6 +135,9 @@ static void descent_foe_died(World *w, Entity *e)
     U32 i, people = 0;
     if (MOBS[e->type].flags & MF_BOSS) { if (p->leaders) p->leaders--; }
     else if (!(e->flags & 2) && p->foes) p->foes--;
+    /* a spark at each quarter of the way, and one for a leader */
+    if (MOBS[e->type].flags & MF_BOSS) { if (e->id != p->end_boss) spark_everyone(w, e->space); }
+    else if (p->offered < 3u && p->foes_first && (p->foes_first - p->foes) * 4u >= p->foes_first * (p->offered + 1u)) { p->offered++; spark_everyone(w, e->space); }
     if (place_has_omen(w, e->space, OMEN_SPLIT) && !(e->flags & 2) && !(MOBS[e->type].flags & MF_BOSS) && rng01(&w->rng) < 0.35f)
         for (i = 0; i < 2u; i++)
         {

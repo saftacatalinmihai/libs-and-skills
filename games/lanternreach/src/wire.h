@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c520010u
+#define LR_SCHEMA     0x4c520011u
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -16,7 +16,7 @@ enum {
     ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
     ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
     ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL,
-    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_COUNT
+    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COOK, ACT_GLOW, ACT_SPARK, ACT_COUNT
 };
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
 enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND };       /* SAY_FOUND: the name of a new lodge */
@@ -140,6 +140,7 @@ typedef struct {
     U32 space, dig_seed;
     U8  descent, depth, omens[3], foes_left, leaders_left, dig_done;
     U16 descent_seconds, descent_par;
+    U8  sparks[SPARK_COUNT], spark_offer[SPARK_CHOICES], spark_waiting;     /* how many of each; what lies ready, + 1 */
     WireWatch watch;                /* the long watch */
     /* company */
     WireMate mates[PARTY_MAX - 1u];
@@ -165,6 +166,7 @@ typedef struct {
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */
+    U8  align_pad[13];
     U8  rain;                       /* 0..255: how hard it rains; the salt stays dry */
     WireBody bodies[BODY_MAX];
     WireTraits traits[BODY_MAX];

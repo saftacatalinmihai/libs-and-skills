@@ -236,6 +236,11 @@ static void hud_map(App *a)
         F32 x = edge - 178; const char *t; U32 left = f->descent_par > f->descent_seconds ? f->descent_par - f->descent_seconds : 0; box_round(u, x - 10, y, 178, f->dig_done ? 30 : 62, 7, rgba(24, 19, 32, 0.7f));
         if (f->dig_done) text_shadow(u, FONT_BOLD, x, y + 6, GOOD, "Done. Find the stair"); else { text_shadow(u, FONT_BOLD, x, y + 4, PAPER, TextFormat("Leaders left: %u", f->leaders_left)); text_shadow(u, FONT_TEXT, x, y + 21, FAINT, TextFormat("Foes left: %u", f->foes_left)); t = left ? TextFormat("Swift reward: %s", clock_text(left)) : "Swift reward: too late"; text_shadow(u, FONT_TEXT, x, y + 38, left > 60 ? EMBER : left ? BAD : FAINT, t); } y += f->dig_done ? 36 : 68;
         for (i = 0; i < 3u; i++) if (f->omens[i]) { const OmenInfo *o = &OMENS[f->omens[i] - 1u]; F32 h; h = 21 + text_wrap(u, FONT_SMALL, 0, 0, 160, rgba(0, 0, 0, 0), o->text); box_round(u, x - 10, y, 178, h, 7, rgba(44, 22, 40, 0.72f)); text_shadow(u, FONT_BOLD, x, y + 2, rgba(236, 150, 200, 1), o->name); text_wrap(u, FONT_SMALL, x, y + 18, 160, FAINT, o->text); y += h + 4; }
+        for (i = 0, shown = 0; i < SPARK_COUNT; i++) if (f->sparks[i])
+        {   /* the sparks one carries */
+            F32 px = x - 10 + (F32)(shown % 6u) * 30, py = y + 2 + (F32)(shown / 6u) * 30; icon_draw(u, ICON_SPARK + i, px, py, 25, 1, 1); slot_frame(u, px, py, 25, rgba(255, 190, 90, 0.9f)); if (f->sparks[i] > 1u) text_shadow(u, FONT_BOLD, px + 16, py + 10, PAPER, TextFormat("%u", f->sparks[i]));
+            if (inside(u, px, py, 25, 25)) tip_set(u, px, py, SPARKS[i].name, NULL, SPARKS[i].text); shown++;
+        }
         return;
     }
     for (i = 0; i < QUEST_SLOTS && shown < (a->touch ? 2u : 5u); i++) if (f->quests[i].id)
@@ -353,8 +358,32 @@ static void play_fingers(App *a)
     }
 }
 
+/* Three sparks to choose from. They wait quietly until the fight is over. */
+static void hud_sparks(App *a)
+{
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i; F32 w = a->touch ? 168 : 192, h = 74, x, y = a->touch ? 104 : u->h - (a->near_id ? 262 : 192); static const char *const KEY[SPARK_CHOICES] = { "Z", "X", "C" };
+    a->spark_wait = maxf(0, a->spark_wait - a->dt);
+    if (f->spark_waiting > a->spark_seen) sound_play(&a->sound, S_CHIME, 0.7f, 0);
+    a->spark_seen = f->spark_waiting; a->spark_open = 0;
+    if (!f->spark_waiting || !f->space || f->self_state & ES_DEAD || a->panel) return;
+    if (f->self_state & ES_FIGHT)
+    {
+        const char *t = f->spark_waiting > 1u ? TextFormat("%u sparks wait for the end of the fight", f->spark_waiting) : "A spark waits for the end of the fight"; w = text_width(u, FONT_BOLD, t) + 24; x = u->w / 2 - w / 2; y = a->touch ? 104 : u->h - 206;
+        box_round(u, x, y, w, 24, 7, rgba(24, 19, 32, 0.75f)); text_mid(u, FONT_BOLD, u->w / 2, y + 3, EMBER, t); return;
+    }
+    a->spark_open = 1; x = u->w / 2 - (w * 3 + 20) / 2; text_mid(u, FONT_LARGE, u->w / 2, y - 24, EMBER, f->spark_waiting > 1u ? TextFormat("Pick a spark (%u)", f->spark_waiting) : "Pick a spark");
+    for (i = 0; i < SPARK_CHOICES; i++, x += w + 10) if (f->spark_offer[i])
+    {
+        U32 s = (f->spark_offer[i] - 1u) % SPARK_COUNT; int over = inside(u, x, y, w, h); F32 dim = a->spark_wait > 0 ? 0.5f : 1;
+        box_round(u, x - 2, y - 1, w + 4, h + 5, 10, rgba(0, 0, 0, 0.3f)); box_round(u, x, y, w, h, 8, over ? rgba(78, 54, 58, 0.97f) : rgba(31, 26, 42, 0.95f)); box_line(u, x + 1, y + 1, w - 2, h - 2, 7, 1.3f, over ? EMBER : BRASS);
+        icon_draw(u, ICON_SPARK + s, x + 9, y + 9, 34, dim, 1); slot_frame(u, x + 9, y + 9, 34, rgba(255, 190, 90, 0.9f)); text_shadow(u, FONT_BOLD, x + 52, y + 8, EMBER, SPARKS[s].name); text_wrap(u, FONT_SMALL, x + 52, y + 27, w - 60, PAPER, SPARKS[s].text);
+        if (f->sparks[s]) text_shadow(u, FONT_SMALL, x + 10, y + 52, FAINT, TextFormat("have %u", f->sparks[s])); if (!a->touch) { box_round(u, x + w - 24, y - 8, 20, 20, 5, rgba(238, 226, 204, 1)); text_mid(u, FONT_BOLD, x + w - 14, y - 6, INK, KEY[i]); }
+        if (over) { u->taken = 1; if (u->pressed) play_spark(a, i); }
+    }
+}
+
 static void hud_draw(App *a)
 {
     if (a->space) dig_look(a);
-    hud_heads(a); hud_self(a); hud_target(a); hud_map(a); if (a->touch) hud_pads(a); else hud_bar(a); hud_buttons(a); hud_cast(a); hud_chat(a); hud_hint(a); hud_middle(a);
+    hud_heads(a); hud_self(a); hud_target(a); hud_map(a); if (a->touch) hud_pads(a); else hud_bar(a); hud_buttons(a); hud_cast(a); hud_chat(a); hud_hint(a); hud_sparks(a); hud_middle(a);
 }

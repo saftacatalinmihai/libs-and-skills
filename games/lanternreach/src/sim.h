@@ -96,6 +96,7 @@ typedef struct {
     U32 helper;                         /* played by the game itself, travellers.h */
     F32 stat[STAT_COUNT], visit; U32 slept;     /* seconds since arriving, and what the time away was worth, in hundredths of a level */
     U32 kindle_bits;
+    U8  sparks[SPARK_COUNT], spark_offer[SPARK_CHOICES], spark_waiting; U32 sparks_taken, spark_kills; F32 sun_wait;     /* sim_spark.h */
     U32 party;                          /* index + 1 */
     U32 invite_from; U8 invite_kind; F32 invite_time;
     U32 duel;                           /* the other player's entity */
@@ -122,7 +123,7 @@ typedef struct {
     Dig dig;
     F32 seconds, par, empty;
     U32 foes, leaders, end_boss;
-    U8  hit_mask, sealed, daily;
+    U8  hit_mask, sealed, daily, offered; U32 foes_first;
     Watch watch;
 } Place;                                /* one running descent */
 

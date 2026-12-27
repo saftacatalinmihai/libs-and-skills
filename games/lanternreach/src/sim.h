@@ -87,6 +87,7 @@ typedef struct {
     U32 charges, target;
     F32 cooldown[ABILITY_SLOTS], wait_all, cast_time, cast_total, fish_time, fish_x, fish_z, tonic_wait, stubborn_wait, orbit_wait, say_wait;
     U32 fish_state;
+    U32 seek, seek_depth, seek_near; F32 seek_time;     /* sim_seek.h; seek: descent + 1 */
     F32 watch_wait; U32 fight_kills, fight_deaths;     /* sim_watch.h; watch_wait 0: not waiting */
     U32 cast_ability, cast_target; F32 cast_x, cast_z;
     U32 fifth, seen_zone;
@@ -106,7 +107,7 @@ typedef struct {
     F32 idle;
 } Player;
 
-typedef struct { U32 members[PARTY_MAX]; U32 leader; } Party;   /* entity ids */
+typedef struct { U32 members[PARTY_MAX]; U32 leader, strangers; } Party;   /* entity ids; strangers: put together by sim_seek.h */
 typedef struct { U32 entity, owner; F32 wait_all, goal_wait, dodge; U8 class_id, goal; F32 cooldown[ABILITY_SLOTS]; } Companion;
 #define COMPANION_MAX 512u
 
@@ -124,7 +125,7 @@ typedef struct {
 
 typedef struct { F32 x, z; U8 kind, type, zone, level; F32 wait; U32 entity; } Spawn;
 typedef struct { F32 time; U32 source, target; U8 ability, flags; U16 charges; F32 power, x, z; } Pending;
-typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage, depth_health, depth_damage; U32 companions; F32 watch_wait; } Rules;
+typedef struct { F32 hush_every, hush_length, day_length, xp_rate, loot_rate, foe_health, foe_damage, depth_health, depth_damage; U32 companions; F32 watch_wait, seek_wait; } Rules;
 
 typedef struct World {
     Island island;

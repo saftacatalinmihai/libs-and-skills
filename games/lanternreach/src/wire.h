@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c52000bu
+#define LR_SCHEMA     0x4c52000cu
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -16,7 +16,7 @@ enum {
     ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
     ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
     ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL,
-    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_COUNT
+    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_SEEK, ACT_COUNT
 };
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
 enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND };       /* SAY_FOUND: the name of a new lodge */
@@ -74,7 +74,7 @@ enum {
     NOTE_TIDE_SOON, NOTE_TIDE_NOW, NOTE_TIDE_HELD, NOTE_TIDE_LOST, NOTE_TIDE_OVER, NOTE_TERROR, NOTE_PARTY_FULL, NOTE_INVITED, NOTE_JOINED,
     NOTE_LEFT, NOTE_IN_FIGHT, NOTE_DESCENT_DONE, NOTE_DESCENT_LATE, NOTE_LEADER_ONLY, NOTE_LEARNED, NOTE_LAMP, NOTE_ZONE, NOTE_NO_GLIM,
     NOTE_SEALED, NOTE_NO_SIGHT, NOTE_DUEL, NOTE_DUEL_WON, NOTE_STRONGER, NOTE_FACING, NOTE_NO_STAG, NOTE_NEW_DEPTH,
-    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_COUNT
+    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_SEEK, NOTE_COUNT
 };
 typedef struct { U8 kind, a; U16 flags; U32 source, target; S32 value; } WireEvent;
 CHECK_SIZE(wire_event_is_a_block, sizeof(WireEvent) == 16);
@@ -144,7 +144,7 @@ typedef struct {
     /* company */
     WireMate mates[PARTY_MAX - 1u];
     char invite[NAME_MAX_LR];
-    U32 invite_from; U8 invite_kind, is_leader, fish_state, reserved0;
+    U32 invite_from; U8 invite_kind, is_leader, fish_state, seek, seek_depth, seek_near, seek_seconds, reserved0;
     WireTrade trade;
     WireLodge lodge;
     /* the dark of the day: the same for everybody */
@@ -163,7 +163,7 @@ typedef struct {
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */
-    U8 align_pad[5];
+    U8 align_pad[1];
     WireBody bodies[BODY_MAX];
     WireTraits traits[BODY_MAX];
 } WireFrame;

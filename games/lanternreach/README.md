@@ -44,7 +44,8 @@ plain file server, on phones too, and keeps heroes in the browser.
 - **The Hush**: every ten minutes or so fog comes in from the sea. Beacons that stay lit make their whole
   land give more experience, so strangers have a reason to stand together.
 - **Four descents**, dug anew each time, with depths up to 60, eight omens that bend the rules, a
-  swift reward and a table of records. Hired companions fill a company that is short of people.
+  swift reward and a table of records. Go with friends, with hired companions,
+  or ask for strangers from anywhere: whoever wants the same descent is put together.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
 - **Lamplings**: eighteen small creatures with a light of their own, each found by doing one thing often enough.

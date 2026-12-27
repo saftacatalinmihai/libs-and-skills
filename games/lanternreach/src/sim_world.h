@@ -79,7 +79,7 @@ void world_tick(World *w)
     spawns_tick(w);
     tide_tick(w);
     if (w->online) terrors_tick(w);
-    places_tick(w); watches_tick(w);
+    places_tick(w); watches_tick(w); seek_tick(w);
     for (i = 0; i < w->player_limit; i++) if (w->players[i].entity) hero_tick(w, i);
     pending_tick(w);
     count = w->live_count;
@@ -236,6 +236,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     f->health = (U32)ceilf(e->health); f->health_max = (U32)e->health_max; f->shield = (U32)e->shield; f->gold = h->gold;
     f->xp = h->xp; f->xp_next = level_xp(h->level); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
     for (i = 0; i < TALENT_ROWS; i++) f->talents[i] = h->talents[i];
+    f->seek = (U8)p->seek; f->seek_depth = (U8)p->seek_depth; f->seek_near = (U8)p->seek_near; f->seek_seconds = (U8)minf(p->seek_time, 255);
     f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best); f->lamplings = h->lamplings; f->lampling = h->lampling; memcpy(f->lampling_tries, h->lampling_tries, sizeof f->lampling_tries);
     f->rides = h->rides; for (i = 0; i < 4u; i++) f->look[i] = h->look[i];
     f->home = h->home; f->tonic_wait = (U16)(p->tonic_wait * 10); f->kills_shown = (U16)h->kills;

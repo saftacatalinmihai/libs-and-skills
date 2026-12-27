@@ -34,7 +34,16 @@ static void watch_bar(App *a)
     F32 w = a->touch ? 300 : 380, x = u->w / 2 - w / 2, y = a->touch ? 52 : 72, half = w / 2 - 52;
     U32 i;
     if (!m->side)
-    {   /* waiting for one */
+    {   /* waiting for one, or for company on the way down */
+        const WireFrame *f = &a->frame;
+        if (f->seek)
+        {
+            w = 344; x = u->w / 2 - w / 2;
+            box_round(u, x, y, w, 34, 8, rgba(24, 19, 32, 0.88f)); box_line(u, x, y, w, 34, 8, 1.2f, BRASS);
+            text_shadow(u, FONT_BOLD, x + 14, y + 8, PAPER, TextFormat("%s, depth %u: %u of %u. %s", DESCENTS[(f->seek - 1u) % DESCENT_COUNT].name, f->seek_depth, maxu(1, f->seek_near), PARTY_MAX, clock_text(f->seek_seconds)));
+            if (close_button(u, x + w - 31, y + 4)) play_order(a, ACT_SEEK, 0, 0);
+            y += 40;
+        }
         if (!m->waiting) return;
         w = 236; x = u->w / 2 - w / 2;
         box_round(u, x, y, w, 34, 8, rgba(24, 19, 32, 0.88f)); box_line(u, x, y, w, 34, 8, 1.2f, BRASS);

@@ -74,6 +74,18 @@ int main(void)
       act(0, ACT_LAMPLING, 0xffffffffu, 0); EXPECT(q->hero.lampling == LAMPLING_CRAB + 1u); world_frame(&w, 0, &f); EXPECT(f.lampling == LAMPLING_CRAB + 1u && f.lamplings == q->hero.lamplings);
       for (i = 0; i < BODY_MAX && f.bodies[i].id != f.self; i++) { } EXPECT(i < BODY_MAX && f.traits[i].lampling == LAMPLING_CRAB + 1u);
       act(0, ACT_LAMPLING, 0, 0); EXPECT(!q->hero.lampling); }
+    /* going down with strangers: put together from anywhere, hired hands for the rest, and everybody back where they were */
+    { Entity *e[4]; U32 k, hired = 0; F32 bx; Party *t;
+      for (k = 0; k < 4u; k++) { act(k, ACT_EXIT, 0, 0); act(k, ACT_LEAVE, 0, 0); p[k].hero.level = 10; hero_place(&w, &p[k], 0, 330.0f + 70.0f * (F32)k, 1150); e[k] = entity_at(&w, p[k].entity); e[k]->combat = 0; EXPECT(!e[k]->space && !p[k].party); }
+      act(0, ACT_SEEK, DESCENT_LANTERN + 1u, 1); EXPECT(!p[0].seek);                      /* too deep for level 10 */
+      act(0, ACT_SEEK, DESCENT_CHOIR + 1u, 200); EXPECT(p[0].seek && p[0].seek_depth == p[0].hero.best_depth[DESCENT_CHOIR] + 1u); act(0, ACT_SEEK, 0, 0); EXPECT(!p[0].seek);
+      act(1, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(60); act(0, ACT_SEEK, DESCENT_CHOIR + 1u, 1); act(2, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(30); EXPECT(!e[1]->space && p[1].seek_near == 3);
+      w.rules.seek_wait = 3; bx = e[2]->x; for (k = 0; k < 90u && !e[1]->space; k++) ticks(1);
+      EXPECT(e[1]->space && e[0]->space == e[1]->space && e[2]->space == e[1]->space && !e[3]->space); t = party_of(&w, &p[1]); EXPECT(t && t->leader == e[1]->id && t->strangers && party_count(t) == 4 && !p[0].seek && !p[1].seek && !p[2].seek);
+      for (k = 0; k < PARTY_MAX; k++) { Entity *m = entity_at(&w, t->members[k]); EXPECT(m && m->space == e[1]->space); hired += m->minion != 0; } EXPECT(hired == 1);
+      act(2, ACT_EXIT, 0, 0); EXPECT(!e[2]->space && !p[2].party && fabsf(e[2]->x - bx) < 1 && party_count(t) == 3);
+      act(1, ACT_EXIT, 0, 0); EXPECT(!p[1].party); act(0, ACT_EXIT, 0, 0); EXPECT(!p[0].party && !e[0]->space); ticks(60);
+      act(3, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(120); EXPECT(e[3]->space && party_count(party_of(&w, &p[3])) == 4); act(3, ACT_EXIT, 0, 0); ticks(60); }
     printf("lodge: all fine\n");
     return 0;
 }

@@ -72,6 +72,7 @@ static void notice(App *a, U32 what, S32 v)
         U32 kind = (U32)v & 255u, grams = ((U32)v >> 8) * 10u; const GoodsInfo *g = goods_find(ITEM_FISH + kind - 1u); sound_play(&a->sound, S_SPLASH, 0.5f, 0); if (!kind || !g) { s = S_TAKE; c = C_BLUE; t = "Not a fish, but not nothing"; break; }
         s = kind % 2u ? S_TAKE : S_RARE; c = kind % 2u ? C_BLUE : C_GOLD; t = TextFormat(grams / 10u >= a->frame.fish_best[kind - 1u] ? "%s, %.1f kg. Your heaviest" : "%s, %.1f kg", g->name, (F32)grams / 1000); break;
     }
+    case NOTE_SEEK: s = S_CLICK; c = v ? C_GOLD : c; t = v ? TextFormat("%s: asking around. Go on with what you do", DESCENTS[((U32)v - 1u) % DESCENT_COUNT].name) : "You no longer ask for company"; break;
     case NOTE_LAMPLING: { const LamplingInfo *l = &LAMPLINGS[((U32)v - 1u) % LAMPLING_COUNT]; big_show(a, C_GOLD, l->name, "A lampling has taken to you. P shows them all"); chat_add(a, "", C_GOLD, TextFormat("%s follows you now", l->name)); sound_play(&a->sound, S_RARE, 0.9f, 0); return; }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
     default: return;

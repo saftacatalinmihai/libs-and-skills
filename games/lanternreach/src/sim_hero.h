@@ -523,6 +523,7 @@ static void hero_use(World *w, Player *p, Entity *e, U32 slot)
 static void descend_leave(World *w, Player *p, Entity *e);
 static void fish_order(World *w, Player *p, Entity *e);
 static void fish_tick(World *w, Player *p, Entity *e);
+static void seek_order(World *w, Player *p, Entity *e, U32 want, U32 depth);
 static void hero_interact(World *w, Player *p, Entity *e, U32 id)
 {
     Entity *o = entity_at(w, id);
@@ -737,6 +738,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
     case ACT_EXIT: descend_leave(w, p, e); break;
     case ACT_WATCH: watch_order(w, p, e, a->a); break;
     case ACT_FISH: fish_order(w, p, e); break;
+    case ACT_SEEK: seek_order(w, p, e, a->a, a->b); break;
     case ACT_LAMPLING: lampling_order(p, a->a); break;
     case ACT_DAILY: descend_order(w, p, e, DESCENT_COUNT, 0); break;
     case ACT_OFFER: case ACT_OFFER_GOLD: case ACT_AGREE: case ACT_TRADE_END: case ACT_LODGE_LEAVE: lodge_order(w, p, a); break;

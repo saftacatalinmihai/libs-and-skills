@@ -151,6 +151,11 @@ static void bot_think(Bot *b, const WireFrame *f)
 
     if (f->invite_from) { if (++b->friend_wait > 24u) { b->friend_wait = 0; if (!f->invite_kind) b->friend_id = f->invite_from; bot_order(b, ACT_ACCEPT, 0, 0); } } else b->friend_wait = 0;
     if (f->trade.who[0]) { bot_trade(b, f); if (!(f->self_state & ES_FIGHT)) goto send; }
+    if (!f->is_leader && !f->invite_from)
+    {   /* put together with strangers: any of them will do */
+        for (i = 0; i < PARTY_MAX - 1u && f->mates[i].id != b->friend_id; i++) { }
+        if (i == PARTY_MAX - 1u) for (i = 0; i < PARTY_MAX - 1u; i++) if (f->mates[i].id && !(f->mates[i].flags & TF_COMPANION)) { b->friend_id = f->mates[i].id; break; }
+    }
     friend_far = bot_follow(b, f, x, z, &go_x, &go_z, &helped, &lost);
     if (lost && f->space && b->tick % 40u == 0) bot_order(b, ACT_EXIT, 0, 0);
     /* what to do: a friend's plans, then the beacon when the fog is in, then errands */

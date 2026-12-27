@@ -19,7 +19,7 @@ static Party *party_start(World *w, Player *p, Entity *e)
     for (i = 0; i < PLAYER_MAX; i++) if (!party_count(&w->parties[i]))
     {
         for (k = 0; k < PARTY_MAX; k++) w->parties[i].members[k] = 0;
-        w->parties[i].members[0] = e->id; w->parties[i].leader = e->id; p->party = i + 1u;
+        w->parties[i].members[0] = e->id; w->parties[i].leader = e->id; w->parties[i].strangers = 0; p->party = i + 1u;
         return &w->parties[i];
     }
     return NULL;

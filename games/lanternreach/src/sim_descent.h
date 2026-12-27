@@ -45,12 +45,11 @@ static void descent_fill(World *w, U32 space)
     p->leaders = leaders;
 }
 
+static void party_remove(World *w, Entity *e);      /* sim_company.h */
+static void descend_begin(World *w, Player *p, Entity *e, U32 descent, U32 depth, int daily, int from_anywhere);
 static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth)
 {
     Party *party = party_of(w, p);
-    U32 space, i, members[PARTY_MAX] = { 0 }, count = 0, seed;
-    Place *place;
-    const Room *entry;
     int daily = descent == DESCENT_COUNT;       /* the dark of the day, sim_lodge.h */
     if (descent > DESCENT_COUNT || e->space || !hero_near_person(w, e, NF_DESCENT)) return;
     if (daily && p->hero.level < DAILY_LEVEL) { note(p, NOTE_LEVEL, DAILY_LEVEL); return; }
@@ -61,6 +60,15 @@ static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth
     if (depth > p->hero.best_depth[descent] + 1u) depth = p->hero.best_depth[descent] + 1u;
     if (depth > 60u) depth = 60;
     if (daily) depth = DAILY_DEPTH;
+    descend_begin(w, p, e, descent, depth, daily, 0);
+}
+/* Digs a place and takes the company there: those who stand near, or all of them wherever they are. */
+static void descend_begin(World *w, Player *p, Entity *e, U32 descent, U32 depth, int daily, int from_anywhere)
+{
+    Party *party = party_of(w, p);
+    U32 space, i, members[PARTY_MAX] = { 0 }, count = 0, seed;
+    Place *place;
+    const Room *entry;
     if (party) { for (i = 0; i < PARTY_MAX; i++) if (party->members[i]) members[count++] = party->members[i]; }
     else members[count++] = e->id;
     for (space = 1; space < SPACE_MAX; space++) if (!w->places[space].used) break;
@@ -85,12 +93,12 @@ static void descend_order(World *w, Player *p, Entity *e, U32 descent, U32 depth
         Entity *m = entity_at(w, members[i]);
         Player *q = m ? player_of(w, m) : NULL;
         F32 a = (F32)i * 1.6f;
-        if (!m || m->space || (!m->minion && dist2(m->x, m->z, e->x, e->z) > 60 * 60)) continue;
+        if (!m || m->space || (!m->minion && !from_anywhere && dist2(m->x, m->z, e->x, e->z) > 60 * 60)) continue;
         if (!m->alive) { if (!m->minion) continue; m->alive = 1; m->health = m->health_max; m->state = 0; }
         place->size++;
         if (q)
         {
-            q->return_x = m->x; q->return_z = m->z; q->untouched = 1;
+            q->seek = 0; q->return_x = m->x; q->return_z = m->z; q->untouched = 1;
             hero_place(w, q, space, room_x(entry) + turn_sin(a), room_z(entry) + turn_cos(a));
             m->state &= (U8)~ES_RIDE;
         }
@@ -174,6 +182,7 @@ static void descend_leave(World *w, Player *p, Entity *e)
     if (!e->space) return;
     if (!e->alive) { e->alive = 1; e->state = 0; e->health = e->health_max * 0.6f; }
     hero_place(w, p, 0, p->return_x, p->return_z);
+    { Party *t = party_of(w, p); if (t && t->strangers) party_remove(w, e); }       /* strangers part where they met */
 }
 
 static void places_tick(World *w)

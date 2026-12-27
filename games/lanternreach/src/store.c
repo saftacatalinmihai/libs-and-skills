@@ -213,6 +213,7 @@ static const struct { const char *name, *text; size_t offset; F32 low, high; } R
     { "depth_health", "Each step deeper multiplies the health of foes in a descent by this", offsetof(Rules, depth_health), 1, 1.5f },
     { "depth_damage", "Each step deeper multiplies the damage of foes in a descent by this", offsetof(Rules, depth_damage), 1, 1.5f },
     { "watch_wait", "Seconds people wait for others before hired fighters fill a long watch", offsetof(Rules, watch_wait), 1, 300 },
+    { "seek_wait", "Seconds people wait for others before hired hands fill a company of strangers", offsetof(Rules, seek_wait), 1, 300 },
 };
 int store_rules(const char *path, Rules *rules)
 {

@@ -82,6 +82,26 @@ int main(void)
       p[1].hero.class_id = CLASS_BULWARK; memset(p[1].hero.talents, 0, sizeof p[1].hero.talents); act(1, ACT_TALENT, 3, 3); EXPECT(!p[1].hero.talents[3]); act(1, ACT_TALENT, 3, 2); EXPECT(p[1].hero.talents[3] == 3 && talent_taken(&p[1], TALENT_DIRE, 255)); e->crit = 0;
       for (i = 0; i < 200; i++) { m->health = m->health_max = 1e7f; e->health = e->health_max; full += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); e->health = e->health_max * 0.4f; half += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); } EXPECT(half > full * 1.3f && half < full * 1.4f);
       entity_free(&w, m); p[1].hero.class_id = was; p[1].hero.talents[3] = 0; e->health = e->health_max; e->combat = 0; hero_stats(&w, &p[1]); }
+    /* curios: over many descents each kind turns up; a lamp gives a spark and trouble, a well takes gold, a bell mends */
+    { Entity *e = entity_at(&w, p[1].entity); const PersonInfo *who = NULL; U32 i, k, seen[6] = { 0 };
+      for (i = 0; i < PERSON_COUNT; i++) if (PEOPLE[i].flags & NF_DESCENT) { who = &PEOPLE[i]; break; }
+      p[1].hero.level = 20; hero_stats(&w, &p[1]);
+      for (k = 0; k < 24; k++)
+      {
+          e->combat = 0; e->alive = 1; e->health = e->health_max; hero_place(&w, &p[1], 0, PLACES[who->place].x + who->dx + 2, PLACES[who->place].z + who->dz + 2); ticks(1); act(1, ACT_DESCEND, k % 4u, 1); EXPECT(e->space);
+          for (i = 0; i < w.live_count; i++)
+          {
+              Entity *o = &w.entities[w.live[i]]; if (!o->id || o->space != e->space || o->kind != KIND_CHEST) continue; EXPECT(o->type < 6u); seen[o->type]++; if (o->type < CHEST_LAMP) continue;
+              hero_place(&w, &p[1], e->space, o->x + 1.5f, o->z); ticks(1); e->health = e->health_max * 0.5f; p[1].hero.gold = 0; p[1].tonic_wait = 50;
+              { U32 had = p[1].spark_waiting; act(1, ACT_INTERACT, 0, o->id);
+                if (o->type == CHEST_LAMP) EXPECT(!o->alive && p[1].spark_waiting == had + 1u && e->health < e->health_max * 0.3f);
+                if (o->type == CHEST_BELL) EXPECT(!o->alive && e->health > e->health_max * 0.98f && p[1].tonic_wait < 1);
+                if (o->type == CHEST_WELL) { EXPECT(o->alive); p[1].hero.gold = 5000; act(1, ACT_INTERACT, 0, o->id); EXPECT(!o->alive && p[1].hero.gold <= 5000 - WELL_PRICE * o->level); } }
+              break;
+          }
+          act(1, ACT_EXIT, 0, 0); ticks(45); EXPECT(!e->space);
+      }
+      printf("side rooms: %u chests, %u lamps, %u wells, %u bells\n", seen[1], seen[3], seen[4], seen[5]); EXPECT(seen[1] && seen[3] && seen[4] && seen[5]); }
     /* showers come and go by themselves, stop for the fog, and hurry the fish */
     { U32 i, wet = 0, turns = 0; U8 was = w.raining; F32 dry = 0, soon = 0; U8 tide = w.tide; w.tide = TIDE_CALM;
       for (i = 0; i < 30u * 60u * 60u; i++) { rain_tick(&w); EXPECT(w.rain >= 0 && w.rain <= 1); wet += w.rain > 0.5f; turns += was != w.raining; was = w.raining; }

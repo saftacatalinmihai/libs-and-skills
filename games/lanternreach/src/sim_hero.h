@@ -345,6 +345,7 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
 }
 
 static void descent_foe_died(World *w, Entity *e);
+static int curio_use(World *w, Player *p, Entity *e, Entity *o);
 static void mob_die(World *w, Entity *e, Entity *killer)
 {
     Entity *near[64];
@@ -577,7 +578,8 @@ static void hero_interact(World *w, Player *p, Entity *e, U32 id)
     {
         F32 luck = o->power > 0 ? o->power : 2.0f;
         U32 level = o->level ? o->level : p->hero.level, k, count = o->power > 2.5f ? 2u : 1u;
-        if (o->space)
+        if (o->type >= CHEST_LAMP) { if (!curio_use(w, p, e, o)) return; }
+        else if (o->space)
         {   /* in descents a chest has something for everyone who stands by */
             Entity *near[16];
             U32 n = world_near(w, o->space, o->x, o->z, 60, KIND_BIT(KIND_PLAYER), near, 16), i;
@@ -597,9 +599,9 @@ static void hero_interact(World *w, Player *p, Entity *e, U32 id)
             if (rng01(&w->rng) < 0.6f) loot_drop(w, p, o->x, o->z + 1, goods_make(ITEM_TONIC, 2), 0);
             if (o->spawn) { w->spawns[o->spawn - 1u].wait = 240; w->spawns[o->spawn - 1u].entity = 0; }
         }
-        o->alive = 0; o->time = 6;
+        o->alive = 0; o->time = o->type >= CHEST_LAMP ? 1e6f : 6;
         entity_act(e, ACTION_BOW);
-        event_near(w, o, EV_TAKE, 100, 0, o->id, 0, 0);
+        event_near(w, o, EV_TAKE, o->type >= CHEST_LAMP ? 98u + o->type : 100, 0, o->id, 0, 0);
     }
     else if (o->kind == KIND_STAIR) descend_leave(w, p, e);
     else if (o->kind == KIND_PERSON)

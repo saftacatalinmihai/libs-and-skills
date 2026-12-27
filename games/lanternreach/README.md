@@ -48,7 +48,8 @@ plain file server, on phones too, and keeps heroes in the browser.
   land give more experience, so strangers have a reason to stand together.
 - **Four descents**, dug anew each time, with depths up to 60, eight omens that bend the rules, a
   swift reward and a table of records. On the way down one picks sparks, one of three at a time out of sixteen,
-  which last until the way back up, so no two descents are played alike. Go with friends, with hired companions,
+  which last until the way back up, so no two descents are played alike. Side rooms hold a chest,
+  or a cold lamp, a wishing well or a quiet bell. Go with friends, with hired companions,
   or ask for strangers from anywhere: whoever wants the same descent is put together.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.

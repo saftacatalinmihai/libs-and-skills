@@ -9,7 +9,7 @@
 typedef struct { Buffer land, water; F32 lo, hi; } Chunk;
 
 /* what is drawn besides the props the simulation knows */
-enum { MORE_BLOOM = PROP_COUNT, MORE_ORE, MORE_CHEST, MORE_CHEST_OPEN, MORE_STAIR, MORE_SCONCE, MORE_PILASTER, MORE_BANNER, MORE_CHANDELIER, MORE_CANDLES, MORE_RUBBLE, MORE_PINE_FAR, MORE_BIRCH_FAR, MORE_THISTLE_FAR, MORE_GRASS, MORE_LEAN_LAMP, MORE_COUNT };
+enum { MORE_BLOOM = PROP_COUNT, MORE_ORE, MORE_CHEST, MORE_CHEST_OPEN, MORE_STAIR, MORE_SCONCE, MORE_PILASTER, MORE_BANNER, MORE_CHANDELIER, MORE_CANDLES, MORE_RUBBLE, MORE_PINE_FAR, MORE_BIRCH_FAR, MORE_THISTLE_FAR, MORE_GRASS, MORE_LEAN_LAMP, MORE_COLD_LAMP, MORE_BELL, MORE_COUNT };
 CHECK_SIZE(shapes_have_room, MORE_COUNT <= 96);
 /* how far away a thing is still worth drawing, at scale 1 */
 static const F32 PROP_SIGHT[PROP_COUNT] = {
@@ -133,6 +133,7 @@ static void shape_of(Build *b, U32 kind)
     case PROP_SLAG: shape_slag(b, 0); break; case PROP_VENT: shape_slag(b, 1); break; case PROP_LAMPPOST: shape_lamppost(b); break; case PROP_HOUSE: shape_house(b); break; case PROP_TENT: shape_tent(b); break; case PROP_WELL: shape_well(b); break;
     case PROP_STALL: shape_stall(b); break; case PROP_BEACON: shape_beacon(b); break; case PROP_GATE: shape_gate(b); break; case PROP_TOWER: shape_tower(b); break; case PROP_GREATLAMP: shape_greatlamp(b); break; case PROP_STONE: shape_stone(b); break;
     case PROP_WRECK: shape_wreck(b); break; case PROP_BELLTOWER: shape_belltower(b); break; case PROP_FORGE: shape_forge(b); break; case PROP_FENCE: shape_fence(b); break; case PROP_CRATE: shape_crate(b); break; case PROP_CAMPFIRE: shape_campfire(b); break;
+    case MORE_COLD_LAMP: shape_cold_lamp(b); break; case MORE_BELL: shape_quiet_bell(b); break;
     case MORE_BLOOM: shape_bloom(b); break; case MORE_ORE: shape_ore(b); break; case MORE_CHEST: shape_chest(b, 0); break; case MORE_CHEST_OPEN: shape_chest(b, 1); break; case MORE_STAIR: shape_stair(b); break;
     case MORE_SCONCE: shape_sconce(b); break; case MORE_PILASTER: shape_pilaster(b); break; case MORE_BANNER: shape_banner(b); break; case MORE_CHANDELIER: shape_chandelier(b); break; case MORE_CANDLES: shape_candles(b); break; case MORE_RUBBLE: shape_rubble(b); break;
     case MORE_PINE_FAR: shape_pine(b, 1); break; case MORE_BIRCH_FAR: shape_birch(b, 1); break; case MORE_THISTLE_FAR: shape_thistle(b, 1, 13); break; case MORE_GRASS: shape_grass(b); break;

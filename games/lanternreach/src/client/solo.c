@@ -33,6 +33,7 @@ int solo_cheat(Hall *h, U32 guest, const char *what, F32 a, F32 b)
     else if (!strcmp(what, "tough")) { e->health_max = e->health = a; }
     else if (!strcmp(what, "hour")) w->day = a;
     else if (!strcmp(what, "rain")) { w->raining = a > 0; w->rain = a; w->rain_time = 600; }
+    else if (!strcmp(what, "curio")) { Entity *e = entity_at(w, p->entity), *o = entity_make(w, KIND_CHEST, (U32)a, e->space, e->x + b, e->z + 4); if (o) o->level = 12; }
     else return 0;
     return 1;
 }

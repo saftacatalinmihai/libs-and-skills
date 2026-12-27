@@ -6,7 +6,7 @@ static void descent_fill(World *w, U32 space)
 {
     Place *p = &w->places[space];
     const DescentInfo *info = &DESCENTS[p->descent];
-    U32 i, k, level = info->level, leaders = 0;
+    U32 i, k, level = info->level, leaders = 0, sides = 0;
     if (p->daily)
     {   /* as strong as the strongest who came */
         for (level = 1, i = 0; i < w->player_limit; i++) { const Entity *m = entity_at(w, w->players[i].entity); if (m && m->space == space) level = maxu(level, m->level); }
@@ -22,7 +22,10 @@ static void descent_fill(World *w, U32 space)
         if (r->kind == ROOM_ENTRY) continue;
         if (r->kind == ROOM_CHEST)
         {
-            e = entity_make(w, KIND_CHEST, 1, space, x, z);
+            /* one side room may hold something other than a chest */
+            U32 roll = hash2(p->seed, 90u + i) % 8u; int odd = sides++ || roll < 3u;
+            if (odd) { e = entity_make(w, KIND_CHEST, CHEST_LAMP + hash2(p->seed, 95u + i) % 3u, space, x, z); if (e) e->level = (U8)level; sides = 0; continue; }
+            e = entity_make(w, KIND_CHEST, CHEST_SIDE, space, x, z);
             if (e) { e->power = 1.5f + 0.1f * (F32)p->depth + (place_has_omen(w, space, OMEN_TITHE) ? 1.5f : 0); e->level = (U8)level; }
             continue;
         }
@@ -43,6 +46,39 @@ static void descent_fill(World *w, U32 space)
         }
     }
     p->leaders = leaders; p->foes_first = p->foes;
+}
+
+/* The curios. A cold lamp gives everybody a spark and wakes what slept around it, a well turns gold into gear,
+   and a quiet bell makes everybody whole. Each does so once. */
+static int curio_use(World *w, Player *p, Entity *e, Entity *o)
+{
+    Entity *near[24];
+    U32 n = world_near(w, o->space, o->x, o->z, 60, KIND_BIT(KIND_PLAYER), near, 24), i, k;
+    if (o->type == CHEST_WELL)
+    {
+        U32 price = WELL_PRICE * o->level;
+        if (p->hero.gold < price) { note(p, NOTE_NO_GOLD, 0); return 0; }
+        p->hero.gold -= price; p->dirty = 1;
+        for (i = 0; i < n; i++) if (near[i]->player) loot_drop(w, player_of(w, near[i]), o->x, o->z + 1.8f, item_make(w, slot_wanted(w, player_of(w, near[i])), minu(o->level + 1u, 60), maxu(RARE_BRIGHT, rarity_roll(w, 3.0f + 0.1f * (F32)w->places[o->space].depth))), 0);
+    }
+    else if (o->type == CHEST_LAMP)
+    {
+        const DescentInfo *info = &DESCENTS[w->places[o->space].descent];
+        e->health = maxf(1, e->health - e->health_max * 0.25f);
+        for (i = 0; i < n; i++) if (near[i]->player) spark_give(w, player_of(w, near[i]), o->space);
+        for (i = 0; i < 3u; i++)
+        {
+            F32 a = TAU_F * (F32)i / 3.0f; Entity *m = mob_make(w, info->mobs[i], o->level, o->space, o->x + turn_sin(a) * 3.2f, o->z + turn_cos(a) * 3.2f);
+            if (m) { m->flags = 2; m->mind = MIND_CHASE; threat_add(m, e->id, 5); }
+        }
+    }
+    else for (i = 0; i < n; i++) if (near[i]->alive)
+    {
+        Player *q = player_of(w, near[i]);
+        mend(w, NULL, near[i], near[i]->health_max, 255, 0);
+        if (q) { q->tonic_wait = 0; q->resource = q->hero.class_id == CLASS_BULWARK ? q->resource : 100; for (k = 0; k < ABILITY_SLOTS; k++) q->cooldown[k] = 0; }
+    }
+    return 1;
 }
 
 static void party_remove(World *w, Entity *e);      /* sim_company.h */
@@ -150,7 +186,7 @@ static void descent_foe_died(World *w, Entity *e)
     p->done = 1;
     for (i = 0; i < w->player_limit; i++) { Entity *m = entity_at(w, w->players[i].entity); if (m && m->space == e->space) people++; }
     {
-        Entity *chest = entity_make(w, KIND_CHEST, 2, e->space, e->home_x, e->home_z + 3), *stair = entity_make(w, KIND_STAIR, 0, e->space, e->home_x, e->home_z - 4);
+        Entity *chest = entity_make(w, KIND_CHEST, CHEST_LAST, e->space, e->home_x, e->home_z + 3), *stair = entity_make(w, KIND_STAIR, 0, e->space, e->home_x, e->home_z - 4);
         int swift = p->seconds <= p->par;
         if (chest) { chest->power = 3.0f + 0.22f * (F32)p->depth + (swift ? 1.5f : 0) + (place_has_omen(w, e->space, OMEN_TITHE) ? 1.5f : 0); chest->level = (U8)minu(e->level + 1u + p->depth / 3u, 60); chest->owner = 1; }
         (void)stair;

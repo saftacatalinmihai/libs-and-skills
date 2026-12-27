@@ -396,6 +396,22 @@ static void shape_chest(Build *b, int open)
     U32 i; M34 keep = b->m; b->vary = 0.05f; b_color(b, 128, 84, 58); b_box(b, 1.3f, 0.62f, 0.86f); b_color(b, 206, 164, 84); b_box_at(b, 0, 0, 0, 1.36f, 0.1f, 0.92f); for (i = 0; i < 2u; i++) b_box_at(b, i ? 0.52f : -0.52f, 0, 0, 0.14f, 0.66f, 0.92f); if (open) { b_glow(b, 60, 44, 40, 0.4f); b_box_at(b, 0, 0.56f, 0, 1.1f, 0.08f, 0.68f); }
     b->m = m34_turn_x(m34_move(keep, 0, 0.62f, -0.43f), open ? -1.9f : 0); { U32 k; for (k = 0; k < 5u; k++) { F32 a0 = PI_F * (F32)k / 5.0f, a1 = PI_F * (F32)(k + 1u) / 5.0f, y0 = sinf(a0) * 0.4f, y1 = sinf(a1) * 0.4f, z0 = 0.43f + cosf(a0) * 0.43f, z1 = 0.43f + cosf(a1) * 0.43f; b_color(b, 142, 94, 64); b_quad(b, v3(-0.65f, y0, z0), v3(0.65f, y0, z0), v3(0.65f, y1, z1), v3(-0.65f, y1, z1)); b_quad(b, v3(-0.65f, y1, z1), v3(0.65f, y1, z1), v3(0.65f, y0, z0), v3(-0.65f, y0, z0)); b_tri(b, v3(0.65f, y0, z0), v3(0.65f, 0, 0.43f), v3(0.65f, y1, z1)); b_tri(b, v3(-0.65f, y1, z1), v3(-0.65f, 0, 0.43f), v3(-0.65f, y0, z0)); } } b_color(b, 206, 164, 84); b_box_at(b, 0, -0.12f, 0.88f, 0.26f, 0.3f, 0.08f); b->m = keep; b->vary = 0;
 }
+/* A lamp nobody has lit for long, and a bell between two posts: the curios of a descent. */
+static void shape_cold_lamp(Build *b)
+{
+    U32 i; b->vary = 0.05f; b_color(b, 120, 116, 128); b_taper(b, 1.7f, 0.35f, 1.7f, 1.5f, 1.5f); b_taper(b, 1.0f, 1.25f, 1.0f, 0.7f, 0.7f);
+    b_color(b, 74, 66, 70); b_box_at(b, 0, 1.25f, 0, 1.15f, 0.14f, 1.15f); b_color(b, 92, 108, 128); b_box_at(b, 0, 1.39f, 0, 0.72f, 0.95f, 0.72f); b_color(b, 74, 66, 70);
+    for (i = 0; i < 4u; i++) b_box_at(b, i & 1u ? 0.42f : -0.42f, 1.39f, i & 2u ? 0.42f : -0.42f, 0.12f, 0.95f, 0.12f);
+    b_box_at(b, 0, 2.34f, 0, 1.15f, 0.12f, 1.15f); { M34 keep = b->m; b->m = m34_move(keep, 0, 2.46f, 0); b_cone(b, 0.75f, 0.6f, 6, 0); b->m = keep; } b->vary = 0;
+}
+static void shape_quiet_bell(Build *b)
+{
+    static const F32 p[6][2] = { { 0, 2.35f }, { 0.22f, 2.3f }, { 0.36f, 1.95f }, { 0.42f, 1.5f }, { 0.68f, 1.12f }, { 0.58f, 1.14f } }; M34 keep = b->m; U32 i;
+    b->vary = 0.05f; b_color(b, 120, 116, 128); b_box_at(b, 0, 0, 0, 2.7f, 0.22f, 1.1f); b_color(b, 104, 76, 58);
+    for (i = 0; i < 2u; i++) b_box_at(b, i ? 1.1f : -1.1f, 0.2f, 0, 0.24f, 2.6f, 0.3f);
+    b_box_at(b, 0, 2.65f, 0, 2.9f, 0.26f, 0.38f); b_stick(b, v3(0, 2.3f, 0), v3(0, 2.7f, 0), 0.05f, 0.05f, 5);
+    b_color(b, 206, 166, 92); b_lathe(b, p, 6, 12, 1); b_ball_at(b, 0, 1.1f, 0, 0.14f, 2, 0, 1); b->m = keep; b->vary = 0;
+}
 static void shape_stair(Build *b) { U32 i; b->vary = 0.05f; for (i = 0; i < 8u; i++) { F32 a = 0.45f * (F32)i; M34 keep = b->m; b->m = m34_turn_y(keep, a); b_color(b, 140, 136, 150); b_box_at(b, 0, 0.42f * (F32)i, 1.2f, 1.0f, 0.24f, 1.7f); b->m = keep; } b_glow(b, 255, 224, 160, 0.9f); b_stick(b, v3(0, 0, 0), v3(0, 4.4f, 0), 0.24f, 0.1f, 8); b->vary = 0; }
 /* for the walls of a descent: y 0 is the floor, the wall lies at z 0 and the room along +z */
 static void shape_sconce(Build *b)

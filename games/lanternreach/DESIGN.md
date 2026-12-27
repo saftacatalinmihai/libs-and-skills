@@ -49,7 +49,7 @@ two known moments, fade corrections, never take a move twice, and mind the thumb
   that. A full statistic (40 steps) is worth 20 percent might or 40 percent health, about two or three depths.
 - Whoever asks for strangers waits half a minute at most; hired companions fill what is still empty. A lampling comes by
   luck, and for certain after twice the expected number of tries.
-- 1,000 bots in one world: 28 KB/s down each, 78 percent of one core, 217 MB, longest silence 100 ms.
+- 1,000 bots in one world: 28 KB/s down each, about one whole core, 217 MB, longest silence 100 ms.
 - Health of foes grows 5 percent a depth and their damage 2.2 percent; both are live rules.
 
 - A long watch between eight hired fighters lasts about three and a half minutes; over 60 of them neither side won

@@ -64,6 +64,8 @@ static const char *VS_TERRAIN = GLSL_TOP
 static const char *FS_TERRAIN = GLSL_TOP
     "in vec3 p; in vec3 n; in vec4 c; in float hot; out vec4 result; uniform vec4 ua;\n" GLSL_WORLD
     "void main() { vec3 m = normalize(n); float broad = noise(p.xz * 0.11), mid = noise(p.xz * 0.6 + 7.0), fine = noise(p.xz * 3.1), d = length(p - eye);\n"
+    /* a wall of a descent that stands right before the eye dissolves in a grain */
+    "  if (ua.x > 0.5 && d < 2.6 && abs(m.y) < 0.7) { vec2 g = floor(mod(gl_FragCoord.xy, 4.0)); if (smoothstep(0.7, 2.6, d) < 0.06 + 0.94 * fract((g.x * 5.0 + g.y * 3.0 + g.x * g.y * 7.0 + 0.5) / 16.0)) discard; }\n"
     "  vec3 a = c.rgb * (0.80 + 0.22 * broad + 0.16 * mid + 0.16 * mix(fine, 0.5, clamp(d / 90.0, 0.0, 1.0)));\n"
     "  float road = smoothstep(0.42, 0.62, c.a + (mid - 0.5) * 0.35 + (fine - 0.5) * 0.12);\n"
     "  vec2 cell = p.xz * vec2(0.95, 1.5) + vec2(noise(p.xz * 0.9), noise(p.zx * 0.9)) * 0.45; cell.x += floor(cell.y) * 0.47 + 0.25 * hash21(vec2(floor(cell.y), 3.0)); vec2 k = abs(fract(cell) - 0.5); k = max(k - 0.34, 0.0) / vec2(1.0, 0.72); float tone = hash21(floor(cell)); float stone = (1.0 - smoothstep(0.075, 0.155, length(k) + (fine - 0.5) * 0.03)) * (0.72 + 0.5 * tone);\n"

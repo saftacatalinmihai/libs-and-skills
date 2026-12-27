@@ -117,6 +117,14 @@ static void bag_take(Player *p, U32 kind, U32 count)
         if (!p->hero.bag[i].count) p->hero.bag[i] = none;
     }
 }
+/* What luck brings: two times in five the piece this hero wears the worst one of, otherwise anything. */
+static U32 slot_wanted(World *w, const Player *p)
+{
+    U32 i, worst = 0, low = 1000;
+    if (rng01(&w->rng) >= 0.4f) return rng_below(&w->rng, SLOT_COUNT);
+    for (i = 0; i < SLOT_COUNT; i++) { Item it = p->hero.worn[i]; U32 worth = it.kind ? 1u + it.level + 2u * it.rarity + it.plus : 0u; if (worth < low) { low = worth; worst = i; } }
+    return worst;
+}
 static Item item_make(World *w, U32 slot, U32 level, U32 rarity)
 {
     Item it;
@@ -270,7 +278,7 @@ static void bounty_advance(World *w, Player *p, U32 goal, U32 target, U32 amount
             gold_give(w, p, worth * (15u + p->hero.level * 6u));
             xp_give(w, p, worth * level_xp(p->hero.level) / 9u);
             item_give(w, p, goods_make(ITEM_GLIM, 1u + worth));
-            if (rng01(&w->rng) < 0.3f * (F32)worth) item_give(w, p, item_make(w, rng_below(&w->rng, SLOT_COUNT), p->hero.level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, 2))));
+            if (rng01(&w->rng) < 0.3f * (F32)worth) item_give(w, p, item_make(w, slot_wanted(w, p), p->hero.level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, 2))));
             if (p->hero.bounties_done >= 10u) deed_give(w, p, DEED_BOUNTIES10);
             lampling_try(w, p, LAMPLING_CAT);
             bounty_new(w, p, i);
@@ -325,8 +333,8 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
         if (rng01(&w->rng) < 0.55f || worth > 1) loot_drop(w, p, e->x, e->z, goods_make(0, 0), maxu(1, gold));
     }
     chance = (big ? 1.0f : gleam ? 1.0f : info->flags & MF_ELITE ? 0.6f : 0.13f) * w->rules.loot_rate;
-    if (rng01(&w->rng) < chance) loot_drop(w, p, e->x, e->z, item_make(w, rng_below(&w->rng, SLOT_COUNT), level, maxu(big || gleam ? RARE_BRIGHT : 0, rarity_roll(w, luck))), 0);
-    if (big && rng01(&w->rng) < 0.5f) loot_drop(w, p, e->x, e->z, item_make(w, rng_below(&w->rng, SLOT_COUNT), level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, luck))), 0);
+    if (rng01(&w->rng) < chance) loot_drop(w, p, e->x, e->z, item_make(w, slot_wanted(w, p), level, maxu(big || gleam ? RARE_BRIGHT : 0, rarity_roll(w, luck))), 0);
+    if (big && rng01(&w->rng) < 0.5f) loot_drop(w, p, e->x, e->z, item_make(w, slot_wanted(w, p), level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, luck))), 0);
     if (big || gleam) loot_drop(w, p, e->x, e->z, goods_make(ITEM_GLIM, big ? 4 : 2), 0);
     else if (rng01(&w->rng) < 0.10f) loot_drop(w, p, e->x, e->z, goods_make(rng01(&w->rng) < 0.4f ? ITEM_TONIC : ITEM_TRINKET, 1), 0);
 }
@@ -569,14 +577,14 @@ static void hero_interact(World *w, Player *p, Entity *e, U32 id)
             for (i = 0; i < n; i++) if (near[i]->player)
             {
                 Player *q = player_of(w, near[i]);
-                for (k = 0; k < count; k++) loot_drop(w, q, o->x, o->z + 1, item_make(w, rng_below(&w->rng, SLOT_COUNT), level, maxu(RARE_FINE, rarity_roll(w, luck))), 0);
+                for (k = 0; k < count; k++) loot_drop(w, q, o->x, o->z + 1, item_make(w, slot_wanted(w, q), level, maxu(RARE_FINE, rarity_roll(w, luck))), 0);
                 loot_drop(w, q, o->x, o->z + 1, goods_make(ITEM_GLIM, 1u + count * 2u), 0);
                 loot_drop(w, q, o->x, o->z + 1, goods_make(0, 0), (U32)((F32)level * 5 * luck));
             }
         }
         else
         {
-            loot_drop(w, p, o->x, o->z + 1, item_make(w, rng_below(&w->rng, SLOT_COUNT), level, maxu(RARE_FINE, rarity_roll(w, luck))), 0);
+            loot_drop(w, p, o->x, o->z + 1, item_make(w, slot_wanted(w, p), level, maxu(RARE_FINE, rarity_roll(w, luck))), 0);
             loot_drop(w, p, o->x, o->z + 1, goods_make(0, 0), 5u + level * 6u);
             if (rng01(&w->rng) < 0.6f) loot_drop(w, p, o->x, o->z + 1, goods_make(ITEM_TONIC, 2), 0);
             if (o->spawn) { w->spawns[o->spawn - 1u].wait = 240; w->spawns[o->spawn - 1u].entity = 0; }

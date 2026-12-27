@@ -85,7 +85,7 @@ static void tide_tick(World *w)
             xp_give(w, q, level_xp(q->hero.level) / 7u);
             gold_give(w, q, 20u + q->hero.level * 5u);
             item_give(w, q, goods_make(ITEM_GLIM, 3));
-            item_give(w, q, item_make(w, rng_below(&w->rng, SLOT_COUNT), q->hero.level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, 3))));
+            item_give(w, q, item_make(w, slot_wanted(w, q), q->hero.level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, 3))));
             quest_advance(w, q, GOAL_BEACON, 0, 1);
             bounty_advance(w, q, GOAL_BEACON, 0, 1);
         }

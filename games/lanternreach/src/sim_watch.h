@@ -120,7 +120,7 @@ static void watch_finish(World *w, U32 space)
         xp_give(w, p, level_xp(p->hero.level) * (won ? 18u : 9u) / 100u);
         gold_give(w, p, (won ? 20u + 4u * p->hero.level : 8u + 2u * p->hero.level) + 5u * minu(p->hero.watch_streak, 6));
         item_give(w, p, goods_make(ITEM_GLIM, won ? 4 : 2));
-        if (won && p->hero.watch_streak % 3u == 0) item_give(w, p, item_make(w, rng_below(&w->rng, SLOT_COUNT), p->hero.level + 2u, p->hero.watch_streak >= 6u ? RARE_KINDLED : RARE_RADIANT));
+        if (won && p->hero.watch_streak % 3u == 0) item_give(w, p, item_make(w, slot_wanted(w, p), p->hero.level + 2u, p->hero.watch_streak >= 6u ? RARE_KINDLED : RARE_RADIANT));
         if (won) { lampling_try(w, p, LAMPLING_MOSS); deed_give(w, p, DEED_WATCH); if (p->hero.watches_won >= 10u) deed_give(w, p, DEED_WATCH10); }
         lodge_light(w, p, won ? 4 : 2);
     }

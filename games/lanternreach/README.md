@@ -13,6 +13,7 @@ pictures are its own; every model, texture, icon and sound is made by code at st
 | :--- | :--- |
 | ![A town square at dusk](media/town.jpg) | ![Wrecked ships on a dried sea](media/flats.jpg) |
 | ![A glass giant about to strike along four lines](media/vault.jpg) | ![The Dark Keeper in a brick hall](media/keeper.jpg) |
+| ![The last lamp burning in a dark hall](media/lamp.jpg) | ![The same hall on a phone, with buttons for two thumbs](media/phone.jpg) |
 
 ## Play
 

@@ -47,8 +47,8 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_STRONGER: s = S_RARE; t = v ? TextFormat("Strengthened to +%d", v) : "Reforged"; c = C_GREEN; break;
     case NOTE_DUEL: s = S_WARN; big_show(a, C_RED, "Duel!", "First to fall loses. Nobody dies"); sound_play(&a->sound, s, 0.7f, 0); return;
     case NOTE_DUEL_WON: s = v ? S_LOST : S_DONE; big_show(a, v ? C_RED : C_GOLD, v ? "You yield" : "You win the duel", ""); sound_play(&a->sound, s, 0.7f, 0); return;
-    case NOTE_TIDE_SOON: big_show(a, C_FOG, "The Hush is coming in", TextFormat("Fog reaches the beacons in %d seconds. Stand by one and hold it", v)); sound_play(&a->sound, S_TIDE, 0.8f, 0); return;
-    case NOTE_TIDE_NOW: big_show(a, C_FOG, "Hushtide", "Keep the beacons burning"); sound_play(&a->sound, S_TIDE, 1, 0); return;
+    case NOTE_TIDE_SOON: if (a->space) { chat_add(a, "", C_FOG, "Up above the Hush is coming in"); return; } big_show(a, C_FOG, "The Hush is coming in", TextFormat("Fog reaches the beacons in %d seconds. Stand by one and hold it", v)); sound_play(&a->sound, S_TIDE, 0.8f, 0); return;
+    case NOTE_TIDE_NOW: if (a->space) return; big_show(a, C_FOG, "Hushtide", "Keep the beacons burning"); sound_play(&a->sound, S_TIDE, 1, 0); return;
     case NOTE_TIDE_HELD: big_show(a, C_GOLD, "The beacon holds", TextFormat("%s stays lit", ZONES[(U32)v % ZONE_COUNT].name)); sound_play(&a->sound, S_HELD, 1, 0); return;
     case NOTE_TIDE_LOST: big_show(a, C_FOG, "The beacon goes out", TextFormat("%s is darker tonight", ZONES[(U32)v % ZONE_COUNT].name)); sound_play(&a->sound, S_LOST, 1, 0); return;
     case NOTE_TIDE_OVER: s = S_HELD; t = "The Hush draws back"; c = C_FOG; break;

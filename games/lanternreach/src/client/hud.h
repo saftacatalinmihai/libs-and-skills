@@ -337,7 +337,8 @@ static void hud_chat(App *a)
         if (over) { u->taken = 1; if (!a->touch) tip_set(u, x + 60, y - 4, "Talk and friends (O)", NULL, ""); if (u->pressed) panel_toggle(a, PANEL_PEOPLE); }
     }
     if (al <= 0) return;
-    y -= 4; for (n = 0; n < lines && n < a->chat_count && n < COUNT_OF(a->chat); n++) { F32 h; const char *t; F32 k; i = (a->chat_count - 1u - n) % COUNT_OF(a->chat); k = a->chatting ? 1 : clampf((26 - a->chat[i].age) / 2, 0, 1) * al; if (k <= 0) continue; t = a->chat[i].who[0] ? TextFormat("%s: %s", a->chat[i].who, a->chat[i].text) : a->chat[i].text; h = text_wrap(u, FONT_TEXT, 0, 0, w - 10, rgba(0, 0, 0, 0), t); y -= h; text_wrap(u, FONT_TEXT, x + 7, y + 1.2f, w - 10, rgba(10, 6, 18, 0.85f * k), t); text_wrap(u, FONT_TEXT, x + 6, y, w - 10, rgb3(a->chat[i].color, k), t); }
+    y -= 4; if (a->touch) for (i = 0; i < PARTY_MAX - 1u; i++) if (a->frame.mates[i].id) { x += 158; break; }       /* beside the company, not over it */
+    for (n = 0; n < lines && n < a->chat_count && n < COUNT_OF(a->chat); n++) { F32 h; const char *t; F32 k; i = (a->chat_count - 1u - n) % COUNT_OF(a->chat); k = a->chatting ? 1 : clampf((26 - a->chat[i].age) / 2, 0, 1) * al; if (k <= 0) continue; t = a->chat[i].who[0] ? TextFormat("%s: %s", a->chat[i].who, a->chat[i].text) : a->chat[i].text; h = text_wrap(u, FONT_TEXT, 0, 0, w - 10, rgba(0, 0, 0, 0), t); y -= h; text_wrap(u, FONT_TEXT, x + 7, y + 1.2f, w - 10, rgba(10, 6, 18, 0.85f * k), t); text_wrap(u, FONT_TEXT, x + 6, y, w - 10, rgb3(a->chat[i].color, k), t); }
 }
 
 /* small teachers: each shows until done once */

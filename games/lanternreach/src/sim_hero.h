@@ -486,6 +486,8 @@ static void hero_use(World *w, Player *p, Entity *e, U32 slot)
         if (p->tonic_wait > 0) { note(p, NOTE_NOT_READY, 99); return; }
         p->tonic_wait = 20; mend(w, NULL, e, e->health_max * 0.4f, 255, 0);
         break;
+    case ITEM_FISH: case ITEM_FISH + 2u: case ITEM_FISH + 4u: case ITEM_FISH + 6u: case ITEM_FISH + 8u: aura_put(w, e, AURA_WELL_FED, 300, 0, e->id); break;
+    case ITEM_FISH + 1u: case ITEM_FISH + 3u: case ITEM_FISH + 5u: case ITEM_FISH + 7u: case ITEM_FISH + 9u:
     case ITEM_STEW: aura_put(w, e, AURA_WELL_FED, 900, 0, e->id); break;
     case ITEM_FLARE:
     {
@@ -508,6 +510,8 @@ static void hero_use(World *w, Player *p, Entity *e, U32 slot)
 }
 
 static void descend_leave(World *w, Player *p, Entity *e);
+static void fish_order(World *w, Player *p, Entity *e);
+static void fish_tick(World *w, Player *p, Entity *e);
 static void hero_interact(World *w, Player *p, Entity *e, U32 id)
 {
     Entity *o = entity_at(w, id);
@@ -701,7 +705,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         if (e->combat > 0) { note(p, NOTE_IN_FIGHT, 0); break; }
         if (!e->space && e->alive && !p->motion.swimming) e->state |= ES_RIDE;
         break;
-    case ACT_EMOTE: if (a->a >= ACTION_WAVE && a->a < ACTION_COUNT && e->alive) { entity_act(e, a->a); e->action_time = 3; } break;
+    case ACT_EMOTE: if (a->a >= ACTION_WAVE && a->a <= ACTION_LAUGH && e->alive) { entity_act(e, a->a); e->action_time = 3; } break;
     case ACT_TITLE: if (a->a == 0 || (a->a <= DEED_COUNT && (p->hero.deeds >> (a->a - 1u) & 1u) && DEEDS[a->a - 1u].title[0])) { p->hero.title = (U8)a->a; p->dirty = 1; } break;
     case ACT_RELEASE:
         if (e->alive || p->dead_time < 2) break;
@@ -720,6 +724,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
         break;
     case ACT_DESCEND: descend_order(w, p, e, a->a, a->b); break;
     case ACT_EXIT: descend_leave(w, p, e); break;
+    case ACT_FISH: fish_order(w, p, e); break;
     case ACT_DAILY: descend_order(w, p, e, DESCENT_COUNT, 0); break;
     case ACT_OFFER: case ACT_OFFER_GOLD: case ACT_AGREE: case ACT_TRADE_END: case ACT_LODGE_LEAVE: lodge_order(w, p, a); break;
     default: party_order(w, p, e, a); break;
@@ -804,7 +809,7 @@ static void hero_tick(World *w, U32 index)
     p->hero.seconds += w->tick % TICK_HZ == 0;
     p->wait_all = maxf(0, p->wait_all - TICK_DT); p->tonic_wait = maxf(0, p->tonic_wait - TICK_DT); p->stubborn_wait = maxf(0, p->stubborn_wait - TICK_DT);
     p->say_wait = maxf(0, p->say_wait - TICK_DT);
-    trade_tick(w, p, e);
+    trade_tick(w, p, e); fish_tick(w, p, e);
     p->invite_time -= TICK_DT; if (p->invite_time <= 0) p->invite_from = 0;
     rate = TICK_DT * (aura_on(e, AURA_HASTE) ? 1.25f : 1.0f);
     for (i = 0; i < ABILITY_SLOTS; i++) p->cooldown[i] = maxf(0, p->cooldown[i] - rate);

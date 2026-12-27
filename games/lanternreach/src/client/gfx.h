@@ -109,7 +109,7 @@ static const char *FS_PART = GLSL_TOP
 static const char *VS_GRASS = GLSL_TOP
     "layout(location=0) in vec3 at; layout(location=1) in vec3 normal; layout(location=2) in vec4 color; layout(location=3) in vec4 place; layout(location=4) in float yaw; layout(location=5) in vec4 tint;\n"
     "uniform mat4 view; uniform float time; uniform vec4 ua; uniform vec3 eye; out vec3 p; out vec4 c;\n"
-    "void main() { float s = sin(yaw), k = cos(yaw), grow = clamp((ua.w - distance(place.xyz, ua.xyz)) / 9.0, 0.0, 1.0); vec3 q = at * place.w * vec3(1.0, grow, 1.0); p = vec3(q.x * k + q.z * s, q.y, -q.x * s + q.z * k) + place.xyz;\n"
+    "void main() { float s = sin(yaw), k = cos(yaw), grow = clamp((ua.w - distance(place.xyz, ua.xyz)) / 9.0, 0.0, 1.0); vec3 q = at * place.w * mix(0.3, 1.0, smoothstep(1.2, 5.5, distance(place.xz, eye.xz))) * vec3(1.0, grow, 1.0); p = vec3(q.x * k + q.z * s, q.y, -q.x * s + q.z * k) + place.xyz;\n"
     "  float w = sin(time * 1.6 + p.x * 0.35 + p.z * 0.2) * 0.5 + sin(time * 3.7 + p.x * 1.1) * 0.2 + 0.25; p.xz += vec2(w * 0.32, w * 0.16) * at.y * at.y; vec2 off = p.xz - ua.xz; float push = clamp(1.0 - length(off) / 1.1, 0.0, 1.0); p.xz += normalize(off + 0.001) * push * at.y * 0.7;\n"
     "  c = vec4(color.rgb * tint.rgb * 2.0, at.y); gl_Position = view * vec4(p, 1.0); }\n";
 static const char *FS_GRASS = GLSL_TOP

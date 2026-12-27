@@ -35,7 +35,7 @@ static void stage_sort(Stage *s)
 
 /* ---- what somebody wears ---- */
 enum { HEAD_BARE, HEAD_HOOD, HEAD_HELM, HEAD_HAT, HEAD_CAP, HEAD_BELL, HEAD_MUSHROOM, HEAD_MASK, HEAD_NONE, HEAD_KEEPER, HEAD_CRYSTAL, HEAD_CAPTAIN };
-enum { HOLD_NONE, HOLD_MAUL, HOLD_KNIFE, HOLD_STAFF, HOLD_BELL, HOLD_SABER, HOLD_SPADE, HOLD_SNUFFER, HOLD_DOOR, HOLD_LANTERN };
+enum { HOLD_NONE, HOLD_MAUL, HOLD_KNIFE, HOLD_STAFF, HOLD_BELL, HOLD_SABER, HOLD_SPADE, HOLD_SNUFFER, HOLD_DOOR, HOLD_LANTERN, HOLD_ROD };
 typedef struct {
     Tint skin, hair, main, second, trim, metal, glow;
     U8 head, hair_kind, right, left, robe, cape, beard, scarf, pads, lamp;
@@ -66,6 +66,7 @@ static void weapon_put(Stage *s, U32 hold, M34 hand, const Outfit *o, F32 time)
     case HOLD_SPADE: put(s, P_SPADE, m, 1, 1, 1, c, 0); break;
     case HOLD_SNUFFER: put(s, P_SNUFFER, m, 1, 1, 1, c, 0); break;
     case HOLD_DOOR: put(s, P_DOOR, m34_move(m, 0, 0.12f, 0.14f), 0.92f, 0.92f, 1, tint_mix(tint(152, 104, 74), c, 0.2f), g * 0.35f); break;
+    case HOLD_ROD: s->shine = 0; put(s, P_LIMB, m34_turn_x(m34_move(m, 0, 0, -0.35f), -1.5708f), 0.022f, 1.6f, 0.022f, tint(150, 104, 62), 0); put(s, P_LIMB, m34_turn_x(m34_move(m, 0, 0, 1.2f), -1.5f), 0.012f, 1.1f, 0.012f, tint(196, 160, 104), 0); break;
     case HOLD_LANTERN: put(s, P_LANTERN, m, 0.9f, 0.9f, 0.9f, o->glow, 0.95f); break;
     default: break;
     }
@@ -106,6 +107,7 @@ static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
     case ACTION_BOW: { F32 k = clampf(t / 0.3f, 0, 1) * (1 - stepf(1.1f, 1.6f, t)); lean += 1.0f * k; arm_x[1] = 0.6f * k; elbow[1] = 1.6f * k; arm_x[0] = -0.5f * k; head_x += 0.25f * k; break; }
     case ACTION_DANCE: { F32 q = t * 6.2f; rise += 0.09f * fabsf(sinf(q)); twist += 0.55f * sinf(q * 0.5f); side = 0.16f * sinf(q); arm_x[0] = 1.8f + 0.9f * sinf(q); arm_x[1] = 1.8f - 0.9f * sinf(q); arm_z[0] = -0.7f; arm_z[1] = 0.7f; leg_x[0] = 0.5f * sinf(q); leg_x[1] = -0.5f * sinf(q); knee[0] = 0.5f + 0.4f * sinf(q); knee[1] = 0.5f - 0.4f * sinf(q); break; }
     case ACTION_CHEER: arm_x[0] = arm_x[1] = 2.8f + 0.2f * sinf(t * 14); arm_z[0] = -0.4f; arm_z[1] = 0.4f; elbow[0] = elbow[1] = 0.2f; rise += 0.16f * fabsf(sinf(t * 7)); head_x = -0.25f; break;
+    case ACTION_FISH: { F32 k = 1 - clampf(t / 0.5f, 0, 1); arm_x[1] = 0.95f + 1.5f * k + 0.03f * breath; elbow[1] = 0.55f; arm_x[0] = 0.8f + 0.5f * k; elbow[0] = 1.1f; arm_z[0] = 0.35f; lean += 0.04f; leg_x[0] = 0.16f; leg_x[1] = -0.12f; break; }
     case ACTION_SIT: hip = 0.36f; leg_x[0] = leg_x[1] = 1.45f; knee[0] = knee[1] = 1.0f; leg_z[0] = -0.25f; leg_z[1] = 0.25f; lean = 0.05f; arm_x[0] = arm_x[1] = 0.5f; elbow[0] = elbow[1] = 0.7f; break;
     case ACTION_LAUGH: lean += 0.12f + 0.08f * sinf(t * 16); head_x = -0.35f; arm_x[0] = arm_x[1] = 0.7f; elbow[0] = elbow[1] = 1.7f; arm_z[0] = 0.25f; arm_z[1] = -0.25f; break;
     default: break;
@@ -140,7 +142,7 @@ static Vector3 biped_draw(Stage *s, M34 root, const Outfit *o, const Moves *v)
     /* arms */
     for (i = 0; i < 2u; i++)
     {
-        F32 x = (i ? 0.265f : -0.265f) * b; U32 hold = i ? o->left : o->right; M34 a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, x, 0.48f, 0), arm_y[i]), arm_z[i]), -arm_x[i]);
+        F32 x = (i ? 0.265f : -0.265f) * b; U32 hold = v->action == ACTION_FISH ? (i ? HOLD_NONE : HOLD_ROD) : i ? o->left : o->right; M34 a = m34_turn_x(m34_turn_z(m34_turn_y(m34_move(chest, x, 0.48f, 0), arm_y[i]), arm_z[i]), -arm_x[i]);
         put(s, P_LIMB, a, 0.078f * b, 0.27f, 0.08f * b, o->main, 0);
         if (o->pads) { F32 big = 0.135f + 0.02f * (F32)o->pads; s->shine = 0.8f; if (o->coat_rarity >= RARE_RADIANT) s->rim = 0.35f + 0.25f * (F32)(o->coat_rarity - RARE_RADIANT); put(s, P_PAULDRON, m34_turn_z(m34_move(chest, x * 1.08f, 0.51f, 0), i ? -0.55f : 0.55f), big * b, big, big * b, o->metal, 0); s->shine = 0; s->rim = 0; }
         a = m34_turn_x(m34_move(a, 0, -0.28f, 0), -elbow[i]);

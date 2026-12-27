@@ -235,6 +235,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     f->health = (U32)ceilf(e->health); f->health_max = (U32)e->health_max; f->shield = (U32)e->shield; f->gold = h->gold;
     f->xp = h->xp; f->xp_next = level_xp(h->level); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
     for (i = 0; i < TALENT_ROWS; i++) f->talents[i] = h->talents[i];
+    f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best);
     f->rides = h->rides; for (i = 0; i < 4u; i++) f->look[i] = h->look[i];
     f->home = h->home; f->tonic_wait = (U16)(p->tonic_wait * 10); f->kills_shown = (U16)h->kills;
     f->stats[0] = (U16)p->stat[0]; f->stats[1] = (U16)p->stat[1]; for (i = 2; i < STAT_COUNT; i++) f->stats[i] = (U16)(p->stat[i] * 1000);

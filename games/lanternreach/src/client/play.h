@@ -51,6 +51,11 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_LODGE_LEVEL: big_show(a, C_GREEN, "The lodge burns brighter", TextFormat("Level %d: %d in a hundred more experience for everybody in it", v, v)); sound_play(&a->sound, S_LEVEL, 0.7f, 0); return;
     case NOTE_LODGE_NAME: t = v == 0 ? "A lodge needs a name of at least three letters, and you can be in one only" : v == 1 ? "There is a lodge of that name already" : v == 2 ? "There is no room for another lodge" : "They already have a lodge"; break;
     case NOTE_TRADE: if (v == 2) return; s = v ? S_COIN : S_CLOSE; c = C_BLUE; t = v ? "A fair trade" : "The trade is off"; break;
+    case NOTE_FISH:
+    {
+        U32 kind = (U32)v & 255u, grams = ((U32)v >> 8) * 10u; const GoodsInfo *g = goods_find(ITEM_FISH + kind - 1u); sound_play(&a->sound, S_SPLASH, 0.5f, 0); if (!kind || !g) { s = S_TAKE; c = C_BLUE; t = "Not a fish, but not nothing"; break; }
+        s = kind % 2u ? S_TAKE : S_RARE; c = kind % 2u ? C_BLUE : C_GOLD; t = TextFormat(grams / 10u >= a->frame.fish_best[kind - 1u] ? "%s, %.1f kg. Your heaviest" : "%s, %.1f kg", g->name, (F32)grams / 1000); break;
+    }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
     default: return;
     }
@@ -89,7 +94,7 @@ static void play_event(App *a, const WireEvent *e)
     case EV_BOLT: fx_bolt(a, e->a, e->flags, e->source, e->target, (F32)e->value / 1000); if (s) sound_at(a, S_BOLT, e->source == me ? 0.4f : 0.25f, s->x, s->z); break;
     case EV_CAST: if (s) { if (e->source == me && t) { s->face = atan2f(t->x - s->x, t->z - s->z); if (t != s) { a->face = s->face; a->turned = 0.45f; } } fx_cast(a, e->a, e->source, e->target, place_unwire((U16)((U32)e->value & 65535u)), place_unwire((U16)((U32)e->value >> 16))); sound_at(a, ability_sound(e->a), e->source == me ? 0.65f : 0.35f, s->x, s->z); } break;
     case EV_KILL: if (t) { sound_at(a, e->a ? S_DIE : S_KILL, e->source == me ? 0.7f : 0.4f, t->x, t->z); v = actor_chest(t); if (!e->a) { fx_burst(f, v.x, v.y, v.z, 16, 4, tint_of(MOBS[t->t.type % MOB_COUNT].accent), SPRITE_DOT, 0.16f, 1.1f, 1.5f); if (t->t.flags & (TF_BOSS | TF_WORLD)) { a->shake = 0.8f; fx_burst(f, v.x, v.y, v.z, 90, 14, tint_of(MOBS[t->t.type % MOB_COUNT].accent), SPRITE_STAR, 0.5f, 1.6f, -3); big_show(a, C_GOLD, TextFormat("%s falls", MOBS[t->t.type % MOB_COUNT].name), ""); sound_play(&a->sound, S_BIG, 1, 0); } } } if (e->target == a->target) a->act_wait = maxf(a->act_wait, 0); break;
-    case EV_XP: { Actor *m = self_of(a); if (m) fx_text(f, me, m->x, m->top + 0.5f, m->z, TextFormat("+%d experience", e->value), tint(206, 170, 255), 0.85f); break; }
+    case EV_XP: { Actor *m = self_of(a); if (m) fx_text(f, me, m->x - 1.6f * cosf(a->cam_yaw), m->top - 0.2f, m->z + 1.6f * sinf(a->cam_yaw), TextFormat("+%d experience", e->value), tint(206, 170, 255), 0.85f); break; }
     case EV_GOLD: if (e->value > 0) { chat_add(a, "", C_GOLD, TextFormat("%d gold", e->value)); sound_play(&a->sound, S_COIN, 0.5f, 0); } break;
     case EV_ITEM:
     {
@@ -238,6 +243,7 @@ static void play_touch_thing(App *a, U32 id)
     Actor *q = actor_find(a, id); if (!q) return; if (distance(q->x, q->z, a->px, a->pz) > 6.6f) { note_show(a, C_RED, "Walk closer"); return; }
     if (q->t.kind == KIND_PERSON) person_open(a, q); else play_order(a, ACT_INTERACT, 0, id);
 }
+static void play_fish(App *a) { play_order(a, ACT_FISH, 0, 0); sound_play(&a->sound, a->frame.fish_state ? S_ROLL : S_LEAP, 0.4f, 0); }
 static void panel_toggle(App *a, U32 panel) { a->panel = a->panel == panel ? PANEL_NONE : panel; a->panel_time = 0; a->scroll = 0; a->bag_pick = -1; a->leave_ask = 0; sound_play(&a->sound, a->panel ? S_OPEN : S_CLOSE, 0.4f, 0); }
 
 static void chat_send(App *a)
@@ -267,7 +273,7 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_ENTER)) { while (GetCharPressed()) { } a->chatting = 1; a->chat_text[0] = 0; return; } if (IsKeyPressed(KEY_SLASH)) { while (GetCharPressed()) { } a->chatting = 1; strcpy(a->chat_text, "/"); return; }
     if (IsKeyPressed(KEY_TAB)) target_next(a, 0);
     if (IsKeyPressed(KEY_F1)) a->target = a->frame.self; for (i = 0; i < PARTY_MAX - 1u; i++) if (IsKeyPressed(KEY_F2 + (int)i) && a->frame.mates[i].id) a->target = a->frame.mates[i].id;
-    if (IsKeyPressed(KEY_E) && a->near_id) play_touch_thing(a, a->near_id);
+    if (IsKeyPressed(KEY_E)) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
     if (IsKeyPressed(KEY_Q)) { for (i = 0; i < BAG_MAX; i++) if (a->frame.bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); break; } if (i == BAG_MAX) note_show(a, C_RED, "No tonics left. A grocer sells them"); }
     if (IsKeyPressed(KEY_R)) a->auto_attack = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
     if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0);
@@ -297,7 +303,9 @@ static void play_pointer(App *a, F32 dt)
 /* what E would touch, and whether an open conversation has walked away */
 static void play_near(App *a)
 {
-    U32 i; F32 lead = 1e9f; a->near_id = 0; a->near_kind = 0;
+    U32 i; F32 lead = 1e9f, wx, wz; Actor *me = self_of(a); a->near_id = 0; a->near_kind = 0;
+    a->shore = me && !a->space && !a->moving && !(a->frame.self_state & (ES_FIGHT | ES_RIDE | ES_SWIM | ES_DEAD)) && fish_spot(a->island, a->px, a->pz, me->face, &wx, &wz);
+    if (a->frame.fish_state != a->fish_seen) { if (a->frame.fish_state == FISH_BITING) sound_play(&a->sound, S_SPLASH, 0.8f, 0); a->fish_seen = a->frame.fish_state; }
     for (i = 0; i < ACTOR_MAX; i++)
     {
         Actor *q = &a->actors[i]; F32 d, reach; if (!q->id || q->gone > 0) continue; switch (q->t.kind) { case KIND_PERSON: reach = 4.6f; break; case KIND_NODE: reach = 3.6f; break; case KIND_CHEST: reach = q->t.flags & TF_USED ? 0 : 4; break; case KIND_STAIR: reach = 5; break; default: reach = 0; break; }
@@ -347,7 +355,7 @@ static void play_actors(App *a, F32 dt, F32 part)
         q->x = mixf(p->x, n->x, t); q->y = mixf(p->y, n->y, t); q->z = mixf(p->z, n->z, t); { F32 fa = p->face + angle_wrap(n->face - p->face) * t; q->turn = angle_wrap(fa - q->face); q->face = angle_wrap(q->face + angle_wrap(fa - q->face) * (1 - exp2f(-dt / 0.035f))); }
         { F32 l = (F32)(t > 0.5f ? n->life : p->life) / 255; q->life = l; } q->progress = n->progress >= p->progress ? mixf(p->progress, n->progress, t) / 255 : (F32)n->progress / 255; q->state = t > 0.5f ? n->state : p->state;
         k = t > 0.5f ? n->action_count : p->action_count; if (k != q->action_seen) { q->action_seen = k; if (q->id != me || a->own_action <= 0 || n->action >= ACTION_WAVE) { q->action = t > 0.5f ? n->action : p->action; q->action_time = 0; } }
-        if (q->action_time > 0.9f && q->action < ACTION_WAVE) q->action = ACTION_IDLE; if (q->action >= ACTION_WAVE && (q->speed > 1 || (q->action != ACTION_SIT && q->action_time > 3.4f && q->action != ACTION_DANCE))) q->action = ACTION_IDLE;
+        if (q->action_time > 0.9f && q->action < ACTION_WAVE) q->action = ACTION_IDLE; if (q->action >= ACTION_WAVE && (q->speed > 1 || (q->action != ACTION_SIT && q->action != ACTION_FISH && q->action_time > 3.4f && q->action != ACTION_DANCE))) q->action = ACTION_IDLE;
         if (q->id == me)
         {
             q->x = mixf(a->before.x, a->motion.x, part) + a->offset[0]; q->y = mixf(a->before.y, a->motion.y, part) + a->offset[1]; q->z = mixf(a->before.z, a->motion.z, part) + a->offset[2];
@@ -409,6 +417,18 @@ static void play_stage(App *a, F32 dt)
         {
             Outfit o = outfit_player(q->t.type % CLASS_COUNT, q->t.look, q->t.weapon_glow, q->t.coat_glow); F32 swim = m.swim ? 0.35f : 0; U32 k; if (m.fight && q->id == a->frame.self && a->frame.auras[0].kind == 0) m.fight = 1;
             for (k = 0; k < 6u; k++) { U32 au = q->t.auras[k]; if (au == AURA_SHIELD) { s->rim = maxf(s->rim, 0.35f); fx_sprite(f, q->x, q->y + 1.05f, q->z, 1.35f, tint(150, 200, 255), 0.13f, SPRITE_RING, 0.4f, 0); } else if (au == AURA_VEIL) { if (rng01(&f->rng) < dt * 20) { Particle *p = fx_particle(f, q->x, q->y + fx_rand(f, 0.2f, 1.5f), q->z, tint(130, 120, 150), SPRITE_SMOKE, 0.7f, 0.7f); p->grow = 0.8f; p->glow = 10; } } else if (au == AURA_FRENZY || au == AURA_RAGE) s->rim = 0.6f; else if (au == AURA_HASTE && rng01(&f->rng) < dt * 14) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.4f, 0.4f), q->y + fx_rand(f, 0.1f, 1.2f), q->z + fx_rand(f, -0.4f, 0.4f), tint(255, 220, 110), SPRITE_SPARK, 0.12f, 0.5f); p->vy = 1.5f; } }
+            if (q->action == ACTION_FISH && !m.dead)
+            {   /* the line and the float; only the one who fishes sees it bite */
+                F32 wx, wz, bite = q->id == a->frame.self && a->frame.fish_state == FISH_BITING, sn = sinf(q->face), cs = cosf(q->face), dip = bite * (0.12f + 0.1f * sinf(a->time * 22)) + 0.03f * sinf(a->time * 2.1f + m.seed);
+                if (fish_spot(a->island, q->x, q->z, q->face, &wx, &wz) && q->action_time > 0.45f)
+                {
+                    Vector3 tip = v3(q->x + sn * 2.55f - cs * 0.3f, q->y + 2.35f - 0.25f * bite, q->z + cs * 2.55f + sn * 0.3f), drop = v3(wx, WATER_Y + 0.06f - dip, wz), mid = v3((tip.x + wx) / 2, (tip.y + drop.y) / 2 - 0.35f * (1 - bite), (tip.z + wz) / 2);
+                    fx_streak(f, tip, mid, 0.02f, tint(236, 236, 226), 0.65f, SPRITE_BEAM, 0); fx_streak(f, mid, drop, 0.02f, tint(236, 236, 226), 0.65f, SPRITE_BEAM, 0);
+                    put(s, P_BALL, m34_move(m34_one(), drop.x, drop.y, drop.z), 0.13f, 0.15f, 0.13f, tint(232, 70, 50), 0.15f); put(s, P_BALL, m34_move(m34_one(), drop.x, drop.y - 0.1f, drop.z), 0.11f, 0.11f, 0.11f, tint(240, 236, 226), 0);
+                    if (rng01(&f->rng) < dt * (bite ? 9 : 0.5f)) { Particle *p = fx_particle(f, wx, WATER_Y + 0.05f, wz, tint(220, 240, 250), SPRITE_RING, 0.25f, 0.8f); p->grow = 1.2f; p->spin = 0; }
+                    if (bite && rng01(&f->rng) < dt * 24) { Particle *p = fx_particle(f, wx, WATER_Y + 0.1f, wz, tint(230, 244, 255), SPRITE_DOT, 0.12f, 0.6f); p->vx = fx_rand(f, -1.2f, 1.2f); p->vz = fx_rand(f, -1.2f, 1.2f); p->vy = fx_rand(f, 1.5f, 3.2f); p->gravity = 9; }
+                }
+            }
             if (q->state & ES_RIDE) { Moves r = m; Tint c = tint_mix(tint(150, 116, 84), tint_of(CLOTHS[q->t.look[2] % 8u]), q->t.look[2] % 8u ? 0.25f : 0); r.action = 0; quad_draw(s, root, 5, c, tint(255, 214, 130), &r); m.ride = 1; m.action = 0; q->top = biped_draw(s, m34_move(root, 0, 0.78f + 0.06f * fabsf(cosf(q->phase)) * clampf(q->speed / 7, 0, 1), -0.05f), &o, &m).y; scene_lamp(&a->scene, q->x, q->y + 2.4f, q->z, 9, 0.7f * a->gfx.v.night, 0.5f * a->gfx.v.night, 0.25f * a->gfx.v.night); }
             else q->top = biped_draw(s, m34_move(root, 0, swim, 0), &o, &m).y;
             if (q->state & ES_DEAD) q->top = q->y + 1; if (far < 30) { F32 n = a->space ? 0.5f : a->gfx.v.night; scene_lamp(&a->scene, q->x + sinf(q->face) * 0.3f, q->y + 1.4f, q->z + cosf(q->face) * 0.3f, q->id == a->frame.self ? 11 : 6, 0.95f * n, 0.62f * n, 0.32f * n); }

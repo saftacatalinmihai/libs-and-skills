@@ -148,7 +148,7 @@ static void bot_think(Bot *b, const WireFrame *f)
         for (q = 0; q < QUEST_COUNT && !found; q++)
         {
             int active = 0;
-            if (QUESTS[q].goal == GOAL_DESCEND || QUESTS[q].goal == GOAL_BEACON) continue;
+            if (QUESTS[q].goal == GOAL_DESCEND || QUESTS[q].goal == GOAL_BEACON || (QUESTS[q].goal == GOAL_GATHER && QUESTS[q].target == ITEM_FISH)) continue;
             for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id == q + 1u) active = 1;
             if (active || (f->quests_done[q / 32u] >> (q % 32u) & 1u) || f->level < QUESTS[q].level) continue;
             { S32 after = QUESTS[q].after; while (after >= 0 && (QUESTS[after].goal == GOAL_DESCEND || QUESTS[after].goal == GOAL_BEACON)) after = QUESTS[after].after;
@@ -160,7 +160,7 @@ static void bot_think(Bot *b, const WireFrame *f)
         for (i = 0; i < QUEST_SLOTS && !found; i++) if (f->quests[i].id)
         {
             const QuestInfo *info = &QUESTS[f->quests[i].id - 1u];
-            if (info->goal == GOAL_DESCEND || info->goal == GOAL_BEACON) continue;
+            if (info->goal == GOAL_DESCEND || info->goal == GOAL_BEACON || (info->goal == GOAL_GATHER && info->target == ITEM_FISH)) continue;
             found = 1;
             if (info->goal == GOAL_TALK)
             {

@@ -30,7 +30,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | W A S D, mouse drag, wheel | walk, look, zoom |
 | Space, Shift | jump, roll. A roll dodges everything for a moment |
 | 1 to 8, R, Q | abilities, keep striking, tonic |
-| Tab or click, E, H | choose a foe, talk or gather, ride |
+| Tab or click, E, H | choose a foe, talk, gather or fish, ride |
 | B N L M P | bag, talents, quests, map, deeds and lodge |
 | Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
 | F10, F6 | radial view settings; reload the client's code (`make hot-play`) |
@@ -39,14 +39,14 @@ plain file server, on phones too, and keeps heroes in the browser.
 
 - **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
   Chimewright (mends with bells). Eight abilities each, four talent choices, a build-and-spend rhythm.
-- **Five lands** for levels 1 to 20 with 34 errands, gathering, wandering terrors that
+- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, and the heaviest you caught is remembered), wandering terrors that
   want a group, and bounties that never run out.
 - **The Hush**: every 14 minutes fog comes in from the sea. Beacons that stay lit make their whole
   land give more experience, so strangers have a reason to stand together.
 - **Four descents**, dug anew each time, with depths up to 60, eight omens that bend the rules, a
   swift reward and a table of records. Hired companions fill a company that is short of people.
 - **After level 20**: deeper descents, gear to strengthen and reforge, kindled items with powers of their
-  own, 27 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
+  own, 30 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.
 - **People**: companies of four, trade, duels, lodges, emotes, chat.
 

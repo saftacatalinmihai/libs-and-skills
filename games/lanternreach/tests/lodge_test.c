@@ -52,6 +52,20 @@ int main(void)
           descend_leave(&w, &p[3], e); ticks(60);
       }
       world_today(&w, 20001); EXPECT(!w.daily_records[0].name[0]); world_frame(&w, 3, &f); EXPECT(f.daily_done == 1); }
+    /* fishing: nothing from a dry place, nothing for pulling early, a fish for pulling in time, and the line comes in when one walks */
+    { Entity *e; U32 k, caught = 0, had; F32 x, z;
+      hero_place(&w, &p[0], 0, 292, 1196); e = entity_at(&w, p[0].entity); e->face = 1.9f; e->combat = 0; act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state);
+      e->face = 5.0f; EXPECT(fish_spot(&w.island, e->x, e->z, e->face, &x, &z)); act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state == FISH_WAITING);
+      act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state && e->action != ACTION_FISH); memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); w.day = 0.9f;
+      for (k = 0; k < 60u; k++)
+      {
+          act(0, ACT_FISH, 0, 0); for (i = 0; i < 400u && p[0].fish_state != FISH_BITING; i++) { ticks(1); e->combat = 0; e->health = e->health_max; } EXPECT(p[0].fish_state == FISH_BITING);
+          had = things(0); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state && things(0) >= had);
+      }
+      for (i = 0; i < BAG_MAX; i++) if (p[0].hero.bag[i].kind >= ITEM_FISH && p[0].hero.bag[i].kind < ITEM_FISH + FISH_COUNT) caught += p[0].hero.bag[i].count;
+      EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
+      act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
+      hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
     printf("lodge: all fine\n");
     return 0;
 }

@@ -154,3 +154,22 @@ static void daily_board(App *a, F32 x, F32 y, F32 w)
         text_right(u, FONT_BOLD, x + w - 14, py + 8, PAPER, clock_text(r->seconds));
     }
 }
+
+/* ---- what has been pulled out of the water ---- */
+static void creel_board(App *a, F32 x, F32 y, F32 w)
+{
+    Ui *u = &a->ui;
+    U32 i;
+    text_wrap(u, FONT_TEXT, x, y, w, FAINT, "Stand at any shore, look at the water and cast with E. When the float goes under, pull with E. The heaviest of each kind stays in the book.");
+    for (i = 0; i < FISH_COUNT; i++)
+    {
+        const GoodsInfo *g = goods_find(ITEM_FISH + i);
+        U32 best = a->frame.fish_best[i];
+        F32 bw = w / 2 - 6, px = x + (F32)(i % 2u) * (bw + 12), py = y + 46 + (F32)(i / 2u) * 65;
+        box_round(u, px, py, bw, 59, 7, best ? rgba(44, 38, 56, 0.9f) : rgba(20, 16, 28, 0.6f));
+        icon_draw(u, ICON_GOODS + 8u + i, px + 7, py + 7, 45, best ? 1 : 0.12f, 1);
+        text_shadow(u, FONT_LARGE, px + 64, py + 6, best ? rgb3(g->color, 1) : FAINT, best ? g->name : "Not caught yet");
+        text_shadow(u, FONT_TEXT, px + 64, py + 31, FAINT, TextFormat("%s. %s", ZONES[i / 2u].name, FISH[i].hours));
+        if (best) text_right(u, FONT_LARGE, px + bw - 12, py + 6, PAPER, TextFormat("%.1f kg", (F32)best / 100));
+    }
+}

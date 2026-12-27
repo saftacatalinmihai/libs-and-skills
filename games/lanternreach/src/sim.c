@@ -346,6 +346,7 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_ability.h"
 #include "sim_foes.h"
 #include "sim_hero.h"
+#include "sim_fish.h"
 #include "sim_descent.h"
 #include "sim_tide.h"
 #include "sim_company.h"

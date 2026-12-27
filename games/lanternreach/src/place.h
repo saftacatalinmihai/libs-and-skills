@@ -135,6 +135,21 @@ static U32 island_zone(F32 x, F32 z)
     return best;
 }
 
+/* Where a line would land for somebody who stands at the shore and looks at the water: 0 when there is none. Client and server ask alike. */
+static int fish_spot(const Island *is, F32 x, F32 z, F32 face, F32 *out_x, F32 *out_z)
+{
+    static const F32 TURN[5] = { 0.3f, -0.3f, 0, 0.7f, -0.7f };
+    U32 i; F32 far;
+    if (island_height(is, x, z) < WATER_Y - 1.1f) return 0;
+    for (far = 5; far < 10; far += 2) for (i = 0; i < 5u; i++)
+    {
+        F32 a = face + TURN[i], wx = x + turn_sin(a) * far, wz = z + turn_cos(a) * far;
+        if (wx < 0 || wz < 0 || wx > ISLAND_SIZE || wz > ISLAND_SIZE || island_height(is, wx, wz) > WATER_Y - 0.45f) continue;
+        *out_x = wx; *out_z = wz; return 1;
+    }
+    return 0;
+}
+
 static Prop *island_prop_add(Island *is, U32 kind, F32 x, F32 z, F32 yaw, F32 scale, U32 zone)
 {
     Prop *p;

@@ -3,7 +3,7 @@
 #define RATE 44100
 #define SOUND_CHUNK 2048
 
-enum { S_CLICK, S_OPEN, S_CLOSE, S_SWING, S_HIT, S_CRIT, S_HURT, S_FIRE, S_BOLT, S_BOOM, S_ICE, S_HEAL, S_CHIME, S_SHIELD, S_LEAP, S_ROLL, S_JUMP, S_STEP, S_COIN, S_ITEM, S_RARE, S_LEVEL, S_QUEST, S_READY, S_DONE, S_DEED, S_DIE, S_KILL, S_ERROR, S_TAKE, S_CHEST, S_TIDE, S_HELD, S_LOST, S_WARN, S_BIG, S_TALK, S_PEAL, S_COUNT };
+enum { S_CLICK, S_OPEN, S_CLOSE, S_SWING, S_HIT, S_CRIT, S_HURT, S_FIRE, S_BOLT, S_BOOM, S_ICE, S_HEAL, S_CHIME, S_SHIELD, S_LEAP, S_ROLL, S_JUMP, S_STEP, S_COIN, S_ITEM, S_RARE, S_LEVEL, S_QUEST, S_READY, S_DONE, S_DEED, S_DIE, S_KILL, S_ERROR, S_TAKE, S_CHEST, S_TIDE, S_HELD, S_LOST, S_WARN, S_BIG, S_TALK, S_PEAL, S_SPLASH, S_COUNT };
 
 static Voice *voice_new(Audio *s, U32 wave, F32 f0, F32 f1, F32 attack, F32 life, F32 volume, F32 pan, F32 cut, F32 delay)
 {
@@ -58,6 +58,7 @@ static void sound_play(Audio *s, U32 kind, F32 volume, F32 pan)
     case S_LOST: r = 1; for (i = 0; i < 4u; i++) { F32 h = note_hz((S32[]){ 5, 1, -4, -11 }[i]); V(WAVE_SAW, h, h * 0.97f, 0.05f, 1.6f, 0.13f, 0.1f, 0.3f * (F32)i); } break;
     case S_WARN: V(WAVE_TRIANGLE, 330, 300, 0.01f, 0.2f, 0.14f, 0.5f, 0); break;
     case S_BIG: r = 1; V(WAVE_BELL, 147, 147, 0.004f, 3.2f, 0.4f, 1, 0); V(WAVE_SAW, 73, 73, 0.2f, 2.0f, 0.18f, 0.08f, 0); break;
+    case S_SPLASH: V(WAVE_NOISE, 1, 1, 0.01f, 0.3f, 0.3f, 0.2f, 0); V(WAVE_SINE, 420, 190, 0.004f, 0.16f, 0.2f, 1, 0.02f); V(WAVE_SINE, 300, 620, 0.004f, 0.1f, 0.12f, 1, 0.14f); break;
     case S_TALK: V(WAVE_PLUCK, 330, 330, 0.002f, 0.25f, 0.13f, 1, 0); break;
     default: break;
     }

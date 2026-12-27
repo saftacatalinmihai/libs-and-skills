@@ -372,7 +372,8 @@ CHECK_SIZE(item_is_eight_bytes, sizeof(Item) == 8);
 /* kind: 0 nothing; 1..6 equipment by slot; 16.. consumables; 32.. materials */
 enum {
     ITEM_NONE = 0, ITEM_GEAR = 1, ITEM_TONIC = 16, ITEM_STEW, ITEM_FLARE, ITEM_RECALL,
-    ITEM_BLOOM = 32, ITEM_ORE, ITEM_GLIM, ITEM_TRINKET
+    ITEM_BLOOM = 32, ITEM_ORE, ITEM_GLIM, ITEM_TRINKET,
+    ITEM_FISH = 48                      /* and nine more, in the order of FISH */
 };
 typedef struct { U16 kind; const char *name, *text; U32 price; U8 color[3]; } GoodsInfo;
 static const GoodsInfo GOODS[] = {
@@ -384,6 +385,16 @@ static const GoodsInfo GOODS[] = {
     { ITEM_ORE,    "Glass Ore",      "Sand that remembers lightning. Smiths want it.",    5, { 130, 200, 220 } },
     { ITEM_GLIM,   "Glim",           "What is left of a broken wonder. Strengthens gear.",8, { 200, 160, 250 } },
     { ITEM_TRINKET,"Curio",          "Worthless, except to those who buy such things.",   9, { 180, 170, 150 } },
+    { ITEM_FISH,      "Lamp Perch",       "Swims toward windows. Eat it to deal and mend 8% more for 5 minutes.",        9, { 240, 180, 90 } },
+    { ITEM_FISH + 1u, "Moonwick Trout",   "Comes at night to see who else is up. Eat it to deal and mend 8% more for 15 minutes.", 45, { 190, 210, 250 } },
+    { ITEM_FISH + 2u, "Thistlefin",       "Mind the fin. Eat it to deal and mend 8% more for 5 minutes.",                14, { 200, 130, 220 } },
+    { ITEM_FISH + 3u, "Glimmer Eel",      "A lamp that says no. It comes at dusk. Eat it to deal and mend 8% more for 15 minutes.", 60, { 120, 240, 220 } },
+    { ITEM_FISH + 4u, "Glass Herring",    "You can read through it. Eat it to deal and mend 8% more for 5 minutes.",     19, { 180, 230, 240 } },
+    { ITEM_FISH + 5u, "Singing Ray",      "Rides in with the Hush, humming. Eat it to deal and mend 8% more for 15 minutes.", 90, { 160, 180, 220 } },
+    { ITEM_FISH + 6u, "Bell Carp",        "Swallowed something. It tolls. Eat it to deal and mend 8% more for 5 minutes.", 25, { 210, 170, 90 } },
+    { ITEM_FISH + 7u, "Drowned Sexton",   "Keeps office hours at night. Eat it to deal and mend 8% more for 15 minutes.", 95, { 130, 150, 130 } },
+    { ITEM_FISH + 8u, "Kiln Bass",        "Comes out of the water done. Eat it to deal and mend 8% more for 5 minutes.",  32, { 250, 130, 70 } },
+    { ITEM_FISH + 9u, "Dawnswallow",      "It ate a sunrise once and goes back every morning. Eat it to deal and mend 8% more for 15 minutes.", 130, { 255, 210, 130 } },
 };
 
 /* ---- people ---- */
@@ -426,7 +437,20 @@ typedef struct {
     U16 xp_percent;             /* of a level */
     U16 gold; U8 reward_slot, reward_rarity;   /* reward_slot 255: none */
 } QuestInfo;
-#define QUEST_COUNT 34u
+/* ---- fish: two for each land, a common one and one that keeps hours ---- */
+#define FISH_COUNT 10u
+enum { FISH_ALWAYS, FISH_AT_NIGHT, FISH_AT_DUSK, FISH_AT_DAWN, FISH_IN_FOG };
+typedef struct { U32 when, weight; const char *hours; } FishInfo;      /* weight: usual, in 10 g */
+static const FishInfo FISH[FISH_COUNT] = {
+    { FISH_ALWAYS,   60, "Any hour" }, { FISH_AT_NIGHT, 260, "At night" },
+    { FISH_ALWAYS,  110, "Any hour" }, { FISH_AT_DUSK,  420, "At dusk" },
+    { FISH_ALWAYS,   90, "Any hour" }, { FISH_IN_FOG,  1200, "While the fog is in" },
+    { FISH_ALWAYS,  300, "Any hour" }, { FISH_AT_NIGHT, 900, "At night" },
+    { FISH_ALWAYS,  240, "Any hour" }, { FISH_AT_DAWN, 1300, "At dawn" },
+};
+enum { FISH_NONE, FISH_WAITING, FISH_BITING };
+
+#define QUEST_COUNT 35u
 #define NO_ITEM 255
 static const QuestInfo QUESTS[QUEST_COUNT] = {
     { "Lamps Before Supper", "New face, dry boots. Good. The boars have been eating the tallow out of our road lamps. Thin them, and the road stays lit.",
@@ -531,6 +555,9 @@ static const QuestInfo QUESTS[QUEST_COUNT] = {
     { "For the Cat", "She likes the shiny bits off hares' collars. Hares do not have collars. She is very particular, so bring hares.",
       "Catch Heather Hares", "She is asleep. She says thank you. She says it is not enough.",
       WHO_ODO, WHO_ODO, 1, GOAL_KILL, MOB_HARE, 3, 1, 25, 10, NO_ITEM, 0 },
+    { "Supper Swims", "The sea is full of supper and nobody has the patience for it. You look patient. Stand at the water, look at it, and cast. When it bites, pull.",
+      "Catch any three fish", "This one looked at me. Never mind. In it goes.",
+      WHO_ODO, WHO_ODO, 2, GOAL_GATHER, ITEM_FISH, 3, 1, 45, 25, NO_ITEM, 0 },
 };
 #define QUEST_STAG 11u      /* finishing it teaches riding */
 
@@ -539,7 +566,7 @@ enum {
     DEED_FIRST_LIGHT, DEED_LEVEL5, DEED_LEVEL10, DEED_LEVEL20, DEED_KILLS100, DEED_KILLS1000, DEED_WALKER, DEED_BEACONS5, DEED_BEACONS25,
     DEED_TERROR, DEED_ALL_TERRORS, DEED_CHOIR, DEED_VAULT, DEED_KNELL, DEED_LANTERN, DEED_DEPTH5, DEED_DEPTH10, DEED_DEPTH20, DEED_KINDLED,
     DEED_PLUS10, DEED_FRIENDS, DEED_UNTOUCHED, DEED_RICH, DEED_BOUNTIES10,
-    DEED_LODGE, DEED_DAILY, DEED_DAILY7, DEED_COUNT
+    DEED_LODGE, DEED_DAILY, DEED_DAILY7, DEED_FISH, DEED_FISH_BIG, DEED_FISH_ALL, DEED_COUNT
 };
 typedef struct { const char *name, *text, *title; } DeedInfo;
 static const DeedInfo DEEDS[DEED_COUNT] = {
@@ -570,6 +597,9 @@ static const DeedInfo DEEDS[DEED_COUNT] = {
     { "A Roof and a Lamp", "Belong to a lodge", "" },
     { "The Same Dark",     "Finish the dark of the day", "" },
     { "Every Night Again", "Finish the dark of the day 7 times", "Darkwalker" },
+    { "Gone Quiet",        "Catch a fish", "" },
+    { "Longer Than the Rod", "Catch a fish of 20 kilograms", "" },
+    { "The Full Creel",    "Catch all ten kinds of fish", "the Patient" },
 };
 
 static inline const GoodsInfo *goods_find(U32 kind)

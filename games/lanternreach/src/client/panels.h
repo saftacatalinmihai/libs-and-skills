@@ -4,6 +4,7 @@
 #define PANEL_H 452.0f
 static void panel_trade(App *a);                               /* in together.h */
 static void trade_follow(App *a);
+static void creel_board(App *a, F32 x, F32 y, F32 w);
 static void lodge_board(App *a, F32 x, F32 y, F32 w);
 static void daily_board(App *a, F32 x, F32 y, F32 w);
 static F32 panel_x(const App *a, F32 w) { return floorf((a->ui.w - w) / 2); }
@@ -129,9 +130,10 @@ static void panel_map(App *a)
 
 static void panel_deeds(App *a)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[4] = { "Deeds", "The deepest", "Dark of the day", "Lodge" }, *const TABS[4] = { "Deeds", "Records", "Today", "Lodge" }; if (a->tab > 3u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    for (i = 0; i < 4u; i++) if (tab(u, x + 270 + (F32)i * 96, y + 13, 90, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[5] = { "Deeds", "The deepest", "Dark of the day", "Lodge", "Creel" }, *const TABS[5] = { "Deeds", "Records", "Today", "Lodge", "Creel" }; if (a->tab > 4u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 0; i < 5u; i++) if (tab(u, x + 270 + (F32)i * 96, y + 13, 90, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
     if (a->tab == 2u) { daily_board(a, x + 24, y + 56, w - 48); return; }
+    if (a->tab == 4u) { creel_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 3u) { lodge_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab)
     {
@@ -139,7 +141,7 @@ static void panel_deeds(App *a)
     }
     for (i = 0; i < DEED_COUNT; i++)
     {
-        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 43.5f; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 40), worn = f->title == i + 1u; box_round(u, px, py, 268, 40, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 4, 32, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 45, py + 1, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 45, py + 20, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
+        const DeedInfo *d = &DEEDS[i]; F32 px = x + 18 + (F32)(i % 3u) * 273, py = y + 52 + (F32)(i / 3u) * 39.4f; int have = (int)(f->deeds >> i & 1u), over = inside(u, px, py, 268, 37), worn = f->title == i + 1u; box_round(u, px, py, 268, 37, 6, worn ? rgba(112, 72, 50, 1) : have ? rgba(58, 44, 56, 0.95f) : rgba(20, 16, 28, 0.5f)); icon_draw(u, ICON_MISC + MISC_DEED, px + 5, py + 3, 31, have ? 1 : 0.25f, 1); text_shadow(u, FONT_BOLD, px + 45, py, have ? rgba(255, 220, 150, 1) : FAINT, d->name); text_shadow(u, FONT_SMALL, px + 45, py + 18, rgba(190, 180, 170, have ? 1 : 0.6f), d->text);
         if (d->title[0] && over) { tip_set(u, px + 134, py, d->name, C_VIOLET, have ? (worn ? TextFormat("You are known as \"%s\". Click to drop it", d->title) : TextFormat("Click to be known as \"%s\"", d->title)) : TextFormat("Earns the title \"%s\"", d->title)); if (have && u->pressed) play_order(a, ACT_TITLE, worn ? 0 : i + 1u, 0); }
     }
 }

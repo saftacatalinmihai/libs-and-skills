@@ -65,6 +65,7 @@ typedef struct {
     F32 x, z;
     U32 lodge, lodge_rank;              /* id of the lodge, 0 none; 1 member, 2 keeper of the key */
     U32 daily_day, dailies;             /* the last day whose dark was finished, and how many */
+    U16 fish_best[FISH_COUNT];          /* the heaviest of each kind, in 10 g */
 } Hero;
 
 #define LODGE_MAX 128u
@@ -80,7 +81,8 @@ typedef struct {
     U32 move_seen, move_done, action_done, say_done, move_credit;
     F32 speed, resource;
     U32 charges, target;
-    F32 cooldown[ABILITY_SLOTS], wait_all, cast_time, cast_total, tonic_wait, stubborn_wait, orbit_wait, say_wait;
+    F32 cooldown[ABILITY_SLOTS], wait_all, cast_time, cast_total, fish_time, fish_x, fish_z, tonic_wait, stubborn_wait, orbit_wait, say_wait;
+    U32 fish_state;
     U32 cast_ability, cast_target; F32 cast_x, cast_z;
     U32 fifth, seen_zone;
     F32 stat[STAT_COUNT];

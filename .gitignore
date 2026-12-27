@@ -5,3 +5,4 @@ build/
 *.marshal
 *.tmp
 .DS_Store
+demos/*/vendor/

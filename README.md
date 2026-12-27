@@ -36,6 +36,12 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
 | [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. |
 
+### Demos (`demos/`)
+
+| Demo | What it shows |
+| :--- | :--- |
+| [demos/tollmere](demos/tollmere/README.md) | A grid puzzle MMO about bells for the browser: raylib client, single-process C server with WebSockets, `marshal_stream.h` on the wire and `marshal_raylib_ui.h` for the look. |
+
 ### Vendored runtime (`vendor/`)
 
 - [vendor/marshal/](vendor/marshal/README.md) — Eskil Steenberg's Marshal C sources (including Delve's 4 bugfixes) so Marshal tests compile standalone.
@@ -85,6 +91,7 @@ libs-and-skills/
 │       ├── SKILL.md
 │       ├── references/api-and-gotchas.md
 │       └── examples/minimal_multiplayer.c
+├── demos/tollmere/
 ├── vendor/
 │   └── marshal/
 ├── COMPATIBILITY.md

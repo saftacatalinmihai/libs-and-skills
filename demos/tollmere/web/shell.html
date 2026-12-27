@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tollmere</title>
+<meta name="claude:search" content="Tollmere, a grid puzzle adventure about ringing bells on small islands in a misty lake. Push bronze and glass bells, let their sound move lily pads and reeds, and solve duets with recorded moves of other players. Drawn as a sunlit miniature world in 3D. Plays with a keyboard or by dragging on a phone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2b2038">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #2b2038; overflow: hidden; position: fixed; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas#canvas { display: block; width: 100vw !important; height: 100vh !important; width: 100dvw !important; height: 100dvh !important; touch-action: none; outline: none; }
+  #loading, #line { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; color: #fff4e4; font: 20px/1.6 Georgia, "Times New Roman", serif; background: #2b2038; transition: opacity .8s; }
+  #loading.gone { opacity: 0; pointer-events: none; }
+  #line { inset: auto 0 12% 0; background: none; pointer-events: none; text-shadow: 0 1px 6px #2b2038; }
+  #line[hidden] { display: none; }
+  #line a { color: #ffce8e; pointer-events: auto; padding: 12px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="loading" role="status">Tollmere<br>Lighting the lanterns</div>
+<div id="line" role="status" hidden><span></span><a href="?solo">Play alone instead</a></div>
+<script>
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    print: text => console.log(text),
+    printErr: text => console.warn(text),
+    onRuntimeInitialized: () => setTimeout(() => document.getElementById('loading').classList.add('gone'), 300),
+    // As many pixels as the screen shows, but no more than about 3 million.
+    density: () => Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.2e6 / Math.max(1, innerWidth * innerHeight))),
+  };
+  if (!document.createElement('canvas').getContext('webgl2')) document.getElementById('loading').textContent = 'Tollmere needs WebGL 2, which this browser does not offer.';
+  Module.online = /^https?:$/.test(location.protocol) && !new URLSearchParams(location.search).has('solo') && document.documentElement.dataset.alone === undefined;
+  Module.light = new URLSearchParams(location.search).has('light');     // for slow machines, and for tests without a GPU
+  Module.tideJoin = schema => {
+    const line = document.getElementById('line'), words = line.querySelector('span'), proto = 'tollmere-' + schema.toString(16).padStart(8, '0');
+    const url = new URL('/play/tollmere/tide', location.origin); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const tide = new URLSearchParams(location.search).get('tide');
+    if (/^[0-9]{1,4}$/.test(tide || '') && +tide > 0) url.search = '?tide=' + (tide - 1);
+    let ws, delay = 700, heard = 0;
+    Module.tideSend = bytes => { if (ws && ws.readyState === 1) ws.send(bytes); };
+    setInterval(() => { if (!ws) return; Module.tideSend(new Uint8Array([1])); if (ws.readyState === 1 && performance.now() - heard > 9000) ws.close(); }, 8000);
+    async function reason() {
+      try {
+        const h = await (await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(2500) })).json();
+        if (h.schema !== proto) return 'There is a new version of Tollmere. Please reload the page.';
+        if (h.keepers >= h.limit) return 'Every tide is full. Waiting for a place.';
+        if (h.ip_full) return 'Too many keepers from your address. Waiting for a place.';
+      } catch {}
+      return 'The line to the mere is lost. Trying again.';
+    }
+    function connect() {
+      let opened = false;
+      ws = new WebSocket(url, proto); ws.binaryType = 'arraybuffer';
+      ws.onopen = () => { opened = true; heard = performance.now(); delay = 700; line.hidden = true; };
+      ws.onmessage = e => {
+        const bytes = new Uint8Array(e.data); heard = performance.now();
+        if (bytes.length > 4096) return;
+        Module.HEAPU8.set(bytes, Module._toll_inbox()); Module._toll_hear(bytes.length);
+      };
+      ws.onclose = async () => {
+        Module._toll_lost();
+        words.textContent = await reason(); line.hidden = false;
+        setTimeout(connect, delay + Math.random() * delay); delay = Math.min(delay * 1.7, 15000);
+      };
+    }
+    connect();
+  };
+  addEventListener('pointerdown', () => Module.canvas.focus());
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(e.key)) e.preventDefault(); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

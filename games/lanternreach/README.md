@@ -41,7 +41,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 
 - **Four callings**: Bulwark (holds foes), Ashblade (quick knives), Emberwright (fire and frost),
   Chimewright (mends with bells). Eight abilities each, four times a choice of three talents, a build-and-spend rhythm.
-- **Five lands** for levels 1 to 20 with 35 errands, gathering, fishing (ten kinds, the heaviest you caught is remembered, and they bite sooner when a shower comes over),
+- **Five lands** for levels 1 to 20 with 37 errands, gathering, fishing (ten kinds, the heaviest you caught is remembered, and they bite sooner when a shower comes over),
   suppers cooked from the catch that feed everybody near, wandering terrors that
   want a group, and bounties that never run out.
 - **The Hush**: every ten minutes or so fog comes in from the sea. Beacons that stay lit make their whole
@@ -57,7 +57,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
 - **The last lamp**: one hall, one light and four ways in for the dark. Waves grow until the light goes out, usually after
-  five to ten minutes; the chest and the table of the best count how many it stood. From level 3 on, alone or in company.
+  five to ten minutes; the chest and the table of the best count how many it stood. From level 3 on, alone, in company or with strangers.
 - **Lamplings**: nineteen small creatures with a light of their own, each found by doing one thing often enough.
   One of them trots along behind you, and others see it.
 - **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their

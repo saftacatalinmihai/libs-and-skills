@@ -60,7 +60,7 @@ static void traveller_step(Hall *h, Traveller *t, U32 i, const Player *with, dou
         if (with && with->hero.level > 3u && !f->space && !(f->self_state & ES_FIGHT)) traveller_raise(h, t->guest, with->hero.level - minu(with->hero.level - 1u, 1u + i % 3u));
         if (with && w->tick % 40u == i % 8u * 5u && !f->space && !f->mates[0].id)
         {   /* whoever asks for strangers or for a match finds some of these willing */
-            if (with->seek && !f->seek && !f->watch.waiting && f->level + 1u >= DESCENTS[(with->seek - 1u) % DESCENT_COUNT].level) link_order(&t->link, ACT_SEEK, with->seek, with->seek_depth);
+            if (with->seek && !f->seek && !f->watch.waiting && (with->seek == SEEK_HOLD ? f->level >= HOLD_LEVEL : f->level + 1u >= DESCENTS[(with->seek - 1u) % DESCENT_COUNT].level)) link_order(&t->link, ACT_SEEK, with->seek, with->seek_depth);
             else if (with->watch_wait > 0 && !f->watch.waiting && !f->seek && f->level >= WATCH_LEVEL && i % 2u == 0) link_order(&t->link, ACT_WATCH, 1, 0);
         }
         if ((w->tick + i) % 2u == 0) { bot_think(&t->bot, f); while (t->bot.queue_count) { WireAction *q = &t->bot.queue[t->bot.queue_first % 16u]; link_order(&t->link, q->type, q->a, q->b); t->bot.queue_first++; t->bot.queue_count--; } }

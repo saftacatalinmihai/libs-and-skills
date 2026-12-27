@@ -147,6 +147,19 @@ int main(void)
       act(2, ACT_EXIT, 0, 0); EXPECT(!e[2]->space && !p[2].party && fabsf(e[2]->x - bx) < 1 && party_count(t) == 3);
       act(1, ACT_EXIT, 0, 0); EXPECT(!p[1].party); act(0, ACT_EXIT, 0, 0); EXPECT(!p[0].party && !e[0]->space); ticks(60);
       act(3, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(120); EXPECT(e[3]->space && party_count(party_of(&w, &p[3])) == 4); act(3, ACT_EXIT, 0, 0); ticks(60); }
+    /* the last lamp with a stranger: found from anywhere, rising costs light, the end pays both and tells the errand */
+    { Entity *e = entity_at(&w, p[0].entity), *b = entity_at(&w, p[1].entity), *lamp; Place *hall; F32 was; U32 k;
+      p[0].hero.level = p[1].hero.level = 10; p[3].hero.level = 20; act(0, ACT_LEAVE, 0, 0); act(1, ACT_LEAVE, 0, 0); hero_place(&w, &p[0], 0, 330, 1150); hero_place(&w, &p[1], 0, 500, 1150); e->combat = b->combat = 0;
+      p[2].hero.level = HOLD_LEVEL - 1u; act(2, ACT_SEEK, SEEK_HOLD, 1); EXPECT(!p[2].seek);
+      act(0, ACT_SEEK, SEEK_HOLD, 1); act(1, ACT_SEEK, SEEK_HOLD, 1); act(3, ACT_SEEK, SEEK_HOLD, 1); for (k = 0; k < 150u && !e->space; k++) ticks(1);
+      EXPECT(e->space && b->space == e->space && entity_at(&w, p[3].entity)->space != e->space); hall = &w.places[e->space]; EXPECT(hall->hold && hall->size == 4 && hall->wave == 1u);
+      lamp = entity_at(&w, hall->end_boss); EXPECT(lamp && lamp->health == lamp->health_max && !hostile(&w, e, lamp)); was = lamp->health;
+      hero_die(&w, e); p[0].dead_time = 3; act(0, ACT_RELEASE, 0, 0); EXPECT(e->alive && e->space == b->space && lamp->health < was && lamp->health > was * 0.85f);
+      memset(p[0].hero.quests, 0, sizeof p[0].hero.quests); p[0].hero.quests[0].id = 36; p[0].hero.quests[1].id = 37; EXPECT(QUESTS[35].goal == GOAL_HOLD && QUESTS[36].goal == GOAL_HOLD);
+      p[0].hero.best_hold = 0; p[1].hero.best_hold = 9; hall->wave = 5; lamp->health = 1; { Entity *m = mob_make(&w, MOB_SNUFFER, 10, e->space, lamp->x, lamp->z + 3); harm(&w, m, lamp, 50, 255, 0, 0); } ticks(2);
+      EXPECT(hall->done && !lamp->alive && p[0].hero.best_hold == 4 && p[1].hero.best_hold == 9 && (p[0].hero.quests[0].state & QS_READY) && !(p[0].hero.quests[1].state & QS_READY));
+      EXPECT(w.hold_records[0].depth == 4 && w.hold_records[1].depth == 4 && !w.hold_records[2].name[0]); world_frame(&w, 0, &f); EXPECT(f.depth == DIG_HOLD && f.dig_done && f.hold_best == 4 && f.hold_records[0].depth == 4);
+      act(0, ACT_EXIT, 0, 0); act(1, ACT_EXIT, 0, 0); act(3, ACT_SEEK, 0, 0); act(3, ACT_EXIT, 0, 0); ticks(60); EXPECT(!e->space && !b->space && !hall->used); }
     /* the market board: a thing is in the bag or on the board, never both; gold finds its owner, awake or later; nothing for the wrong price or person */
     { Entity *e; U32 k, serial, had; Item it = item_make(&w, SLOT_COAT, 9, RARE_BRIGHT); for (k = 0; k < PERSON_COUNT; k++) if (PEOPLE[k].flags & NF_SHOP) break;
       for (i = 0; i < 3u; i++) { act(i, ACT_LEAVE, 0, 0); memset(p[i].hero.bag, 0, sizeof p[i].hero.bag); p[i].hero.gold = 1000; hero_place(&w, &p[i], 0, PLACES[PEOPLE[k].place].x + PEOPLE[k].dx + 1.0f, PLACES[PEOPLE[k].place].z + PEOPLE[k].dz + 1.0f); entity_at(&w, p[i].entity)->combat = 0; } ticks(1);

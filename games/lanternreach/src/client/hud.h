@@ -28,6 +28,7 @@ static int goal_spot(App *a, U32 q, U32 goal, U32 target, const U16 home[2], F32
     switch (goal)
     {
     case GOAL_TALK: person_place(target, x, z); return 1; case GOAL_VISIT: *x = PLACES[target].x; *z = PLACES[target].z; return 1;
+    case GOAL_HOLD: b = target < 5u ? DESCENTS[DESCENT_CHOIR].place : DESCENTS[DESCENT_VAULT].place; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
     case GOAL_DESCEND: b = target < DESCENT_COUNT ? DESCENTS[target].place : AT_FIRST_LANTERN; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
     case GOAL_BEACON: for (b = 0; b < ZONE_COUNT; b++) { const PlaceInfo *p = &PLACES[BEACON_PLACE[b]]; F32 d = dist2(p->x, p->z, a->px, a->pz) + (F32)(ZONES[b].level_lo > a->frame.level ? 1e6 : 0); if (d < near) { near = d; *x = p->x; *z = p->z; } } return 1;
     default:    /* the nearest one in sight, or else where they are known to live. The last one shown holds on, or the arrow would swing about */

@@ -363,6 +363,7 @@ static const SparkInfo SPARKS[SPARK_COUNT] = {
 
 #define DAILY_LEVEL 4u
 #define HOLD_LEVEL  3u      /* the last lamp */
+#define SEEK_HOLD   (DESCENT_COUNT + 1u)    /* what one asks strangers for: a descent + 1, or this */
 #define DAILY_DEPTH 4u
 
 /* ---- things ---- */
@@ -480,7 +481,7 @@ static const PersonInfo PEOPLE[PERSON_COUNT] = {
 };
 
 /* ---- quests ---- */
-enum { GOAL_KILL, GOAL_COLLECT, GOAL_VISIT, GOAL_GATHER, GOAL_DESCEND, GOAL_BEACON, GOAL_TALK };
+enum { GOAL_KILL, GOAL_COLLECT, GOAL_VISIT, GOAL_GATHER, GOAL_DESCEND, GOAL_BEACON, GOAL_TALK, GOAL_HOLD };     /* GOAL_HOLD: the target is how many waves at the last lamp */
 typedef struct {
     const char *name, *offer, *task, *thanks;
     U8 giver, taker, level, goal, target, count;
@@ -512,7 +513,7 @@ enum { FISH_NONE, FISH_WAITING, FISH_BITING };
 static const char *const WATCH_LAMP_NAMES[WATCH_LAMPS] = { "West Lamp", "Heart Lamp", "East Lamp" };
 static const char *const WATCH_SIDES[3] = { "", "Ember", "Glass" };
 
-#define QUEST_COUNT 35u
+#define QUEST_COUNT 37u
 #define NO_ITEM 255
 static const QuestInfo QUESTS[QUEST_COUNT] = {
     { "Lamps Before Supper", "New face, dry boots. Good. The boars have been eating the tallow out of our road lamps. Thin them, and the road stays lit.",
@@ -620,6 +621,12 @@ static const QuestInfo QUESTS[QUEST_COUNT] = {
     { "Supper Swims", "The sea is full of supper and nobody has the patience for it. You look patient. Stand at the water, look at it, and cast. When it bites, pull.",
       "Catch any three fish", "This one looked at me. Never mind. In it goes.",
       WHO_ODO, WHO_ODO, 2, GOAL_GATHER, ITEM_FISH, 3, 1, 45, 25, NO_ITEM, 0 },
+    { "One Light More", "Before you go down to the singing, stand in the hall beside it. One lamp, four doors, and all of them open. You will learn who comes first.",
+      "Keep the last lamp for three waves", "Three is where most people find out that they have a favourite door.",
+      WHO_SISTER, WHO_SISTER, 4, GOAL_HOLD, 3, 1, 4, 70, 30, SLOT_GLOVES, RARE_BRIGHT },
+    { "Longer Than Last Time", "Every keeper has a number, and nobody says it first. Mine is six. There, now you have to beat it.",
+      "Keep the last lamp for seven waves", "Seven. I will tell people it was the draught.",
+      WHO_KEEPER1, WHO_KEEPER1, 12, GOAL_HOLD, 7, 1, 35, 90, 70, SLOT_HOOD, RARE_RADIANT },
 };
 #define QUEST_STAG 11u      /* finishing it teaches riding */
 

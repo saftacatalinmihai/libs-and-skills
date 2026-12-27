@@ -5,7 +5,7 @@
 
 #define HOLD_REST      9.0f         /* seconds between waves */
 #define HOLD_PATIENCE  70.0f        /* a wave that is not beaten by then is joined by the next */
-#define HOLD_RISE_COST 0.12f        /* of the lamp, for each time somebody gets up again */
+#define HOLD_RISE_COST 0.12f        /* of the lamp, for each time somebody gets up again; less for each when there are more of them */
 
 static U32 hold_gates(U32 wave) { return wave < 3u ? 1u : wave < 6u ? 2u : wave < 11u ? 3u : 4u; }
 static U32 hold_gate(const Place *p, U32 wave, U32 k) { return (p->seed + wave + k % hold_gates(wave)) % 4u; }
@@ -58,7 +58,7 @@ static void hold_over(World *w, U32 space)
         WireRecord r;
         if (!m || m->space != space) continue;
         if (!m->alive) { m->alive = 1; m->state = 0; m->health = m->health_max * 0.6f; }
-        if (held) { xp_give(w, q, level_xp(q->hero.level) * minu(held, 25) / 60u); lodge_light(w, q, 1u + held / 4u); }
+        if (held) { xp_give(w, q, level_xp(q->hero.level) * minu(held, 25) / 60u); lodge_light(w, q, 1u + held / 4u); quest_advance(w, q, GOAL_HOLD, held, 1); }
         event_push(q, EV_RESULT, p->descent, 2, held, (U32)p->seconds, (S32)q->hero.best_hold);
         q->hero.best_hold = maxu(q->hero.best_hold, held); q->dirty = 1;
         if (!held) continue;
@@ -92,9 +92,11 @@ static void hold_get_up(World *w, Player *p, Entity *e)
 {
     Place *place = &w->places[e->space];
     Entity *lamp = entity_at(w, place->end_boss);
+    U32 i, people = 0;
     hero_place(w, p, e->space, room_x(&place->dig.rooms[0]) + 1, room_z(&place->dig.rooms[0]) + 4);
     if (!lamp || place->done) return;
-    lamp->health -= lamp->health_max * HOLD_RISE_COST;
+    for (i = 0; i < w->player_limit; i++) { const Entity *m = entity_at(w, w->players[i].entity); if (m && m->space == e->space) people++; }
+    lamp->health -= lamp->health_max * HOLD_RISE_COST * 2 / (F32)(1u + maxu(1, people));
     if (lamp->health <= 0) { lamp->health = 0; lamp->alive = 0; }
 }
 static void hold_order(World *w, Player *p, Entity *e)

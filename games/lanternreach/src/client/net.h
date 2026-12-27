@@ -138,7 +138,7 @@ static void wanderer_talk(App *a, Wanderer *w, U32 i)
     if (a->frame.watch.waiting && !f->watch.waiting && !f->space && f->level >= WATCH_LEVEL && i % 2u == 0 && dice % 40u == 0) link_order(&w->link, ACT_WATCH, 1, 0);       /* some like to come along */
     if (i >= 2u && f->level < 4u + i % 4u) { solo_keep_up(a->hall, w->guest, 4u + i % 4u); w->level = 0; }
     if (a->has_frame && a->frame.level > 3u && f->level + 1u + i % 3u < a->frame.level && w->quiet < 0) { solo_keep_up(a->hall, w->guest, a->frame.level - 1u - i % 3u); w->level = 0; }
-    if (a->frame.seek && !f->seek && !f->watch.waiting && !f->space && !f->mates[0].id && f->level + 1u >= DESCENTS[(a->frame.seek - 1u) % DESCENT_COUNT].level && a->hall->world->tick % 40u == i * 5u && dice % 3u == 0) link_order(&w->link, ACT_SEEK, a->frame.seek, a->frame.seek_depth);
+    if (a->frame.seek && !f->seek && !f->watch.waiting && !f->space && !f->mates[0].id && (a->frame.seek == SEEK_HOLD ? f->level >= HOLD_LEVEL : f->level + 1u >= DESCENTS[(a->frame.seek - 1u) % DESCENT_COUNT].level) && a->hall->world->tick % 40u == i * 5u && dice % 3u == 0) link_order(&w->link, ACT_SEEK, a->frame.seek, a->frame.seek_depth);
     w->quiet -= TICK_DT; if (!w->level) w->level = f->level;
     for (k = 0; k < PARTY_MAX - 1u; k++) if (f->mates[k].id && f->mates[k].id == a->frame.self) with = 1;
     if (with && !(w->known & 2u)) { w->known |= 2u; w->quiet = 20; link_say(&w->link, SAY_NEAR, dice & 1u ? "Lead on, then." : "Gladly. After you."); return; }

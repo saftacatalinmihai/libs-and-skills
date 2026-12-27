@@ -237,6 +237,7 @@ static void quest_advance(World *w, Player *p, U32 goal, U32 target, U32 amount)
         q = &QUESTS[a->id - 1u];
         if (q->goal != goal) continue;
         if (goal == GOAL_DESCEND && q->target >= 100u) { if (target / 1000u < q->target - 100u) continue; }
+        else if (goal == GOAL_HOLD) { if (target < q->target) continue; }
         else if (goal == GOAL_DESCEND ? target % 1000u != q->target : goal != GOAL_BEACON && target != q->target) continue;
         a->count = (U8)minu(q->count, a->count + amount);
         event_push(p, EV_QUEST, a->id - 1u, 0, a->count, q->count, 0);

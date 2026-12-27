@@ -10,7 +10,7 @@ static int trip_spot(App *a, F32 *x, F32 *z, F32 *near)
     {
         int board = a->trip_what >= QUEST_COUNT; const WireQuest *h = board ? NULL : quest_held(&a->frame, a->trip_what); U32 goal = board ? a->frame.bounties[(a->trip_what - QUEST_COUNT) % BOUNTY_SLOTS].kind : QUESTS[a->trip_what].goal;
         int to_person = !board && ((h && h->state & QS_READY) || goal == GOAL_TALK); if ((!h && !board) || !quest_spot(a, a->trip_what, x, z)) return 0;
-        *near = to_person ? 3.2f : goal == GOAL_DESCEND ? 12.0f : 6.0f;
+        *near = to_person ? 3.2f : goal == GOAL_DESCEND || goal == GOAL_HOLD ? 12.0f : 6.0f;
         if (!to_person && (goal == GOAL_KILL || goal == GOAL_COLLECT || goal == GOAL_GATHER) && a->quarry[a->trip_what]) *near = goal == GOAL_GATHER ? 2.4f : 16;
         return 1;
     }

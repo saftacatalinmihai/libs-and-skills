@@ -10,9 +10,14 @@ static void seek_stop(Player *p) { p->seek = p->seek_depth = 0; p->seek_time = 0
 static void seek_order(World *w, Player *p, Entity *e, U32 want, U32 depth)
 {
     Party *t = party_of(w, p);
-    if (!want || want > DESCENT_COUNT) { if (p->seek) note(p, NOTE_SEEK, 0); seek_stop(p); return; }
+    if (!want || want > SEEK_HOLD) { if (p->seek) note(p, NOTE_SEEK, 0); seek_stop(p); return; }
     if (e->space) return;
     if (t && t->leader != e->id) { note(p, NOTE_LEADER_ONLY, 0); return; }
+    if (want == SEEK_HOLD)
+    {   /* the last lamp: no depth to agree on, but levels should be near each other */
+        if (p->hero.level < HOLD_LEVEL) { note(p, NOTE_LEVEL, HOLD_LEVEL); return; }
+        p->seek = want; p->seek_depth = 1u + p->hero.level / 2u; p->seek_time = 0.01f; note(p, NOTE_SEEK, (S32)want); return;
+    }
     if (p->hero.level + 1u < DESCENTS[want - 1u].level) { note(p, NOTE_LEVEL, DESCENTS[want - 1u].level); return; }
     p->seek = want; p->seek_depth = maxu(1, minu(depth, minu(p->hero.best_depth[want - 1u] + 1u, 60))); p->seek_time = 0.01f;
     note(p, NOTE_SEEK, (S32)want);
@@ -35,7 +40,8 @@ static void seek_begin(World *w, Player *p, Entity *e, Player *const *others, U3
     for (i = 0; i < PARTY_MAX; i++) { Entity *m = entity_at(w, t->members[i]); if (m) { have[m->type % CLASS_COUNT]++; if (player_of(w, m)) note(player_of(w, m), NOTE_JOINED, 0); } }
     for (i = 0; i < CLASS_COUNT * 2u && party_count(t) < PARTY_MAX; i++) if (!have[NEED[i % CLASS_COUNT]] || i >= CLASS_COUNT) { have[NEED[i % CLASS_COUNT]]++; companion_hire(w, p, e, NEED[i % CLASS_COUNT]); }
     seek_stop(p);
-    descend_begin(w, p, e, descent, depth, 0, 1);
+    if (descent == DESCENT_COUNT) descend_begin(w, p, e, rng_below(&w->rng, DESCENT_COUNT), DIG_HOLD, 0, 1);
+    else descend_begin(w, p, e, descent, depth, 0, 1);
 }
 
 static void seek_tick(World *w)

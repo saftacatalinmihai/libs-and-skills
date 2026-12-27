@@ -7,7 +7,7 @@ description: >-
   co-op or authoritative client/server games in C or C-style C++, designing
   pointer-free wire frames and input commands, wiring client prediction replay
   and unreliable-UDP edge-event latching, syncing Marshal config tunables across
-  peers, or fuzz-testing a game network protocol without socket mocks.
+  peers, serving browser and desktop players from one port, writing crash-safe save files, or fuzz-testing a game network protocol without socket mocks.
 ---
 
 # Marshal Stream Single-Header Multiplayer Skill
@@ -130,6 +130,23 @@ while (ms_session_packet_pop(session, &to, pkt, sizeof pkt, &len))
     ms_session_send_account(session, len, transport_send(&to, pkt, len));
 ```
 
+#### Option C: One Port for Browsers and Desktops (`marshal_server.h` + `marshal_client.h`)
+
+For a dedicated Linux server that browsers can join. It serves the page over HTTP and carries
+the same Layer 2 packets over WebSocket and UDP, so nothing above it knows the difference:
+
+```c
+ms_server_wait(server, due - now_seconds());
+while (ms_server_next(server, now, &e))
+    if (e.kind == MS_SERVER_PACKET) ms_session_packet_receive(session, &e.address, e.bytes, e.length, now);
+/* ... tick, publish ... */
+while (ms_session_packet_pop(session, &to, pkt, sizeof pkt, &len))
+    ms_session_send_account(session, len, ms_server_send_to(server, &to, pkt, len));
+```
+
+Start from `libs/marshal_stream/examples/together_server.c` and `together_client.c`. Do not write
+another WebSocket or HTTP server, and do not add `#if`s for the network to the client.
+
 ### 4. Wire Prediction, Edge Latching & Smoothing (Layer 3)
 
 - **Client input send:** latch edges with `ms_edge_stamp_trigger(&jump_stamp)`, stamp each tick via `cmd.jump_sequence = ms_edge_stamp_commit(&jump_stamp, next_seq)`, push `cmd` into `MsInputRing` (`ms_input_ring_push`), send it, and run local `player_move()` immediately.
@@ -154,6 +171,12 @@ Enable `#define MARSHAL_STREAM_USE_MARSHAL` (and optionally `MARSHAL_STREAM_USE_
 - Sync whitelisted physics/rules tunables (`REAL32`, `INT32`, `UINT32`, `BOOLEAN`) from host's `MarshalHandleHeader *` to guest's via `ms_marshal_config_pack()` / `ms_marshal_config_unpack()`.
 - Add `ms_marshal_ui_ensure_network_members(config)` and `ms_marshal_ui_network_group()` to expose live `NETWORK` controls in `marshal_raylib_ui.h`.
 
+### 6. Save Files (`marshal_save.h`)
+
+Works with or without networking. Describe structs with `MS_SAVE_FIELD` tables, then
+`ms_save_write(path, title, tables, count)` and `ms_save_read(path, tables, count)`. Set defaults
+before reading, never rename a field, and stop on `MS_SAVE_UNREADABLE` instead of starting afresh.
+
 ---
 
 ## Validation Checklist
@@ -171,7 +194,7 @@ Enable `#define MARSHAL_STREAM_USE_MARSHAL` (and optionally `MARSHAL_STREAM_USE_
 
 ## When NOT to Use `marshal_stream.h`
 
-- **Untrusted public Internet over raw UDP:** the UDP protocol has no encryption, authentication, congestion control, or NAT traversal. Use on a trusted LAN, or behind a hardened WebSocket/TLS gateway (`-DMS_LOOPBACK_HOST`).
+- **Untrusted public Internet over raw UDP:** the UDP protocol has no encryption, authentication, congestion control, or NAT traversal. Use on a trusted LAN, or behind a hardened WebSocket/TLS gateway (`-DMS_LOOPBACK_HOST`), or use `marshal_server.h` with `config.udp = 0` behind a TLS proxy.
 - **Massive crowds (500–1,000+ players):** full-state snapshots grow as O(N^2). For huge player counts, keep **Layer 0** (`MsRangeCoder` + `MsRangeModel`) and build a game-specific predictive delta codec on top of deterministic movement.
 
 ## Additional References

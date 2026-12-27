@@ -100,6 +100,8 @@ lm_level_read(&pack, &robot, 0, verts, indices, scratch, robot.level[0].scratch)
 [examples/viewer.c](examples/viewer.c) shows every model of a pack with raylib 5.5: `make models-viewer`, then
 `build/light_models_viewer models.pack`.
 
+For AI agents there is a skill that walks through all of this: [skills/light-models](../../skills/light-models/SKILL.md).
+
 ## Limits
 
 - Colour only: normal maps, metal and roughness are not kept. See-through parts become solid, and you are told.

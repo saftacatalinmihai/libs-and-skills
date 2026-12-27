@@ -4,7 +4,7 @@ Reusable single-header C libraries and portable AI agent skills in the Handmade 
 
 ## Quick install (skills)
 
-Install all three skills (or pick specific ones) with the [skills CLI](https://github.com/vercel-labs/skills):
+Install all the skills (or pick specific ones) with the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
 npx skills add saftacatalinmihai/libs-and-skills -g
@@ -15,6 +15,7 @@ Without Node, clone the repo and copy or symlink any folder under `skills/` into
 ```sh
 git clone --depth 1 https://github.com/saftacatalinmihai/libs-and-skills
 ln -s "$PWD/libs-and-skills/skills/handmade-style"    ~/.claude/skills/handmade-style
+ln -s "$PWD/libs-and-skills/skills/light-models"      ~/.claude/skills/light-models
 ln -s "$PWD/libs-and-skills/skills/marshal-raylib-ui" ~/.claude/skills/marshal-raylib-ui
 ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-stream
 ```
@@ -26,14 +27,18 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | Library | Description | Default deps |
 | :--- | :--- | :--- |
 | [libs/marshal_stream/marshal_stream.h](libs/marshal_stream/marshal_stream.h) | Dependable C89/C++ multiplayer replication library: symmetric adaptive range coder, 16-byte block delta codec, transport-agnostic caller-owned `MsSession` state machine, prediction/interpolation/slot helpers, plus opt-in UDP, Zstd, Marshal schema/config sync, and `marshal_raylib_ui.h` hooks. | **libc only** (`-lzstd`, POSIX/Winsock, Marshal, raylib all opt-in via `#define`) |
+| [libs/marshal_stream/marshal_server.h](libs/marshal_stream/marshal_server.h) and [marshal_client.h](libs/marshal_stream/marshal_client.h) | One port that serves the web page, browser players (WebSocket) and desktop players (UDP), and the matching client for both. | `marshal_stream.h`, Linux for the server |
+| [libs/marshal_stream/marshal_save.h](libs/marshal_stream/marshal_save.h) | Save files that survive crashes, damage and new versions of your structs. Usable without the networking. | Marshal, POSIX files |
 | [libs/marshal_raylib_ui/marshal_raylib_ui.h](libs/marshal_raylib_ui/marshal_raylib_ui.h) | Seduce-inspired single-header radial UI for live Marshal reflection over raylib, with `dlopen` hot-reload support ([marshal_hot_api.h](libs/marshal_raylib_ui/marshal_hot_api.h) and host/app starters). | Marshal + raylib |
 | [libs/light_models](libs/light_models/README.md) | Turns heavy sculpted or AI-generated models (GLB) into light game models with levels of detail, baked pictures, colour masks and bones, all in one packed file. A Python tool makes the pack; the single-header C89/C++ reader [light_models.h](libs/light_models/light_models.h) opens it. | **libc only** for the reader (Python packages for the tool) |
+| [libs/tiny_synth/tiny_synth.h](libs/tiny_synth/tiny_synth.h) | Sound effects and music made from code, with no audio files: bells, plucks, noise, a small echoing room and a sample-exact music clock. Fills a buffer for any audio output. See its [README](libs/tiny_synth/README.md). | **libc only** |
 
 ### Agent skills (`skills/`)
 
 | Skill | Focus |
 | :--- | :--- |
 | [skills/handmade-style](skills/handmade-style/SKILL.md) | Simple, direct, data-oriented, performance-aware coding style (Handmade, Muratori, Fleury, Steenberg's Dependable C, DOD, Bret Victor, grug). Includes compile-tested C patterns and C++/Zig/Odin/Rust notes. |
+| [skills/light-models](skills/light-models/SKILL.md) | Light game models from heavy or AI-generated GLB files with `light_models.py` and `light_models.h`: choosing triangle counts, placing joints by looking at a ruler, colour masks, checking the result, and loading, drawing and posing it from C. |
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
 | [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. |
 
@@ -50,9 +55,11 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
-make test       # strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
-make models-test  # shrink models and compare them (pip install -r libs/light_models/requirements.txt)
+make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
+make together   # the one-port server example with a terminal client
+make models-test # shrink models and compare them (pip install -r libs/light_models/requirements.txt)
 make coverage   # GCC and gcov, annotated output in build/coverage/
+make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
 make bench      # codec timings and estimated bandwidth with and without Zstd
 make ui-check   # optional syntax checks with raylib headers
 make run-ui     # build and launch the Linux demo with raylib 5.5
@@ -77,8 +84,10 @@ libs-and-skills/
 ├── libs/
 │   ├── marshal_stream/
 │   │   ├── marshal_stream.h
+│   │   ├── marshal_server.h, marshal_client.h, marshal_save.h
+│   │   ├── examples/together_{server.c,client.c}
 │   │   ├── README.md
-│   │   └── tests/{stream_test.c,stream_bench.c}
+│   │   └── tests/{stream_test.c,server_test.c,save_test.c,stream_bench.c}
 │   ├── light_models/
 │   │   ├── light_models.py
 │   │   ├── light_models.h
@@ -86,13 +95,19 @@ libs-and-skills/
 │   │   ├── README.md
 │   │   ├── examples/viewer.c
 │   │   └── tests/{light_models_test.c,light_models_test.py}
-│   └── marshal_raylib_ui/
-│       ├── marshal_raylib_ui.h
-│       ├── marshal_hot_api.h
+│   ├── marshal_raylib_ui/
+│   │   ├── marshal_raylib_ui.h
+│   │   ├── marshal_hot_api.h
+│   │   ├── README.md
+│   │   └── examples/{marshal_hot_host.c,minimal_app.c}
+│   └── tiny_synth/
+│       ├── tiny_synth.h
 │       ├── README.md
-│       └── examples/{marshal_hot_host.c,minimal_app.c}
+│       ├── examples/{sounds.h,render_wav.c,play_raylib.c}
+│       └── tests/synth_test.c
 ├── skills/
 │   ├── handmade-style/
+│   ├── light-models/
 │   ├── marshal-raylib-ui/
 │   └── marshal-stream/
 │       ├── SKILL.md

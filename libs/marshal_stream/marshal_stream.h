@@ -379,12 +379,15 @@ MS_API MsSession  *ms_stream_session_get(MsStream *stream);
 
 #if defined(MARSHAL_STREAM_USE_MARSHAL)
 
+#ifndef MS_MARSHAL_FIELD_DEFINED /* marshal_save.h describes structs with the same table */
+#define MS_MARSHAL_FIELD_DEFINED
 typedef struct MsMarshalField {
     const char    *name;
     MarshalTypeID  type;
     MsU32          vector_count;
     size_t         byte_offset;
 } MsMarshalField;
+#endif
 
 /* Deterministic 32-bit FNV-1a schema ID derived from C layout + Marshal field metadata. */
 MS_API MsU32 ms_marshal_schema_hash(const char *tag, const MsMarshalField *fields,

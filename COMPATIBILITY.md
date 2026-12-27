@@ -14,8 +14,10 @@ on tested commits from `main`. The first planned tag is `v0.1.0`.
 * Stream peers must agree on the wire version, schema ID, data layout and codec
   settings. Bump `MS_WIRE_MAGIC` for incompatible protocol changes. Applications
   must change their schema ID when their own wire layout changes.
+* Save files written by an older version stay readable. A change to that is a breaking change.
 * The core stream library and `tiny_synth.h` target strict C89 and C++. Marshal integrations need
-  C99 or later. The included hot-reload host targets Linux and raylib 5.5.
+  C99 or later. The one-port server targets Linux, the client POSIX and Emscripten,
+  and save files POSIX. The included hot-reload host targets Linux and raylib 5.5.
 
 ## Release checklist
 

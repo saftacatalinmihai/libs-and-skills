@@ -53,6 +53,52 @@ Include `"marshal_stream.h"` anywhere else for declarations only.
    - `MARSHAL_STREAM_USE_RAYLIB_UI`: ready-made `NETWORK` contextual pod for
      `marshal_raylib_ui.h`.
 
+## Three more headers beside it
+
+Each is a separate header, so `marshal_stream.h` alone still needs only the C library.
+
+| Header | What it adds | Needs |
+| :--- | :--- | :--- |
+| [marshal_server.h](marshal_server.h) | One port for the web page (HTTP), browser players (WebSocket) and desktop players (UDP). Events are pulled, one thread, no callbacks. | Linux, `marshal_stream.h` |
+| [marshal_client.h](marshal_client.h) | The player's end: the same five calls over UDP on a desktop and WebSocket in a browser. | POSIX or Emscripten, `marshal_stream.h` |
+| [marshal_save.h](marshal_save.h) | Save files that survive a crash, damage and new versions of your structs. Works without any networking. | POSIX files, Marshal |
+
+[examples/together_server.c](examples/together_server.c) uses all three in one small
+game: everybody moves a dot and puts down stones, and the stones outlive the server.
+
+```sh
+make together && build/together_server      # then build/together_client 127.0.0.1
+make together-web                           # needs emcc; open http://localhost:7788 in a few browsers
+```
+
+### Server
+
+`ms_server_wait` sleeps, `ms_server_next` returns one event at a time, and
+`ms_server_send_to` takes the address that `ms_session_packet_pop` gives. That is enough
+for one `MsSession` shared by everybody. For a private view per player keep a session for
+each guest number: create it on `MS_SERVER_OPEN`, free it on `MS_SERVER_CLOSE`.
+
+* A guest that floods, stops reading or goes silent is limited, skipped or closed; it
+  cannot hold up the others or make memory grow without end.
+* WebSockets are accepted only from pages of the same host, or from `config.origin`.
+* Browsers need a TLS proxy in front (Caddy, nginx, a tunnel). Then set
+  `config.address_header`, or the limit per address cannot see who is who.
+* Files are read once at the start. There is no compression and no `%20` in names: the proxy
+  can do the first, and the second is not needed for a game's own files.
+* UDP senders can forge their address and take guest places until they time out. On the
+  open internet use `config.udp = 0` unless you need desktop players.
+
+### Saves
+
+Describe each struct with a table of `MS_SAVE_FIELD`, the same table that
+`ms_marshal_schema_hash` takes. Fields are matched by name: add, remove, reorder, resize
+or change the number type freely, and set defaults before reading. Renaming a field loses
+its value. Structs may have padding, and arrays may be longer than Marshal's 256 elements.
+
+`ms_save_read` says which case it is. Treat `MS_SAVE_UNREADABLE` as an error and not as
+a new game, or the next save replaces what might have been repaired by hand. To save
+without a pause, copy the rows and call `ms_save_write` from another thread.
+
 ## Data contract & security
 
 - Replicate only contiguous, pointer-free, little-endian data with initialized padding.

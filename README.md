@@ -26,6 +26,8 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | Library | Description | Default deps |
 | :--- | :--- | :--- |
 | [libs/marshal_stream/marshal_stream.h](libs/marshal_stream/marshal_stream.h) | Dependable C89/C++ multiplayer replication library: symmetric adaptive range coder, 16-byte block delta codec, transport-agnostic caller-owned `MsSession` state machine, prediction/interpolation/slot helpers, plus opt-in UDP, Zstd, Marshal schema/config sync, and `marshal_raylib_ui.h` hooks. | **libc only** (`-lzstd`, POSIX/Winsock, Marshal, raylib all opt-in via `#define`) |
+| [libs/marshal_stream/marshal_server.h](libs/marshal_stream/marshal_server.h) and [marshal_client.h](libs/marshal_stream/marshal_client.h) | One port that serves the web page, browser players (WebSocket) and desktop players (UDP), and the matching client for both. | `marshal_stream.h`, Linux for the server |
+| [libs/marshal_stream/marshal_save.h](libs/marshal_stream/marshal_save.h) | Save files that survive crashes, damage and new versions of your structs. Usable without the networking. | Marshal, POSIX files |
 | [libs/marshal_raylib_ui/marshal_raylib_ui.h](libs/marshal_raylib_ui/marshal_raylib_ui.h) | Seduce-inspired single-header radial UI for live Marshal reflection over raylib, with `dlopen` hot-reload support ([marshal_hot_api.h](libs/marshal_raylib_ui/marshal_hot_api.h) and host/app starters). | Marshal + raylib |
 | [libs/tiny_synth/tiny_synth.h](libs/tiny_synth/tiny_synth.h) | Sound effects and music made from code, with no audio files: bells, plucks, noise, a small echoing room and a sample-exact music clock. Fills a buffer for any audio output. See its [README](libs/tiny_synth/README.md). | **libc only** |
 
@@ -51,6 +53,7 @@ Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
 make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
+make together   # the one-port server example with a terminal client
 make coverage   # GCC and gcov, annotated output in build/coverage/
 make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
 make bench      # codec timings and estimated bandwidth with and without Zstd
@@ -77,8 +80,10 @@ libs-and-skills/
 ├── libs/
 │   ├── marshal_stream/
 │   │   ├── marshal_stream.h
+│   │   ├── marshal_server.h, marshal_client.h, marshal_save.h
+│   │   ├── examples/together_{server.c,client.c}
 │   │   ├── README.md
-│   │   └── tests/{stream_test.c,stream_bench.c}
+│   │   └── tests/{stream_test.c,server_test.c,save_test.c,stream_bench.c}
 │   ├── marshal_raylib_ui/
 │   │   ├── marshal_raylib_ui.h
 │   │   ├── marshal_hot_api.h

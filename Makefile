@@ -1,6 +1,8 @@
 # Single-command build & verification for libs-and-skills
 #   make test       - run strict C89, C++, Marshal, and ASan/UBSan fuzz tests
 #   make synth-demo - write a tour of tiny_synth.h to build/tiny_synth.wav
+#   make together   - build the one-port server example and its terminal client
+#   make together-web - the same with a browser page, and run it (requires emcc)
 #   make ui-check   - syntax-check marshal_raylib_ui.h & examples (requires raylib headers)
 #   make ui / hot  - build Linux demo / reloadable module
 #   make clean      - remove build artifacts
@@ -28,7 +30,7 @@ UI_HEADERS := $(UI)/marshal_hot_api.h $(UI)/marshal_raylib_ui.h $(VENDOR)/marsha
 
 SYNTH_HEADERS := $(SYNTH)/tiny_synth.h $(SYNTH)/examples/sounds.h
 
-.PHONY: all test synth-test synth-demo run-synth bench coverage ui-check ui hot run-ui clean
+.PHONY: all test synth-test synth-demo run-synth together together-web bench coverage ui-check ui hot run-ui clean
 
 all: test
 
@@ -54,7 +56,18 @@ $(BUILD)/stream_cpp_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream
 $(BUILD)/stream_marshal_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream.h $(MARSHAL_OBJS) | $(BUILD)
 	$(CC) $(STRICT_C99) -D_POSIX_C_SOURCE=200809L -DMARSHAL_STREAM_USE_MARSHAL -I$(STREAM) -isystem $(VENDOR) $< $(MARSHAL_OBJS) -o $@ -lzstd -lm
 
-# 5. tiny_synth.h: strict C89, C++ and the WAV example, libc only
+# 5. Save files: new struct versions, damage, a full disk, and being killed while writing
+$(BUILD)/save_test: $(STREAM)/tests/save_test.c $(STREAM)/marshal_save.h $(MARSHAL_OBJS) | $(BUILD)
+	$(CC) $(STRICT_C99) -D_POSIX_C_SOURCE=200809L -I$(STREAM) -isystem $(VENDOR) $< $(MARSHAL_OBJS) -o $@ -lm
+
+# 6. The one-port server against real sockets, as strict C89 and as C++
+SERVER_HEADERS := $(STREAM)/marshal_server.h $(STREAM)/marshal_client.h $(STREAM)/marshal_stream.h
+$(BUILD)/server_c89_test: $(STREAM)/tests/server_test.c $(SERVER_HEADERS) | $(BUILD)
+	$(CC) $(STRICT_C89) -D_POSIX_C_SOURCE=200809L -I$(STREAM) $< -o $@ -lm
+$(BUILD)/server_cpp_test: $(STREAM)/tests/server_test.c $(SERVER_HEADERS) | $(BUILD)
+	$(CXX) $(STRICT_CXX) -I$(STREAM) -x c++ $< -o $@ -lm
+
+# 7. tiny_synth.h: strict C89, C++ and the WAV example, libc only
 $(BUILD)/synth_c89_test: $(SYNTH)/tests/synth_test.c $(SYNTH)/tiny_synth.h | $(BUILD)
 	$(CC) $(STRICT_C89) -I$(SYNTH) $< -o $@ -lm
 
@@ -78,11 +91,29 @@ run-synth: $(BUILD)/synth_play
 $(BUILD)/synth_play: $(SYNTH)/examples/play_raylib.c $(SYNTH_HEADERS) | $(BUILD)
 	$(CC) -std=c99 -O2 -g -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) $< -o $@ $(RAYLIB_LIBS) -lm
 
-test: synth-test $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test
+test: synth-test $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test $(BUILD)/save_test $(BUILD)/server_c89_test $(BUILD)/server_cpp_test
 	./$(BUILD)/minimal_multiplayer
 	./$(BUILD)/stream_c89_test
 	./$(BUILD)/stream_cpp_test
 	./$(BUILD)/stream_marshal_test
+	./$(BUILD)/save_test $(BUILD)
+	./$(BUILD)/server_c89_test $(BUILD)
+	./$(BUILD)/server_cpp_test $(BUILD)
+
+# The example for marshal_server.h, marshal_client.h and marshal_save.h
+EXAMPLE_FLAGS := -std=c99 -O2 -g -Wall -Wextra -Wsign-compare -Wsign-conversion -Werror -D_POSIX_C_SOURCE=200809L -I$(STREAM)
+$(BUILD)/together_server: $(STREAM)/examples/together_server.c $(STREAM)/examples/together.h $(SERVER_HEADERS) $(STREAM)/marshal_save.h $(MARSHAL_OBJS) | $(BUILD)
+	$(CC) $(EXAMPLE_FLAGS) -isystem $(VENDOR) $< $(MARSHAL_OBJS) -o $@ -lm
+$(BUILD)/together_client: $(STREAM)/examples/together_client.c $(STREAM)/examples/together.h $(SERVER_HEADERS) | $(BUILD)
+	$(CC) $(EXAMPLE_FLAGS) $< -o $@ -lm
+together: $(BUILD)/together_server $(BUILD)/together_client
+
+# Needs Emscripten's emcc. The page is served from build/together_web on the same port as everything else.
+together-web: $(BUILD)/together_server
+	mkdir -p $(BUILD)/together_web
+	emcc -std=gnu99 -O2 -Wall -Wextra -I$(STREAM) $(STREAM)/examples/together_client.c -lwebsocket.js -o $(BUILD)/together_web/together.js
+	cp $(STREAM)/examples/together.html $(BUILD)/together_web/index.html
+	./$(BUILD)/together_server $(BUILD)/together_web $(BUILD)/together.marshal
 
 bench: $(BUILD)/stream_bench
 	./$(BUILD)/stream_bench

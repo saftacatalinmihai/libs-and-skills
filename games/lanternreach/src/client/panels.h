@@ -194,7 +194,7 @@ static void panel_menu(App *a)
     text_shadow(u, FONT_BOLD, x + 24, py, PAPER, "Pictures"); { static const char *const NAME[3] = { "Fast", "Good", "Finest" }; U32 i, now = s->flags & 3u; for (i = 0; i < 3u; i++) if (tab(u, x + 180 + (F32)i * 72, py - 3, 69, NAME[i], now == i)) { s->flags = (s->flags & ~3u) | i; a->unchosen = 0; a->save_settings = 1; } } py += 34;
     text_shadow(u, FONT_BOLD, x + 24, py, PAPER, "Blows shake the view"); if (tab(u, x + 180, py - 3, 105, "Yes", !(s->flags & SET_STEADY))) { s->flags &= ~SET_STEADY; a->save_settings = 1; } if (tab(u, x + 288, py - 3, 105, "No", (s->flags & SET_STEADY) != 0)) { s->flags |= SET_STEADY; a->save_settings = 1; } py += 42;
     if (button(u, x + 24, py, w / 2 - 28, 36, "How it goes", 1)) panel_toggle(a, PANEL_HELP); if (button(u, x + w / 2 + 4, py, w / 2 - 28, 36, "Talk and friends", 1)) panel_toggle(a, PANEL_PEOPLE); py += 44; if (button(u, x + 24, py, w / 2 - 28, 36, "Back to the island", 1)) panel_close(a); if (button(u, x + w / 2 + 4, py, w / 2 - 28, 36, "Leave the island", 1)) a->quit = 1; py += 44;
-    text_mid(u, FONT_SMALL, x + w / 2, py + 2, FAINT, a->net == NET_SOLO ? "Your own island. It is saved on this device" : TextFormat("%s, %.0f ms, %u pictures a second", a->settings.server, a->lag * 1000, a->frame_ms > 0 ? (U32)(1000 / a->frame_ms + 0.5f) : 0));
+    text_mid(u, FONT_SMALL, x + w / 2, py + 2, FAINT, TextFormat("%s. %u pictures a second, %u x %u of %d x %d", a->net == NET_SOLO ? "Saved on this device" : TextFormat("%s, %.0f ms", a->settings.server, a->lag * 1000), a->frame_ms > 0 ? (U32)(1000 / a->frame_ms + 0.5f) : 0, a->gfx.scene_w, a->gfx.scene_h, GetScreenWidth(), GetScreenHeight()));
 }
 
 /* ---- somebody to talk to ---- */

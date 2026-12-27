@@ -127,16 +127,19 @@ src/client/       the picture, the sound and the glass
 To make it again: `python3 tools/art/bake.py SOURCE_DIR BAKED_DIR`, then `python3 tools/art/pack.py BAKED_DIR TILES_DIR assets/art.pack`.
 The sources (GLB files and paintings) are not in the repository.
 
-The menu has three picture settings: Fast, Good and Finest. When pictures come too slowly the 3D is drawn smaller while the
-letters stay sharp, and if that is not enough and nobody chose a setting, the game goes to Fast. A phone starts there.
+The menu has three picture settings: Fast, Good and Finest, which draw up to 1.5, 2.6 and 6 million pixels of the 3D. Letters
+and buttons always have the full sharpness of the screen, phones included. When pictures come too slowly the 3D is drawn
+smaller, but only if that turns out to be faster, and it grows back when there is time again; if it is not enough and nobody
+chose a setting, the game goes to Fast. A phone starts there. The last line of the menu says how many pictures a second
+there are and how large the 3D is drawn.
 
 Milliseconds for one picture of 1280x720, on four processor cores with **no graphics card**, before and after the sculptures:
 
-| | Fast, before | Fast | Good, before | Good | Finest |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| Town | 162 | 219 | 308 | 606 | 639 |
-| Woods | 248 | 268 | 385 | 639 | 681 |
-| Belfries | 113 | 129 | 222 | 360 | 390 |
+| | Fast, before (793x446) | Fast | Good, before | Good |
+| :--- | ---: | ---: | ---: | ---: |
+| Town | 93 | 258 | 163 | 374 |
+| Woods | 117 | 264 | 193 | 349 |
+| Belfries | 63 | 148 | 115 | 200 |
 
 That compares one version with the other. It says little about a real graphics card, which nobody has measured yet.
 

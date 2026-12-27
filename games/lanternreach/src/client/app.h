@@ -111,7 +111,8 @@ typedef struct {
     int tips_done; U32 hint; F32 hint_time; U32 hint_seen;
     Tune tuner; int tuning; U32 reloads; double save_due;
     Bot bot; int bot_plays; F32 title_time; int edit_server; char status[64];
-    U32 frame_count; F32 frame_ms, ease, ease_wait; int quit, save_settings, unchosen;       /* unchosen: nobody picked how fine the pictures are, so the game may */
+    U32 frame_count; F32 frame_ms, ease, ease_wait, ease_from, ease_ms, ease_rest, ease_calm, ease_floor;       /* how much smaller the 3D is drawn, and the trial that runs: see app_ease */
+    int quit, save_settings, unchosen;       /* unchosen: nobody picked how fine the pictures are, so the game may */
     /* pictures on demand, for tests */
     int shot; char shot_name[128];
 } App;

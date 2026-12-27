@@ -236,7 +236,7 @@ static F32 stroke_distance(const Stroke *s, F32 x, F32 y)
     default: return 1;
     }
 }
-#define ICON_SIZE 64u
+#define ICON_SIZE 128u
 #define ICON_COLUMNS 12u
 static void icons_paint(Ui *u)
 {
@@ -246,7 +246,7 @@ static void icons_paint(Ui *u)
         const IconInfo *q = &ICONS[i]; U8 *at = px + ((i / ICON_COLUMNS) * ICON_SIZE * w + (i % ICON_COLUMNS) * ICON_SIZE) * 4u;
         for (y = 0; y < ICON_SIZE; y++) for (x = 0; x < ICON_SIZE; x++)
         {
-            F32 fx = ((F32)x + 0.5f) / 32 - 1, fy = ((F32)y + 0.5f) / 32 - 1, d = sqrtf(fx * fx + fy * fy), light = 1.25f - 0.55f * d - 0.22f * fy, c[3], glow = 0; U8 *p = at + (y * w + x) * 4u;
+            F32 fx = ((F32)x + 0.5f) / (ICON_SIZE / 2) - 1, fy = ((F32)y + 0.5f) / (ICON_SIZE / 2) - 1, d = sqrtf(fx * fx + fy * fy), light = 1.25f - 0.55f * d - 0.22f * fy, c[3], glow = 0; U8 *p = at + (y * w + x) * 4u;
             for (k = 0; k < 3u; k++) c[k] = (F32)q->back[k] * light;
             for (k = 0; k < 6u && q->s[k].op; k++) glow = maxf(glow, 1 - clampf(stroke_distance(&q->s[k], fx, fy) * 2.6f, 0, 1));
             for (k = 0; k < 3u; k++) c[k] += (F32)q->front[k] * glow * glow * 0.26f;

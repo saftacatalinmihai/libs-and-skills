@@ -38,9 +38,9 @@
 
 static void app_sizes(App *a)
 {
-    static const F32 PIXELS[3] = { 1.0e6f, 2.1e6f, 5.0e6f }; Ui *u = &a->ui; F32 w = (F32)maxu(320, (U32)GetScreenWidth()), h = (F32)maxu(200, (U32)GetScreenHeight()), scale = h / (a->touch ? 452.0f : 720.0f) * a->tune.ui_scale * a->settings.scale, part; U32 q = minu(a->settings.flags & 3u, 2);
+    static const F32 PIXELS[3] = { 1.5e6f, 2.6e6f, 6.0e6f }; Ui *u = &a->ui; F32 w = (F32)maxu(320, (U32)GetScreenWidth()), h = (F32)maxu(200, (U32)GetScreenHeight()), scale = h / (a->touch ? 452.0f : 720.0f) * a->tune.ui_scale * a->settings.scale, part; U32 q = minu(a->settings.flags & 3u, 2);
     scale = minf(scale, w / 868); scale = minf(scale, h / 452); scale = maxf(scale, 0.3f); u->scale = scale; u->w = w / scale; u->h = h / scale; ui_fonts(u);
-    part = a->tune.render_scale * (q == 0 ? 0.62f : 1) * (1 - a->ease); if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); gfx_quality(&a->gfx, q); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
+    part = a->tune.render_scale; if (w * h * part * part > PIXELS[q]) part = sqrtf(PIXELS[q] / (w * h)); part *= 1 - a->ease; gfx_quality(&a->gfx, q); gfx_targets(&a->gfx, (U32)(w * part), (U32)(h * part)); gfx_shadow_size(&a->gfx, q == 0 ? 1024u : 2048u);
 }
 
 static void app_begin(App *a)
@@ -163,14 +163,26 @@ static void app_listen(App *a, F32 dt)
     for (i = 0; i < ZONE_COUNT; i++) if (a->scene.mood[i] > best) { best = a->scene.mood[i]; zone = i; } s->zone = zone; sound_update(s, dt);
 }
 
-/* A slow machine gets a coarser picture before it gets a slower game: the 3D is drawn smaller, the letters stay sharp. */
+/* A slow machine gets a coarser picture before it gets a slower game: the 3D is drawn smaller, the letters stay sharp.
+   Every step is a trial. A smaller picture that is not faster was not what held things up (a phone that saves its
+   battery shows 30 a second whatever is drawn), so it goes back to sharp; a larger one that is slower is taken back too,
+   and the next try waits longer. */
 static void app_ease(App *a, F32 dt)
 {
-    a->ease_wait += dt; if (a->ease_wait < 2.0f) return;
-    a->ease_wait = 0;
-    if (a->frame_ms > 25 && a->ease < 0.45f) a->ease = minf(0.45f, a->ease + (a->frame_ms > 40 ? 0.2f : 0.1f));
-    else if (a->frame_ms > 33 && a->unchosen && a->settings.flags & 3u) { a->settings.flags &= ~3u; a->ease = 0; a->unchosen = 0; }      /* smaller was not enough: the light picture */
-    else if (a->frame_ms < 13 && a->ease > 0) a->ease = maxf(0, a->ease - 0.05f);
+    F32 ms = a->frame_ms, was = a->ease_ms; int slow = ms > 22 && ms > a->ease_floor * 1.25f, coarse = a->unchosen && a->settings.flags & 3u;
+    a->ease_wait -= dt; if (a->ease_wait > 0 || a->frame_count < 90u) return;
+    a->ease_wait = 2; a->ease_ms = 0; if (ms < a->ease_floor * 0.8f) a->ease_floor = 0;
+    if (was > 0 && a->ease > a->ease_from && ms > was * 0.93f)      /* no faster */
+    {
+        if (a->ease < 0.45f) { a->ease = 0.45f; a->ease_ms = was; return; }      /* a screen that waits for its beat only shows a large step */
+        if (ms > 36 && coarse) { a->settings.flags &= ~3u; a->ease = 0; a->unchosen = 0; a->ease_wait = 4; return; }
+        a->ease = a->ease_from; a->ease_floor = ms; return;
+    }
+    if (was > 0 && a->ease < a->ease_from && slow) { a->ease = a->ease_from; a->ease_rest = minf(240, a->ease_rest * 2); a->ease_calm = 0; return; }
+    a->ease_from = a->ease;
+    if (slow && a->ease < 0.45f) { a->ease = minf(0.45f, a->ease + (ms > 40 ? 0.2f : 0.1f)); a->ease_ms = ms; a->ease_rest = maxf(a->ease_rest, 12); a->ease_calm = 0; }
+    else if (slow && coarse) { a->settings.flags &= ~3u; a->ease = 0; a->unchosen = 0; }      /* smaller was not enough: the light picture */
+    else if (!slow && a->ease > 0) { a->ease_calm += 2; if (a->ease_calm >= a->ease_rest) { a->ease = maxf(0, a->ease - 0.1f); a->ease_ms = ms; a->ease_calm = 0; } }
 }
 
 /* Words that a phone's own keyboard wrote */
@@ -213,7 +225,7 @@ static App *app;
 static int ready;
 EMSCRIPTEN_KEEPALIVE void web_ready(void) { ready = 1; }
 EMSCRIPTEN_KEEPALIVE void web_leaving(void) { if (app) net_save(app); }
-static void web_size(void) { static int w, h; int nw = EM_ASM_INT({ return Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 2)); }), nh = EM_ASM_INT({ return Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2)); }); if (nw != w || nh != h) { w = nw; h = nh; SetWindowSize(w, h); EM_ASM({ var c = document.getElementById("canvas"); c.style.width = window.innerWidth + "px"; c.style.height = window.innerHeight + "px"; }); } }
+static void web_size(void) { static int w, h; int nw = EM_ASM_INT({ return Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 3)); }), nh = EM_ASM_INT({ return Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 3)); }); if (nw != w || nh != h) { w = nw; h = nh; SetWindowSize(w, h); EM_ASM({ var c = document.getElementById("canvas"); c.style.width = window.innerWidth + "px"; c.style.height = window.innerHeight + "px"; }); } }
 static void web_frame(void) { if (!ready) return; web_size(); if (!app) { app = calloc(1, sizeof *app); app_begin(app); EM_ASM({ if (Module.shown) Module.shown(); }); } app_step(app); }
 #endif
 int main(int count, char **words)

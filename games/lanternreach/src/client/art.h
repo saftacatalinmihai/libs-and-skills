@@ -78,17 +78,17 @@ static void art_layer(U32 layer, U32 side, const U8 *rgba) { glTexSubImage3D(GL_
 
 static const ArtEntry *art_entries(const Art *a, U32 *count) { memcpy(count, a->file + 4, 4); return (const ArtEntry *)(const void *)(a->file + 8); }
 
-/* Puts every picture on the video card; half as large on the fast setting. */
+/* Puts every picture on the video card; the skins half as large on the fast setting. */
 static void art_pictures(Art *a, int half)
 {
-    U32 i, k, n, p; const ArtEntry *e = art_entries(a, &n); U32 tile = half ? 256u : 512u, skin = half ? 512u : 1024u, mask = half ? 256u : 512u;
+    U32 i, k, n, p; const ArtEntry *e = art_entries(a, &n); U32 tile = 512u, skin = half ? 512u : 1024u, mask = half ? 256u : 512u;
     if (!a->ready) return;
     if (a->tiles) { U32 old[4]; old[0] = a->tiles; old[1] = a->cards; old[2] = a->skins; old[3] = a->masks; glDeleteTextures(4, old); }
     a->halved = (U32)half; a->skin_layers = a->mask_layers = 0;
     for (i = 0; i < n; i++) { if (e[i].kind == IN_SKIN) a->skin_layers = maxu(a->skin_layers, e[i].layer + 1u); if (e[i].kind == IN_MASK) a->mask_layers = maxu(a->mask_layers, e[i].layer + 1u); }
     for (k = 0; k < 4u; k++)
     {
-        static const U32 WANT[4] = { IN_TILE, IN_CARD, IN_SKIN, IN_MASK }; U32 side = k == 0u ? 512u : k == 1u ? 512u : k == 2u ? 1024u : 512u, layers = k == 0u ? TILE_COUNT : k == 1u ? CARD_COUNT : k == 2u ? a->skin_layers : a->mask_layers, t = art_array(k == 0u ? tile : k == 1u ? tile : k == 2u ? skin : mask, layers, k == 0u, !half);
+        static const U32 WANT[4] = { IN_TILE, IN_CARD, IN_SKIN, IN_MASK }; U32 side = k == 0u ? 512u : k == 1u ? 512u : k == 2u ? 1024u : 512u, layers = k == 0u ? TILE_COUNT : k == 1u ? CARD_COUNT : k == 2u ? a->skin_layers : a->mask_layers, t = art_array(k == 0u ? tile : k == 1u ? tile : k == 2u ? skin : mask, layers, k == 0u, k < 2u || !half);
         for (i = 0; i < n; i++)
         {
             U8 *c, *g = NULL; if (e[i].kind != WANT[k]) continue;
@@ -103,8 +103,8 @@ static void art_pictures(Art *a, int half)
             if (k == 1u && i + 1u < n) { g = art_picture(a, &e[i + 1u], 1, side); if (g) for (p = 0; p < side * side; p++) c[p * 4u + 3u] = g[p]; }
             if (k == 2u && i + 1u < n) { g = art_picture(a, &e[i + 1u], 1, side / 2u); if (g) for (p = 0; p < side * side; p++) c[p * 4u + 3u] = g[p / side / 2u * (side / 2u) + p % side / 2u]; }
             if (g) stbi_image_free(g);
-            if (half) art_halve(c, side);
-            art_layer(e[i].layer, half ? side / 2u : side, c); stbi_image_free(c);
+            if (half && k > 1u) art_halve(c, side);
+            art_layer(e[i].layer, half && k > 1u ? side / 2u : side, c); stbi_image_free(c);
         }
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY); glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
         if (k == 0u) a->tiles = t; else if (k == 1u) a->cards = t; else if (k == 2u) a->skins = t; else a->masks = t;

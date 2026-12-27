@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c52000au
+#define LR_SCHEMA     0x4c52000bu
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -16,7 +16,7 @@ enum {
     ACT_NONE, ACT_CAST, ACT_USE, ACT_WEAR, ACT_UNWEAR, ACT_SELL, ACT_BUY, ACT_BREAK, ACT_STRENGTHEN, ACT_TALENT, ACT_QUEST_TAKE,
     ACT_QUEST_DONE, ACT_QUEST_DROP, ACT_INTERACT, ACT_INVITE, ACT_ACCEPT, ACT_DECLINE, ACT_LEAVE, ACT_DESCEND, ACT_EXIT, ACT_RIDE,
     ACT_HIRE, ACT_EMOTE, ACT_RELEASE, ACT_TITLE, ACT_SELL_JUNK, ACT_BOUNTY, ACT_SWAP, ACT_DUEL, ACT_REFORGE, ACT_TRAVEL,
-    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_COUNT
+    ACT_TRADE, ACT_OFFER, ACT_OFFER_GOLD, ACT_AGREE, ACT_TRADE_END, ACT_LODGE_INVITE, ACT_LODGE_LEAVE, ACT_DAILY, ACT_FISH, ACT_WATCH, ACT_LAMPLING, ACT_COUNT
 };
 typedef struct { U32 sequence; U16 type, a; U32 b; } WireAction;    /* repeated until acknowledged */
 enum { SAY_NONE, SAY_JOIN, SAY_NEAR, SAY_ALL, SAY_PARTY, SAY_LODGE, SAY_FOUND };       /* SAY_FOUND: the name of a new lodge */
@@ -57,7 +57,7 @@ typedef struct {                    /* changes rarely */
     U32 target;
     U32 health, health_max;         /* warnings: radius and width in centimetres */
     U8  auras[6], size, title;      /* size in tenths */
-    U8  look[4], weapon_glow, coat_glow, reserved[2];   /* glow: rarity of what is worn; reserved[0]: side in a long watch */
+    U8  look[4], weapon_glow, coat_glow, side, lampling;   /* glow: rarity of what is worn; side in a long watch; who trots along, + 1 */
     char name[NAME_MAX_LR], lodge[NAME_MAX_LR];
 } WireTraits;
 CHECK_SIZE(wire_traits_is_four_blocks, sizeof(WireTraits) == 64);
@@ -74,7 +74,7 @@ enum {
     NOTE_TIDE_SOON, NOTE_TIDE_NOW, NOTE_TIDE_HELD, NOTE_TIDE_LOST, NOTE_TIDE_OVER, NOTE_TERROR, NOTE_PARTY_FULL, NOTE_INVITED, NOTE_JOINED,
     NOTE_LEFT, NOTE_IN_FIGHT, NOTE_DESCENT_DONE, NOTE_DESCENT_LATE, NOTE_LEADER_ONLY, NOTE_LEARNED, NOTE_LAMP, NOTE_ZONE, NOTE_NO_GLIM,
     NOTE_SEALED, NOTE_NO_SIGHT, NOTE_DUEL, NOTE_DUEL_WON, NOTE_STRONGER, NOTE_FACING, NOTE_NO_STAG, NOTE_NEW_DEPTH,
-    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_COUNT
+    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_COUNT
 };
 typedef struct { U8 kind, a; U16 flags; U32 source, target; S32 value; } WireEvent;
 CHECK_SIZE(wire_event_is_a_block, sizeof(WireEvent) == 16);
@@ -151,6 +151,7 @@ typedef struct {
     U8  daily_descent, daily_depth, daily_omens[2]; U16 daily_minutes, daily_done;     /* minutes until the next; how often this hero finished one, top bit: today */
     WireRecord daily_records[RECORDS_MAX];
     U16 fish_best[FISH_COUNT];      /* the heaviest of each kind, in 10 g */
+    U32 lamplings, lampling; U8 lampling_tries[20];
     /* the island */
     U16 day;                        /* 0..65535 is one day */
     U8  tide, tide_flags;
@@ -162,7 +163,7 @@ typedef struct {
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */
-    U8 align_pad[1];
+    U8 align_pad[5];
     WireBody bodies[BODY_MAX];
     WireTraits traits[BODY_MAX];
 } WireFrame;

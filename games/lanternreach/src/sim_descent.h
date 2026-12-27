@@ -152,6 +152,7 @@ static void descent_foe_died(World *w, Entity *e)
             quest_advance(w, q, GOAL_DESCEND, p->descent + 1000u * p->depth, 1);
             bounty_advance(w, q, GOAL_DESCEND, p->descent, 1);
             deed_give(w, q, deed_of[p->descent]);
+            lampling_try(w, q, LAMPLING_CANTOR + p->descent);
             if (p->depth >= 5) deed_give(w, q, DEED_DEPTH5);
             if (p->depth >= 10) deed_give(w, q, DEED_DEPTH10);
             if (p->depth >= 20) deed_give(w, q, DEED_DEPTH20);

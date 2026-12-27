@@ -17,6 +17,7 @@ typedef struct { const char *name; MarshalTypeID type; U32 vector; size_t offset
 /* In the order of the struct, without gaps: Marshal packs members one after another.
    A member holds at most 256 bytes, so the bag is two. */
 CHECK_SIZE(bag_is_two_members, sizeof(Item) * BAG_MAX == 288);
+#define FIELDS_MAX 64u
 static const Field HERO_FIELDS[] = {
     F_U8(Hero, name, 16), F_U8(Hero, token, 16), F_U32(Hero, version, 1),
     F_U8(Hero, class_id, 1), F_U8(Hero, level, 1), F_U8(Hero, title, 1), F_U8(Hero, home, 1), F_U8(Hero, look, 4), F_U8(Hero, talents, TALENT_ROWS),
@@ -26,6 +27,7 @@ static const Field HERO_FIELDS[] = {
     F_U32(Hero, kills, 1), F_U32(Hero, beacons, 1), F_U32(Hero, bounties_done, 1), F_U32(Hero, lands, 1), F_U32(Hero, terrors, 1), F_U32(Hero, seconds, 1),
     F_U32(Hero, deaths, 1), F_F32(Hero, x, 1), F_F32(Hero, z, 1),
     F_U32(Hero, lodge, 1), F_U32(Hero, lodge_rank, 1), F_U32(Hero, daily_day, 1), F_U32(Hero, dailies, 1), F_U16(Hero, fish_best, FISH_COUNT), F_U32(Hero, watches, 1), F_U32(Hero, watches_won, 1), F_U32(Hero, watch_streak, 1),
+    F_U32(Hero, lamplings, 1), F_U32(Hero, lampling, 1), F_U8(Hero, lampling_tries, 20),
 };
 static const Field WORLD_FIELDS[] = { F_U8(WorldSave, records, sizeof(WireRecord) * RECORDS_MAX), F_U8(WorldSave, flames, ZONE_COUNT), F_U8(WorldSave, reserved, 3), F_U8(WorldSave, daily_records, sizeof(WireRecord) * RECORDS_MAX), F_U32(WorldSave, daily_day, 1) };
 static const Field LODGE_FIELDS[] = { F_U32(Lodge, id, 1), F_U8(Lodge, name, NAME_MAX_LR), F_U32(Lodge, light, 1), F_U32(Lodge, members, 1), F_U32(Lodge, reserved, 1) };
@@ -57,9 +59,10 @@ static int pointer_set(MarshalHandleHeader *h, const char *name, MarshalTypeID t
     code = marshal_member_access_pointer(h, (char *)name, MARSHAL_ALLOCATION_ROOT_ID, 0, type, &id, TRUE, &m);
     return code == MARSHAL_ARC_SUCCESS || code == MARSHAL_ARC_SUCCESS_CREATED;
 }
+CHECK_SIZE(a_hero_has_room, COUNT_OF(HERO_FIELDS) <= FIELDS_MAX);
 static MarshalTypeID struct_make(MarshalHandleHeader *h, const char *name, const Field *fields, U32 count)
 {
-    MarshalStructMember members[40];
+    MarshalStructMember members[FIELDS_MAX];
     U32 i;
     for (i = 0; i < count; i++) member_make(&members[i], fields[i].type, fields[i].vector, fields[i].name);
     return marshal_struct_allocate(h, (char *)name, NULL, MARSHAL_STRUCT_UNIT_NONE, count, members);

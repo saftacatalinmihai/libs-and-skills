@@ -5,6 +5,7 @@
 static void panel_trade(App *a);                               /* in together.h */
 static void trade_follow(App *a);
 static void creel_board(App *a, F32 x, F32 y, F32 w);
+static void lampling_board(App *a, F32 x, F32 y, F32 w);
 static void watch_board(App *a, F32 x, F32 y, F32 w);
 static void lodge_board(App *a, F32 x, F32 y, F32 w);
 static void daily_board(App *a, F32 x, F32 y, F32 w);
@@ -131,10 +132,11 @@ static void panel_map(App *a)
 
 static void panel_deeds(App *a)
 {
-    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[6] = { "Deeds", "The deepest", "Dark of the day", "Lodge", "Creel", "Watch" }, *const TABS[6] = { "Deeds", "Records", "Today", "Lodge", "Creel", "Watch" }; if (a->tab > 5u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
-    for (i = 0; i < 6u; i++) if (tab(u, x + 262 + (F32)i * 90, y + 13, 84, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; a->leave_ask = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
+    Ui *u = &a->ui; const WireFrame *f = &a->frame; F32 w = 850, x = panel_x(a, w), y = panel_y(a); U32 i; static const char *const TITLES[7] = { "Deeds", "The deepest", "Dark of the day", "Lodge", "Creel", "Watch", "Lamplings" }, *const TABS[7] = { "Deeds", "Records", "Today", "Lodge", "Creel", "Watch", "Lamplings" }; if (a->tab > 6u) a->tab = 0; board(u, x, y, w, PANEL_H, TITLES[a->tab]); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
+    for (i = 0; i < 7u; i++) if (tab(u, x + 246 + (F32)i * 80, y + 13, 76, TABS[i], a->tab == i)) { a->tab = i; a->send_away = 0; a->leave_ask = 0; sound_play(&a->sound, S_CLICK, 0.3f, 0); }
     if (a->tab == 2u) { daily_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 4u) { creel_board(a, x + 24, y + 56, w - 48); return; }
+    if (a->tab == 6u) { lampling_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 5u) { watch_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab == 3u) { lodge_board(a, x + 24, y + 56, w - 48); return; }
     if (a->tab)
@@ -153,7 +155,7 @@ static void panel_help(App *a)
     static const char *const ROWS[][2] = { { "W A S D", "Walk" }, { "Mouse drag, wheel", "Look around, zoom" }, { "Space, Shift", "Jump, roll out of trouble" }, { "1 to 8", "Abilities. Hold to repeat" }, { "R, or right click a foe", "Keep striking with 1" }, { "Tab, click", "Choose a foe" }, { "E", "Talk, gather, open, climb" }, { "Q", "Drink a tonic" }, { "H", "Ride your stag" }, { "B  N  L  M  P", "Bag, talents, quests, map, deeds" }, { "Enter", "Talk. /p to your company, /s nearby" }, { "V", "Hide everything on the glass" } };
     Ui *u = &a->ui; F32 w = 760, x = panel_x(a, w), y = panel_y(a), py; U32 i; board(u, x, y, w, PANEL_H, "How it goes"); if (close_button(u, x + w - 38, y + 8)) { panel_close(a); return; }
     for (i = 0; i < COUNT_OF(ROWS); i++) { text_shadow(u, FONT_BOLD, x + 22, y + 58 + (F32)i * 30, EMBER, ROWS[i][0]); text_shadow(u, FONT_TEXT, x + 196, y + 58 + (F32)i * 30, PAPER, ROWS[i][1]); }
-    py = y + 56; { static const char *const TALK[] = { "Red ground is a warning. It fills, then it hurts. Walk out or roll: rolling dodges everything for a moment.", "Fight with a rhythm: build with some abilities, then finish with others when the five marks above the bar are lit.", "Every 14 minutes the Hush comes in from the sea. Beacons that stay lit make their whole land give more experience.", "Descents are dug anew each time and go deeper for as long as you do. Keepers will lend you companions, so you need nobody else, though somebody else is more fun.", "Falling costs nothing but the walk." }; for (i = 0; i < COUNT_OF(TALK); i++) py += text_wrap(u, FONT_TEXT, x + 456, py, 284, PAPER, TALK[i]) + 11; }
+    py = y + 56; { static const char *const TALK[] = { "Red ground is a warning. It fills, then it hurts. Walk out or roll: rolling dodges everything for a moment.", "Fight with a rhythm: build with some abilities, then finish with others when the five marks above the bar are lit.", "Every ten minutes or so the Hush comes in from the sea. Beacons that stay lit make their whole land give more experience.", "Descents are dug anew each time and go deeper for as long as you do. Keepers will lend you companions, so you need nobody else, though somebody else is more fun.", "Falling costs nothing but the walk." }; for (i = 0; i < COUNT_OF(TALK); i++) py += text_wrap(u, FONT_TEXT, x + 456, py, 284, PAPER, TALK[i]) + 11; }
 }
 
 static void panel_menu(App *a)

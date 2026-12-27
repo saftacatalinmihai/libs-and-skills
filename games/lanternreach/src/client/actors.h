@@ -389,3 +389,23 @@ static Vector3 mob_draw(Stage *s, M34 root, U32 type, const Moves *v)
     default: { Outfit o = outfit_mob(type); return biped_draw(s, root, &o, v); }
     }
 }
+
+/* ---- lamplings: the shapes of others, small, in their own colours, with a light of their own ---- */
+static Vector3 lampling_put(Stage *s, M34 root, U32 kind, const Moves *v)
+{
+    const LamplingInfo *l = &LAMPLINGS[kind];
+    const MobInfo *q = &MOBS[l->mob];
+    Tint c = tint_of(l->color), a = tint_of(l->accent);
+    M34 m = m34_scale(root, l->size, l->size, l->size);
+    Vector3 top;
+    switch (q->rig)
+    {
+    case RIG_QUAD: top = quad_draw(s, m, q->look, c, a, v); break;
+    case RIG_FLOATER: top = floater_draw(s, m, q->look, c, a, v); break;
+    case RIG_GIANT: top = giant_draw(s, m, q->look, c, a, v); break;
+    case RIG_CRAWLER: top = crawler_draw(s, m, q->look, c, a, v); break;
+    case RIG_MOTH: top = moth_draw(s, m, q->look, c, a, v); break;
+    default: { Outfit o = outfit_mob(l->mob); o.main = c; o.glow = a; o.head_size *= 1.35f; top = biped_draw(s, m, &o, v); }
+    }
+    return top;
+}

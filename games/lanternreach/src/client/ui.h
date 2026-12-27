@@ -259,6 +259,7 @@ static void slot_frame(const Ui *u, F32 x, F32 y, F32 size, Color edge) { if (u-
 
 /* ---- equipment is photographed once from its own model ---- */
 #define ITEM_PICTURES (CLASS_COUNT + (SLOT_COUNT - 1u) * RARE_COUNT)
+#define ALL_PICTURES (ITEM_PICTURES + LAMPLING_COUNT)
 #define PICTURE 96u
 static U32 item_picture(Item it, U32 class_id) { U32 slot = it.kind - ITEM_GEAR; return slot == SLOT_WEAPON ? class_id : CLASS_COUNT + (slot - 1u) * RARE_COUNT + it.rarity % RARE_COUNT; }
 static void items_photograph(App *a)
@@ -282,6 +283,16 @@ static void items_photograph(App *a)
         default: s->shine = 1; put(s, P_GEM, m34_turn_y(m34_move(m, 0, -0.14f, 0), 0.4f), 0.42f, 0.42f, 0.42f, c, 0.35f + 0.12f * (F32)rare); put(s, P_RING, m34_turn_x(m34_move(m, 0, 0.48f, 0), 1.5708f), 0.22f, 0.4f, 0.22f, tint(214, 170, 96), 0); break;
         }
     }
+    s->shine = 0;
+    for (i = 0; i < LAMPLING_COUNT; i++)
+    {
+        static const F32 FIT[RIG_COUNT][2] = { [RIG_BIPED] = { 1.05f, 1.15f }, [RIG_QUAD] = { 0.68f, 0.95f }, [RIG_FLOATER] = { 1.05f, 1.05f }, [RIG_GIANT] = { 1.15f, 1.5f }, [RIG_CRAWLER] = { 0.55f, 0.95f }, [RIG_MOTH] = { 1.5f, 1.35f } };       /* middle and half height */
+        U32 at = ITEM_PICTURES + i, rig = MOBS[LAMPLINGS[i].mob].rig;
+        F32 k2 = cell * 0.46f / FIT[rig][1] / LAMPLINGS[i].size;
+        M34 m = m34_turn_y(m34_turn_x(m34_scale(m34_move(m34_one(), -1 + cell * ((F32)(at % columns) + 0.5f), 1 - cell * ((F32)(at / columns) + 0.5f), 0), k2, k2, k2), 0.22f), 0.55f);
+        Moves v; memset(&v, 0, sizeof v); v.time = 0.6f;
+        lampling_put(s, m34_move(m, 0, -FIT[rig][0] * LAMPLINGS[i].size, 0), i, &v);
+    }
     stage_sort(s);
     flat = MatrixOrtho(-1, 1, -1, 1, -10, 10); g->v.view = flat; g->v.shadow_matrix = MatrixScale(100, 100, 100); g->v.lamp_count = 0; g->v.eye = v3(0, 0, 60); g->v.fog[0] = g->v.fog[1] = g->v.fog[2] = 0;
     { F32 v[7][3] = { { 0.45f, 0.62f, 0.64f }, { 1.7f, 1.55f, 1.35f }, { 0.62f, 0.64f, 0.78f }, { 0.36f, 0.32f, 0.34f }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }; memcpy(g->v.sun, v[0], 12); memcpy(g->v.sun_color, v[1], 12); memcpy(g->v.sky_color, v[2], 12); memcpy(g->v.earth_color, v[3], 12); }
@@ -301,6 +312,13 @@ static void item_draw(const Ui *u, Item it, U32 class_id, F32 x, F32 y, F32 size
       rlDrawRenderBatchActive(); rlSetBlendFactors(RL_ONE, RL_ONE, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
       DrawTexturePro(u->items.texture, (Rectangle){ (F32)(p % 8u) * PICTURE, (F32)(7u - p / 8u) * PICTURE, PICTURE, -(F32)PICTURE }, (Rectangle){ x * u->scale, y * u->scale, size * u->scale, size * u->scale }, (Vector2){ 0, 0 }, 0, (Color){ l, l, l, 255 }); EndBlendMode(); }
     if (it.plus) text_right(u, FONT_BOLD, x + size - 3, y + size - 18, EMBER, TextFormat("+%u", it.plus));
+}
+
+static void lampling_picture(const Ui *u, U32 kind, F32 x, F32 y, F32 size, F32 light)
+{
+    U32 p = ITEM_PICTURES + kind; U8 l = (U8)(light * 255);
+    rlDrawRenderBatchActive(); rlSetBlendFactors(RL_ONE, RL_ONE, RL_FUNC_ADD); BeginBlendMode(BLEND_CUSTOM);
+    DrawTexturePro(u->items.texture, (Rectangle){ (F32)(p % 8u) * PICTURE, (F32)(7u - p / 8u) * PICTURE, PICTURE, -(F32)PICTURE }, (Rectangle){ x * u->scale, y * u->scale, size * u->scale, size * u->scale }, (Vector2){ 0, 0 }, 0, (Color){ l, l, l, 255 }); EndBlendMode();
 }
 
 /* ---- the map: the island seen from straight above ---- */

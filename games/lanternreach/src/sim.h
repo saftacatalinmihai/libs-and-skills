@@ -67,7 +67,10 @@ typedef struct {
     U32 daily_day, dailies;             /* the last day whose dark was finished, and how many */
     U16 fish_best[FISH_COUNT];          /* the heaviest of each kind, in 10 g */
     U32 watches, watches_won, watch_streak;
+    U32 lamplings, lampling;            /* which have come along, and which one does now, + 1 */
+    U8  lampling_tries[20];             /* tries without luck, for each kind */
 } Hero;
+CHECK_SIZE(lamplings_fit, LAMPLING_COUNT <= 20);
 
 #define LODGE_MAX 128u
 typedef struct { U32 id; char name[NAME_MAX_LR]; U32 light, members, reserved; } Lodge;     /* id 0: free */

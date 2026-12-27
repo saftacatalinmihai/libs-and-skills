@@ -25,6 +25,7 @@ static F32 actor_size(const Actor *q) { return q->t.kind == KIND_MOB ? maxf(0.4f
 static const U8 WATCH_COLORS[3][3] = { { 214, 206, 196 }, { 255, 146, 62 }, { 96, 190, 255 } };
 static Tint watch_tint(U32 side) { const U8 *c = WATCH_COLORS[side < 3u ? side : 0]; return tint(c[0], c[1], c[2]); }
 static void watch_world(App *a, F32 dt);
+static void lamplings_world(App *a, F32 dt);
 
 /* ---- words for the server's short notices ---- */
 static void notice(App *a, U32 what, S32 v)
@@ -71,6 +72,7 @@ static void notice(App *a, U32 what, S32 v)
         U32 kind = (U32)v & 255u, grams = ((U32)v >> 8) * 10u; const GoodsInfo *g = goods_find(ITEM_FISH + kind - 1u); sound_play(&a->sound, S_SPLASH, 0.5f, 0); if (!kind || !g) { s = S_TAKE; c = C_BLUE; t = "Not a fish, but not nothing"; break; }
         s = kind % 2u ? S_TAKE : S_RARE; c = kind % 2u ? C_BLUE : C_GOLD; t = TextFormat(grams / 10u >= a->frame.fish_best[kind - 1u] ? "%s, %.1f kg. Your heaviest" : "%s, %.1f kg", g->name, (F32)grams / 1000); break;
     }
+    case NOTE_LAMPLING: { const LamplingInfo *l = &LAMPLINGS[((U32)v - 1u) % LAMPLING_COUNT]; big_show(a, C_GOLD, l->name, "A lampling has taken to you. P shows them all"); chat_add(a, "", C_GOLD, TextFormat("%s follows you now", l->name)); sound_play(&a->sound, S_RARE, 0.9f, 0); return; }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
     default: return;
     }
@@ -470,7 +472,7 @@ static void play_stage(App *a, F32 dt)
         {
         case KIND_PLAYER:
         {
-            Outfit o = outfit_player(q->t.type % CLASS_COUNT, q->t.look, q->t.weapon_glow, q->t.coat_glow); if (q->t.reserved[0]) { Tint own = watch_tint(q->t.reserved[0]); o.main = tint_mix(o.main, tint_shade(own, 0.85f), 0.8f); o.trim = own; o.glow = own; } F32 swim = m.swim ? 0.35f : 0; U32 k; if (m.fight && q->id == a->frame.self && a->frame.auras[0].kind == 0) m.fight = 1;
+            Outfit o = outfit_player(q->t.type % CLASS_COUNT, q->t.look, q->t.weapon_glow, q->t.coat_glow); if (q->t.side) { Tint own = watch_tint(q->t.side); o.main = tint_mix(o.main, tint_shade(own, 0.85f), 0.8f); o.trim = own; o.glow = own; } F32 swim = m.swim ? 0.35f : 0; U32 k; if (m.fight && q->id == a->frame.self && a->frame.auras[0].kind == 0) m.fight = 1;
             for (k = 0; k < 6u; k++) { U32 au = q->t.auras[k]; if (au == AURA_SHIELD) { s->rim = maxf(s->rim, 0.35f); fx_sprite(f, q->x, q->y + 1.05f, q->z, 1.35f, tint(150, 200, 255), 0.13f, SPRITE_RING, 0.4f, 0); } else if (au == AURA_VEIL) { if (rng01(&f->rng) < dt * 20) { Particle *p = fx_particle(f, q->x, q->y + fx_rand(f, 0.2f, 1.5f), q->z, tint(130, 120, 150), SPRITE_SMOKE, 0.7f, 0.7f); p->grow = 0.8f; p->glow = 10; } } else if (au == AURA_FRENZY || au == AURA_RAGE) s->rim = 0.6f; else if (au == AURA_HASTE && rng01(&f->rng) < dt * 14) { Particle *p = fx_particle(f, q->x + fx_rand(f, -0.4f, 0.4f), q->y + fx_rand(f, 0.1f, 1.2f), q->z + fx_rand(f, -0.4f, 0.4f), tint(255, 220, 110), SPRITE_SPARK, 0.12f, 0.5f); p->vy = 1.5f; } }
             if (q->action == ACTION_FISH && !m.dead)
             {   /* the line and the float; only the one who fishes sees it bite */
@@ -515,7 +517,7 @@ static void play_stage(App *a, F32 dt)
         }
         s->hurt = s->rim = s->shine = s->aside = 0;
     }
-    watch_world(a, a->dt);
+    watch_world(a, a->dt); lamplings_world(a, a->dt);
     /* a ring under the chosen one */
     { Actor *t = actor_find(a, a->target); if (t && !(t->state & ES_DEAD) && t->id != a->frame.self) { U8 c[4] = { 255, 90, 70, 210 }; F32 r = 0.75f * maxf(0.8f, actor_size(t)) + 0.15f; if (!foe_is(t)) { c[0] = 120; c[1] = 230; c[2] = 130; } else if (t->t.kind == KIND_MOB && !(t->t.flags & TF_HOSTILE) && !(t->state & ES_FIGHT)) { c[0] = 255; c[1] = 214; c[2] = 90; } decal_ring(a, t->x, t->z, r * 0.78f, r, a->time * 0.6f, PI_F, 0, 0.5f, c, 0); } }
 }

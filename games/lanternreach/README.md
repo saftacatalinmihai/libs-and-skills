@@ -29,7 +29,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | :--- | :--- |
 | W A S D, mouse drag, wheel | walk, look, zoom |
 | Space, Shift | jump, roll. A roll dodges everything for a moment |
-| 1 to 8, R, Q | abilities, keep striking, tonic |
+| 1 to 8, R, Q | abilities, start or stop striking, tonic. 1 walks up to a foe that is too far and goes on striking |
 | Tab or click, E, H | choose a foe, talk, gather or fish, ride |
 | B N L M P | bag, talents, quests, map, deeds and lodge |
 | Enter | chat. `/p` company, `/l` lodge, `/trade`, `/duel`, `/lodge NAME` |
@@ -47,6 +47,8 @@ plain file server, on phones too, and keeps heroes in the browser.
   swift reward and a table of records. Hired companions fill a company that is short of people.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
+- **Lamplings**: eighteen small creatures with a light of their own, each found by doing one thing often enough.
+  One of them trots along behind you, and others see it.
 - **After level 20**: deeper descents, gear to strengthen and reforge, kindled items with powers of their
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.

@@ -66,6 +66,14 @@ int main(void)
       EXPECT(caught > 45 && p[0].hero.fish_best[0] && p[0].hero.fish_best[1] && !p[0].hero.fish_best[2] && (p[0].hero.deeds >> DEED_FISH & 1u));
       act(0, ACT_FISH, 0, 0); EXPECT(p[0].fish_state); e->x += 1; ticks(1); EXPECT(!p[0].fish_state);
       hero_place(&w, &p[0], 0, 292, 1196); e->face = 5.0f; act(0, ACT_FISH, 0, 0); e->combat = 3; ticks(1); EXPECT(!p[0].fish_state); act(0, ACT_FISH, 0, 0); EXPECT(!p[0].fish_state); }
+    /* lamplings: luck runs out of excuses after twice the expected number, only met ones come along, and others see them */
+    { Player *q = &p[0]; U32 k, n = 0; q->hero.lamplings = q->hero.lampling = 0; memset(q->hero.lampling_tries, 0, sizeof q->hero.lampling_tries);
+      act(0, ACT_LAMPLING, LAMPLING_CRAB + 1u, 0); EXPECT(!q->hero.lampling);
+      for (k = 0; k < LAMPLING_COUNT; k++) if (LAMPLINGS[k].from == LAMP_KILL) { for (n = 1; n <= 200u; n++) { lampling_kill(&w, q, LAMPLINGS[k].what); if (q->hero.lamplings >> k & 1u) break; } EXPECT(n <= LAMPLINGS[k].odds * 2u); }
+      EXPECT(q->hero.lampling == LAMPLING_LEVERET + 1u); act(0, ACT_LAMPLING, LAMPLING_CRAB + 1u, 0); EXPECT(q->hero.lampling == LAMPLING_CRAB + 1u);
+      act(0, ACT_LAMPLING, 0xffffffffu, 0); EXPECT(q->hero.lampling == LAMPLING_CRAB + 1u); world_frame(&w, 0, &f); EXPECT(f.lampling == LAMPLING_CRAB + 1u && f.lamplings == q->hero.lamplings);
+      for (i = 0; i < BODY_MAX && f.bodies[i].id != f.self; i++) { } EXPECT(i < BODY_MAX && f.traits[i].lampling == LAMPLING_CRAB + 1u);
+      act(0, ACT_LAMPLING, 0, 0); EXPECT(!q->hero.lampling); }
     printf("lodge: all fine\n");
     return 0;
 }

@@ -111,7 +111,7 @@ static void daily_finish(World *w, Player *p)
     if (!e || p->hero.daily_day == w->today) return;      /* the reward once, the table as often as one likes */
     p->hero.daily_day = w->today; p->hero.dailies++; p->dirty = 1;
     deed_give(w, p, DEED_DAILY); if (p->hero.dailies >= 7u) deed_give(w, p, DEED_DAILY7);
-    note(p, NOTE_DAILY, (S32)p->hero.dailies);
+    note(p, NOTE_DAILY, (S32)p->hero.dailies); lampling_try(w, p, LAMPLING_MOTHER);
     xp_give(w, p, level_xp(p->hero.level) / 2u);
     loot_drop(w, p, e->x, e->z, item_make(w, rng_below(&w->rng, SLOT_COUNT), p->hero.level + 3u, p->hero.dailies % 5u == 0 ? RARE_KINDLED : RARE_RADIANT), 0);
     loot_drop(w, p, e->x, e->z, goods_make(ITEM_GLIM, 6), 0);

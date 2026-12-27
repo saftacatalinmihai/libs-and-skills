@@ -28,6 +28,7 @@
 #include "panels.h"
 #include "together.h"
 #include "watch.h"
+#include "lamplings.h"
 #include "title.h"
 
 static void app_sizes(App *a)

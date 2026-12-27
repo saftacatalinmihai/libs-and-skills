@@ -33,7 +33,7 @@ static void fish_land(World *w, Player *p, Entity *e)
     item_give(w, p, goods_make(ITEM_FISH + kind, 1));
     if (weight > p->hero.fish_best[kind]) p->hero.fish_best[kind] = (U16)minu(weight, 65535);
     note(p, NOTE_FISH, (S32)(kind + 1u) | (S32)weight << 8);
-    deed_give(w, p, DEED_FISH);
+    deed_give(w, p, DEED_FISH); lampling_try(w, p, LAMPLING_EEL);
     if (weight >= 2000u) deed_give(w, p, DEED_FISH_BIG);
     for (i = 0; i < FISH_COUNT; i++) all &= p->hero.fish_best[i] != 0;
     if (all) deed_give(w, p, DEED_FISH_ALL);

@@ -19,7 +19,7 @@ int main(void)
         snprintf(name, sizeof name, "He%c%c%c%c", 'a' + (int)(i % 26u), 'a' + (int)(i / 26u % 26u), 'a' + (int)(i / 676u % 26u), 'q');
         hero_init(&out[i], name, i % CLASS_COUNT, look);
         for (k = 0; k < 16u; k++) out[i].token[k] = (U8)rng_u32(&state);
-        out[i].gold = i * 3u; out[i].level = (U8)(1u + i % 20u); out[i].best_depth[3] = (U16)(i % 50u); out[i].kills = i;
+        out[i].gold = i * 3u; out[i].level = (U8)(1u + i % 20u); out[i].best_depth[3] = (U16)(i % 50u); out[i].kills = i; out[i].lamplings = i; out[i].lampling = i % 19u; out[i].lampling_tries[i % 20u] = 7;
         for (k = 0; k < BAG_MAX; k += 3u) out[i].bag[k] = item_make(&w, k % SLOT_COUNT, 1u + i % 20u, k % 5u);
     }
     for (i = 0; i <= 5000; i = i ? i * 7u : 1u)

@@ -24,7 +24,7 @@ int main(int argc, char **argv)
       EXPECT(watch_side_count(&w, space, 1) == 4 && watch_side_count(&w, space, 2) == 4); EXPECT(same_party(&w, p[0].entity, p[1].entity) && !same_party(&w, p[0].entity, p[2].entity)); EXPECT(!hostile(&w, of(0), of(2)));
       for (i = 0; i < w.live_count; i++) { e = &w.entities[w.live[i]]; if (e->id && e->minion && e->owner == p[0].entity) { a++; EXPECT(!e->space); } } EXPECT(a == 1);
       EXPECT(of(0)->health_max > 500 && of(0)->might == 60); while (m->begin > 0) ticks(1); ticks(1); EXPECT(hostile(&w, of(0), of(2)) && !hostile(&w, of(0), of(1)));
-      world_frame(&w, 0, &f); EXPECT(f.watch.side == of(0)->side); for (i = k = 0; i < BODY_MAX; i++) if (f.traits[i].kind == KIND_PLAYER && f.bodies[i].id && f.traits[i].flags & TF_HOSTILE) { k++; EXPECT(f.traits[i].reserved[0] != of(0)->side); }
+      world_frame(&w, 0, &f); EXPECT(f.watch.side == of(0)->side); for (i = k = 0; i < BODY_MAX; i++) if (f.traits[i].kind == KIND_PLAYER && f.bodies[i].id && f.traits[i].flags & TF_HOSTILE) { k++; EXPECT(f.traits[i].side != of(0)->side); }
       /* a lamp turns, and a fight over it freezes it */
       for (i = 0; i < w.live_count; i++) { e = &w.entities[w.live[i]]; if (e->id && e->minion && e->side) { e->alive = 0; e->time = 1e6f; } }
       r = &place->dig.rooms[WATCH_ROOM + 1]; hero_place(&w, &p[0], space, room_x(r), room_z(r)); ticks(TICK_HZ * 6u); EXPECT(m->owner[1] == of(0)->side && m->score[of(0)->side - 1u] >= 5);

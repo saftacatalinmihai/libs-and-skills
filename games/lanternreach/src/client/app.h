@@ -14,6 +14,7 @@ typedef struct {
     F32 x, y, z, face, life, progress; U32 state;           /* as shown in this picture */
     F32 speed, phase, action_time, air, dead, roll, hurt, cast, top, vertical, age, gone, turn; U32 action, action_seen;
     F32 say_time; char say[SAY_MAX_LR]; int fresh;
+    struct { F32 x, y, z, face, speed, phase, idle, goal_x, goal_z, glad; U32 kind; } pal;      /* the lampling that trots along; only pictures know where it is */
 } Actor;
 
 /* ---- effects ---- */

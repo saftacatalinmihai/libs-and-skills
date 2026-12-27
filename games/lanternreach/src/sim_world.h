@@ -187,7 +187,7 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
         {
             const Player *q = &w->players[e->player - 1u];
             for (i = 0; i < 4u; i++) t->look[i] = q->hero.look[i];
-            t->title = q->hero.title; t->weapon_glow = q->hero.worn[SLOT_WEAPON].rarity; t->coat_glow = q->hero.worn[SLOT_COAT].rarity; t->target = q->target;
+            t->title = q->hero.title; t->lampling = (U8)q->hero.lampling; t->weapon_glow = q->hero.worn[SLOT_WEAPON].rarity; t->coat_glow = q->hero.worn[SLOT_COAT].rarity; t->target = q->target;
             memcpy(t->name, q->hero.name, NAME_MAX_LR); { const Lodge *l = lodge_of(w, q); if (l) memcpy(t->lodge, l->name, NAME_MAX_LR); }
             if (p->duel == e->id) t->flags |= TF_HOSTILE;
         }
@@ -198,7 +198,7 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
             t->flags |= TF_COMPANION; if (e->owner == p->entity) t->flags |= TF_MINE;
             text_copy(t->name, NAME_MAX_LR, e->side ? FIGHTER_NAMES[(e->minion * 7u + e->side) % 24u] : HIRED_NAMES[e->type][e->minion % 3u]);
         }
-        if (e->side) { const Entity *me = entity_at(w, p->entity); t->reserved[0] = e->side; if (me && me->side && me->side != e->side) t->flags |= TF_HOSTILE; }
+        if (e->side) { const Entity *me = entity_at(w, p->entity); t->side = e->side; if (me && me->side && me->side != e->side) t->flags |= TF_HOSTILE; }
         break;
     case KIND_MOB:
     {
@@ -236,7 +236,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     f->health = (U32)ceilf(e->health); f->health_max = (U32)e->health_max; f->shield = (U32)e->shield; f->gold = h->gold;
     f->xp = h->xp; f->xp_next = level_xp(h->level); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
     for (i = 0; i < TALENT_ROWS; i++) f->talents[i] = h->talents[i];
-    f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best);
+    f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best); f->lamplings = h->lamplings; f->lampling = h->lampling; memcpy(f->lampling_tries, h->lampling_tries, sizeof f->lampling_tries);
     f->rides = h->rides; for (i = 0; i < 4u; i++) f->look[i] = h->look[i];
     f->home = h->home; f->tonic_wait = (U16)(p->tonic_wait * 10); f->kills_shown = (U16)h->kills;
     f->stats[0] = (U16)p->stat[0]; f->stats[1] = (U16)p->stat[1]; for (i = 2; i < STAT_COUNT; i++) f->stats[i] = (U16)(p->stat[i] * 1000);

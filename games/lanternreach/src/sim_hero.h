@@ -123,6 +123,10 @@ static U32 rarity_roll(World *w, F32 luck)
     return r < 0.012f ? RARE_KINDLED : r < 0.06f ? RARE_RADIANT : r < 0.24f ? RARE_BRIGHT : r < 0.62f ? RARE_FINE : RARE_PLAIN;
 }
 
+static void lampling_join(World *w, Player *p, U32 kind);
+static void lampling_try(World *w, Player *p, U32 kind);
+static void lampling_kill(World *w, Player *p, U32 mob);
+static void lampling_order(Player *p, U32 kind);
 static void deed_give(World *w, Player *p, U32 deed)
 {
     (void)w;
@@ -166,6 +170,7 @@ static void xp_give(World *w, Player *p, U32 xp)
         hero_stats(w, p);
         e->health = e->health_max; p->resource = p->hero.class_id == CLASS_BULWARK ? p->resource : 100;
         event_near(w, e, EV_LEVEL, p->hero.level, 0, e->id, e->id, p->hero.level);
+        if (p->hero.level >= 3) lampling_join(w, p, LAMPLING_HOGLET);
         if (p->hero.level >= 5) deed_give(w, p, DEED_LEVEL5);
         if (p->hero.level >= 10) deed_give(w, p, DEED_LEVEL10);
         if (p->hero.level >= LEVEL_MAX) deed_give(w, p, DEED_LEVEL20);
@@ -259,6 +264,7 @@ static void bounty_advance(World *w, Player *p, U32 goal, U32 target, U32 amount
             item_give(w, p, goods_make(ITEM_GLIM, 1u + worth));
             if (rng01(&w->rng) < 0.3f * (F32)worth) item_give(w, p, item_make(w, rng_below(&w->rng, SLOT_COUNT), p->hero.level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, 2))));
             if (p->hero.bounties_done >= 10u) deed_give(w, p, DEED_BOUNTIES10);
+            lampling_try(w, p, LAMPLING_CAT);
             bounty_new(w, p, i);
         }
         p->dirty = 1;
@@ -293,7 +299,8 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
     p->hero.kills++;
     if (p->hero.kills >= 100u) deed_give(w, p, DEED_KILLS100);
     if (p->hero.kills >= 1000u) deed_give(w, p, DEED_KILLS1000);
-    if (info->flags & MF_WORLD) { lodge_light(w, p, 4); p->hero.terrors |= 1u << info->zone; deed_give(w, p, DEED_TERROR); if (p->hero.terrors == 31u) deed_give(w, p, DEED_ALL_TERRORS); }
+    lampling_kill(w, p, e->type);
+    if (info->flags & MF_WORLD) { lampling_try(w, p, LAMPLING_BRISTLE); lodge_light(w, p, 4); p->hero.terrors |= 1u << info->zone; deed_give(w, p, DEED_TERROR); if (p->hero.terrors == 31u) deed_give(w, p, DEED_ALL_TERRORS); }
     xp = (U32)((F32)mob_xp(e->level) * worth / (1.0f + 0.35f * (F32)(sharers - 1u)));
     if (p->hero.level > e->level + 4u) xp = xp * (U32)(p->hero.level - e->level > 10 ? 1 : 11 - (p->hero.level - e->level)) / 10u;
     xp_give(w, p, xp);
@@ -730,6 +737,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
     case ACT_EXIT: descend_leave(w, p, e); break;
     case ACT_WATCH: watch_order(w, p, e, a->a); break;
     case ACT_FISH: fish_order(w, p, e); break;
+    case ACT_LAMPLING: lampling_order(p, a->a); break;
     case ACT_DAILY: descend_order(w, p, e, DESCENT_COUNT, 0); break;
     case ACT_OFFER: case ACT_OFFER_GOLD: case ACT_AGREE: case ACT_TRADE_END: case ACT_LODGE_LEAVE: lodge_order(w, p, a); break;
     default: party_order(w, p, e, a); break;

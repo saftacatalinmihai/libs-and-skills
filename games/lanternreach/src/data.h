@@ -237,7 +237,7 @@ static const TalentInfo TALENTS[CLASS_COUNT][TALENT_ROWS][2] = {
 };
 
 /* ---- creatures ---- */
-enum { RIG_BIPED, RIG_QUAD, RIG_FLOATER, RIG_CRAWLER, RIG_GIANT, RIG_MOTH };
+enum { RIG_BIPED, RIG_QUAD, RIG_FLOATER, RIG_CRAWLER, RIG_GIANT, RIG_MOTH, RIG_COUNT };
 enum { MF_HOSTILE = 1, MF_ELITE = 2, MF_BOSS = 4, MF_RANGED = 8, MF_PACK = 16, MF_TIMID = 32, MF_WORLD = 64, MF_HUSH = 128 };
 /* What a creature may do besides biting. Each warns on the ground first. */
 enum { MOVE_NONE, MOVE_SLAM, MOVE_CONE, MOVE_LINE, MOVE_RAIN, MOVE_RING, MOVE_SUMMON, MOVE_LEAP, MOVE_VOLLEY, MOVE_MEND, MOVE_CROSS, MOVE_GAZE };
@@ -613,6 +613,35 @@ static const DeedInfo DEEDS[DEED_COUNT] = {
     { "The Full Creel",    "Catch all ten kinds of fish", "the Patient" },
     { "Held the Night",    "Win a long watch", "" },
     { "Eyes Open",         "Win ten long watches", "the Unblinking" },
+};
+
+/* ---- lamplings: small creatures with a light that follow whom they like ---- */
+enum {
+    LAMPLING_HOGLET, LAMPLING_LEVERET, LAMPLING_SPRIG, LAMPLING_MOTH, LAMPLING_CRAB, LAMPLING_GULL, LAMPLING_PUP, LAMPLING_SPARK,
+    LAMPLING_EEL, LAMPLING_CAT, LAMPLING_FOG, LAMPLING_BRISTLE, LAMPLING_CANTOR, LAMPLING_GLASS, LAMPLING_BELL, LAMPLING_KEEPER,
+    LAMPLING_MOSS, LAMPLING_MOTHER, LAMPLING_COUNT
+};
+enum { LAMP_GIVEN, LAMP_KILL };     /* the rest is called where it happens */
+typedef struct { const char *name, *where; U8 mob, from, what, odds, color[3], accent[3]; F32 size; } LamplingInfo;     /* mob: whose shape it has */
+static const LamplingInfo LAMPLINGS[LAMPLING_COUNT] = {
+    { "Bramble",      "Turns up when you reach level 3",                 MOB_BOAR,       LAMP_GIVEN, 0, 1,              { 150, 104, 78 },  { 236, 214, 168 }, 0.44f },
+    { "Thimble",      "Follows somebody home from the heather hares",    MOB_HARE,       LAMP_KILL,  MOB_HARE, 25,      { 226, 206, 186 }, { 255, 250, 240 }, 0.46f },
+    { "Buttoncap",    "One of the sporelings of Mothwood",               MOB_SPORELING,  LAMP_KILL,  MOB_SPORELING, 40, { 236, 208, 184 }, { 240, 120, 110 }, 0.40f },
+    { "Fluster",      "A lampmoth that lost its lamp",                   MOB_MOTH,       LAMP_KILL,  MOB_MOTH, 40,      { 236, 206, 236 }, { 255, 226, 120 }, 0.36f },
+    { "Nip",          "Hides among the glasscrabs",                      MOB_CRAB,       LAMP_KILL,  MOB_CRAB, 40,      { 240, 140, 120 }, { 255, 226, 214 }, 0.42f },
+    { "Squall",       "A gull wraith too small to scare anyone",         MOB_GULLWRAITH, LAMP_KILL,  MOB_GULLWRAITH, 40, { 236, 240, 244 }, { 110, 200, 240 }, 0.36f },
+    { "Clinker",      "The runt of the slag hounds",                     MOB_HOUND,      LAMP_KILL,  MOB_HOUND, 40,     { 78, 62, 62 },    { 255, 150, 50 },  0.42f },
+    { "Spill",        "A spark the emberlings leave behind",             MOB_EMBERLING,  LAMP_KILL,  MOB_EMBERLING, 40, { 255, 170, 70 },  { 255, 240, 180 }, 0.40f },
+    { "Ribbon",       "On a fishing line, once in a while",              MOB_EEL,        LAMP_GIVEN, 0, 30,             { 80, 140, 170 },  { 250, 230, 130 }, 0.42f },
+    { "Lodger",       "Sits by the board when a bounty is done",         MOB_STALKER,    LAMP_GIVEN, 0, 12,             { 44, 40, 54 },    { 255, 214, 110 }, 0.40f },
+    { "Little Hush",  "Stays behind when a beacon held against the fog", MOB_HUSHLING,   LAMP_GIVEN, 0, 6,              { 216, 226, 244 }, { 255, 255, 255 }, 0.42f },
+    { "Least Bristle","Walks behind the roaming terrors",                MOB_OLD_BRISTLE,    LAMP_GIVEN, 0, 6,              { 112, 82, 76 },   { 250, 232, 196 }, 0.46f },
+    { "Small Cantor", "Sings at the end of the Sunken Choir",            MOB_CANTOR,     LAMP_GIVEN, 0, 8,              { 134, 100, 156 }, { 170, 240, 220 }, 0.40f },
+    { "Chip",         "At the end of the Glasswright's Vault",           MOB_GLASSWRIGHT,LAMP_GIVEN, 0, 8,              { 170, 226, 236 }, { 255, 255, 255 }, 0.30f },
+    { "Ding",         "At the end of Knellgate",                         MOB_KNELL,      LAMP_GIVEN, 0, 8,              { 190, 180, 226 }, { 255, 230, 160 }, 0.36f },
+    { "Dimmet",       "At the end of the First Lantern",                 MOB_DARK_KEEPER,LAMP_GIVEN, 0, 8,              { 52, 48, 76 },    { 255, 206, 110 }, 0.40f },
+    { "Mossback",     "Comes along after a long watch is won",           MOB_BRIARBACK,  LAMP_GIVEN, 0, 6,              { 104, 134, 88 },  { 240, 140, 190 }, 0.30f },
+    { "Lamplet",      "Waits at the end of the dark of the day",         MOB_QUEEN_MOTH,     LAMP_GIVEN, 0, 4,              { 250, 206, 220 }, { 255, 240, 170 }, 0.34f },
 };
 
 static inline const GoodsInfo *goods_find(U32 kind)

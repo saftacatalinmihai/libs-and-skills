@@ -97,7 +97,7 @@ $(BUILD)/web/index.html: $(WEB_OBJS) web/shell.html $(wildcard assets/*)
 web: $(BUILD)/web/index.html
 
 # ---- checks ----
-TESTS := $(addprefix $(BUILD)/,sim_test descent_test store_test hall_test fuzz_test lodge_test watch_test travellers_test)
+TESTS := $(addprefix $(BUILD)/,sim_test descent_test store_test hall_test fuzz_test lodge_test watch_test travellers_test throng_test)
 $(BUILD)/store_safe.o: src/store.c $(wildcard src/*.h) | $(OBJ)
 	$(CC) $(SAFE) -c $< -o $@
 $(BUILD)/%_test: tests/%_test.c $(SIM) $(BUILD)/store_safe.o $(MARSHAL_OBJS)

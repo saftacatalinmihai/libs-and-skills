@@ -160,13 +160,14 @@ static F32 frame_rank(World *w, const Player *p, const Entity *self, const Entit
     if (e->id == p->target) return -500;
     if (e->kind == KIND_WARNING) return -200 + d * 0.1f;
     if (e->kind == KIND_PLAYER && p->party && same_party(w, e->id, self->id)) return -100;
-    if (e->kind == KIND_MOB && (MOBS[e->type].flags & (MF_BOSS | MF_WORLD))) d *= 0.4f;
     if (e->kind == KIND_MOB && !e->alive) d += 30;
+    else if (e->kind == KIND_MOB && (MOBS[e->type].flags & (MF_BOSS | MF_WORLD))) return -150 + d * 0.1f;   /* no crowd hides it */
+    else if (e->kind == KIND_MOB && e->target == self->id) return -50 + d * 0.1f;
     if (e->kind == KIND_PATCH) d *= 0.7f;
     return d;
 }
 
-static void frame_body(World *w, const Player *p, const Entity *e, WireBody *b)
+static void frame_body(World *w, const Entity *e, WireBody *b)
 {
     b->id = e->id; b->x = wire_place(e->x); b->z = wire_place(e->z); b->y = (S16)clampf(e->y * 40, -32000, 32000);
     b->face = (U8)(angle_pack(e->face) >> 8);
@@ -177,9 +178,9 @@ static void frame_body(World *w, const Player *p, const Entity *e, WireBody *b)
     if (e->kind == KIND_WARNING || e->kind == KIND_PATCH) b->progress = (U8)(255 * clampf(1 - e->time / maxf(0.01f, e->total), 0, 1));
     else if (e->kind == KIND_MOB) { if (e->mind == MIND_ACT) { b->state |= ES_CAST; b->progress = (U8)(255 * clampf(1 - e->act_time / maxf(0.01f, e->act_total), 0, 1)); } if (e->combat > 0) b->state |= ES_FIGHT; }
     else if (e->player) { const Player *q = &w->players[e->player - 1u]; if (q->cast_time > 0) b->progress = (U8)(255 * clampf(1 - q->cast_time / maxf(0.01f, q->cast_total), 0, 1)); }
-    (void)p;
 }
-static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits *t)
+/* The same for whoever looks; frame_show adds what depends on that. */
+static void frame_traits(World *w, const Entity *e, WireTraits *t)
 {
     U32 i, n = 0;
     memset(t, 0, sizeof *t);
@@ -195,16 +196,16 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
             for (i = 0; i < 4u; i++) t->look[i] = q->hero.look[i];
             t->title = q->hero.title; t->lampling = (U8)q->hero.lampling; t->weapon_glow = q->hero.worn[SLOT_WEAPON].rarity; t->coat_glow = q->hero.worn[SLOT_COAT].rarity; t->target = q->target;
             memcpy(t->name, q->hero.name, NAME_MAX_LR); { const Lodge *l = lodge_of(w, q); if (l) memcpy(t->lodge, l->name, NAME_MAX_LR); }
-            if (q->helper) t->flags |= TF_USED; if (p->duel == e->id) t->flags |= TF_HOSTILE;
+            if (q->helper) t->flags |= TF_USED;
         }
         else
         {
             U32 h = hash2(e->minion, e->type);
             for (i = 0; i < 4u; i++) t->look[i] = (U8)(h >> (i * 8u));
-            t->flags |= TF_COMPANION; if (e->owner == p->entity) t->flags |= TF_MINE;
+            t->flags |= TF_COMPANION;
             text_copy(t->name, NAME_MAX_LR, e->side ? FIGHTER_NAMES[(e->minion * 7u + e->side) % 24u] : HIRED_NAMES[e->type][e->minion % 3u]);
         }
-        if (e->side) { const Entity *me = entity_at(w, p->entity); t->side = e->side; if (me && me->side && me->side != e->side) t->flags |= TF_HOSTILE; }
+        t->side = e->side;
         break;
     case KIND_MOB:
     {
@@ -221,11 +222,49 @@ static void frame_traits(World *w, const Player *p, const Entity *e, WireTraits 
     }
 }
 
+#define FRAME_NEAR 600u
+/* Everything near a hero, ring by ring outward. In a crowd the scan stops taking people once it has twice what a
+   frame can hold, but never a target or anything that is not a person: no crowd hides a boss or a warning. */
+static U32 frame_near(World *w, const Player *p, const Entity *self, F32 radius, Entity *out[FRAME_NEAR])
+{
+    S32 x0 = (S32)floorf(self->x / HASH_CELL), z0 = (S32)floorf(self->z / HASH_CELL), rings = (S32)(radius / HASH_CELL) + 1, r, cx, cz, at;
+    U32 count = 0, people = 0, full = 0;
+    for (r = 0; r <= rings; r++)
+    {
+        for (cz = z0 - r; cz <= z0 + r; cz++) for (cx = x0 - r; cx <= x0 + r; cx += r && cz != z0 - r && cz != z0 + r ? 2 * r : 1)
+            for (at = w->hash_head[hash_cell(self->space, cx, cz)]; at >= 0; at = w->hash_next[at])
+            {
+                Entity *e = &w->entities[at];
+                F32 reach;
+                if (w->hash_x[at] != cx || w->hash_z[at] != cz || !e->id || e->space != self->space) continue;
+                if (e->kind == KIND_PLAYER && (full || people >= FRAME_NEAR - 120u) && e != self && e->id != p->target) continue;
+                reach = radius + (e->kind == KIND_MOB ? e->size * 0.5f : 0.0f);
+                if (dist2(e->x, e->z, self->x, self->z) > reach * reach) continue;
+                if (count < FRAME_NEAR) out[count++] = e;
+                people += e->kind == KIND_PLAYER;
+            }
+        full = people >= BODY_MAX * 2u;
+    }
+    return count;
+}
+static void frame_show(World *w, const Player *p, const Entity *self, const Entity *e, WireBody *b, WireTraits *t)
+{
+    U32 at = e->id & (ENTITY_MAX - 1u);
+    if (w->shown_tick[at] != w->tick + 1u || w->shown_body[at].id != e->id)
+    {
+        w->shown_tick[at] = w->tick + 1u; frame_body(w, e, &w->shown_body[at]); frame_traits(w, e, &w->shown_traits[at]);
+    }
+    *b = w->shown_body[at]; *t = w->shown_traits[at];
+    if (t->kind != KIND_PLAYER) return;
+    if (p->duel == b->id || (t->side && self->side && self->side != t->side)) t->flags |= TF_HOSTILE;
+    if (t->flags & TF_COMPANION && e->owner == p->entity) t->flags |= TF_MINE;
+}
+
 void world_frame(World *w, U32 index, WireFrame *f)
 {
     Player *p = &w->players[index];
-    Entity *e = entity_at(w, p->entity), *near[400];
-    F32 rank[400];
+    Entity *e = entity_at(w, p->entity), *near[FRAME_NEAR];
+    F32 rank[FRAME_NEAR];
     U32 n, i, k, kept = 0;
     Hero *h = &p->hero;
     memset(f, 0, sizeof *f);            /* padding must match between frames, or deltas grow */
@@ -289,7 +328,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     memcpy(f->records, w->records, sizeof f->records); memcpy(f->said, p->said, sizeof f->said); memcpy(f->events, p->events, sizeof f->events);
 
     /* who is near: the most important ones, each keeping its slot */
-    n = world_near(w, e->space, e->x, e->z, 75, ~KIND_BIT(KIND_NONE), near, 400);
+    n = frame_near(w, p, e, 75, near);
     for (i = 0; i < n; i++)
     {
         F32 far = distance(e->x, e->z, near[i]->x, near[i]->z);
@@ -315,12 +354,13 @@ void world_frame(World *w, U32 index, WireFrame *f)
         }
         kept = BODY_MAX;
     }
+    for (k = 0; k < kept; k++) w->frame_at[near[k] - w->entities] = (U16)k;
     for (i = 0; i < BODY_MAX; i++)
     {
         if (!p->slots[i]) continue;
-        for (k = 0; k < kept; k++) if (near[k] && near[k]->id == p->slots[i]) break;
-        if (k == kept) { p->slots[i] = 0; continue; }
-        frame_body(w, p, near[k], &f->bodies[i]); frame_traits(w, p, near[k], &f->traits[i]);
+        k = w->frame_at[p->slots[i] & (ENTITY_MAX - 1u)];           /* may be left from another frame, so it is checked */
+        if (k >= kept || !near[k] || near[k]->id != p->slots[i]) { p->slots[i] = 0; continue; }
+        frame_show(w, p, e, near[k], &f->bodies[i], &f->traits[i]);
         near[k] = NULL;
     }
     for (k = 0, i = 0; k < kept; k++) if (near[k])
@@ -328,6 +368,6 @@ void world_frame(World *w, U32 index, WireFrame *f)
         while (i < BODY_MAX && p->slots[i]) i++;
         if (i == BODY_MAX) break;
         p->slots[i] = near[k]->id;
-        frame_body(w, p, near[k], &f->bodies[i]); frame_traits(w, p, near[k], &f->traits[i]);
+        frame_show(w, p, e, near[k], &f->bodies[i], &f->traits[i]);
     }
 }

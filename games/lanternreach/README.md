@@ -105,7 +105,7 @@ src/client/       the picture, the sound and the glass
   two frames that did arrive.
 - **Crowds** are cut by distance: a frame carries the 96 bodies that matter most out of a grid. One
   thread holds a thousand players: with all of them crowded around the first town on a 4-core cloud
-  machine it used about one whole core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
+  machine it used about 70 percent of one core and sent 27 KB a second to each; spread out it is 4 to 5 KB.
 - **Solo is the same code** with the network left out: client, hall and bots in one process.
 - **Saves are read by name**, so a file from an older build loads and new fields keep their defaults.
 

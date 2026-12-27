@@ -135,6 +135,8 @@ typedef struct World {
     Island island;
     Entity entities[ENTITY_MAX];
     U16 free_slots[ENTITY_MAX]; U32 free_count;
+    /* how each one looks to everybody, made once a tick and copied into the frames; frame_at: where a frame just found it */
+    WireBody shown_body[ENTITY_MAX]; WireTraits shown_traits[ENTITY_MAX]; U32 shown_tick[ENTITY_MAX]; U16 frame_at[ENTITY_MAX];
     U16 live[ENTITY_MAX]; U32 live_count;       /* packed, rebuilt each tick */
     S32 hash_head[HASH_CELLS]; S32 hash_next[ENTITY_MAX]; S16 hash_x[ENTITY_MAX], hash_z[ENTITY_MAX];
     U32 awake[64u * 64u];                       /* tick at which a player was last near this 24 m cell */

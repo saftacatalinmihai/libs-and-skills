@@ -5,3 +5,5 @@ build/
 *.marshal
 *.tmp
 .DS_Store
+__pycache__/
+*.pack.work/

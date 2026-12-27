@@ -27,6 +27,7 @@ ln -s "$PWD/libs-and-skills/skills/marshal-stream"    ~/.claude/skills/marshal-s
 | :--- | :--- | :--- |
 | [libs/marshal_stream/marshal_stream.h](libs/marshal_stream/marshal_stream.h) | Dependable C89/C++ multiplayer replication library: symmetric adaptive range coder, 16-byte block delta codec, transport-agnostic caller-owned `MsSession` state machine, prediction/interpolation/slot helpers, plus opt-in UDP, Zstd, Marshal schema/config sync, and `marshal_raylib_ui.h` hooks. | **libc only** (`-lzstd`, POSIX/Winsock, Marshal, raylib all opt-in via `#define`) |
 | [libs/marshal_raylib_ui/marshal_raylib_ui.h](libs/marshal_raylib_ui/marshal_raylib_ui.h) | Seduce-inspired single-header radial UI for live Marshal reflection over raylib, with `dlopen` hot-reload support ([marshal_hot_api.h](libs/marshal_raylib_ui/marshal_hot_api.h) and host/app starters). | Marshal + raylib |
+| [libs/light_models](libs/light_models/README.md) | Turns heavy sculpted or AI-generated models (GLB) into light game models with levels of detail, baked pictures, colour masks and bones, all in one packed file. A Python tool makes the pack; the single-header C89/C++ reader [light_models.h](libs/light_models/light_models.h) opens it. | **libc only** for the reader (Python packages for the tool) |
 
 ### Agent skills (`skills/`)
 
@@ -50,6 +51,7 @@ Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
 make test       # strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
+make models-test  # shrink models and compare them (pip install -r libs/light_models/requirements.txt)
 make coverage   # GCC and gcov, annotated output in build/coverage/
 make bench      # codec timings and estimated bandwidth with and without Zstd
 make ui-check   # optional syntax checks with raylib headers
@@ -77,6 +79,13 @@ libs-and-skills/
 │   │   ├── marshal_stream.h
 │   │   ├── README.md
 │   │   └── tests/{stream_test.c,stream_bench.c}
+│   ├── light_models/
+│   │   ├── light_models.py
+│   │   ├── light_models.h
+│   │   ├── requirements.txt
+│   │   ├── README.md
+│   │   ├── examples/viewer.c
+│   │   └── tests/{light_models_test.c,light_models_test.py}
 │   └── marshal_raylib_ui/
 │       ├── marshal_raylib_ui.h
 │       ├── marshal_hot_api.h

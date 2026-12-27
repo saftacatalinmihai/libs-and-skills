@@ -1,5 +1,6 @@
 # Single-command build & verification for libs-and-skills
 #   make test       - run strict C89, C++, Marshal, and ASan/UBSan fuzz tests
+#   make models-test - shrink models and compare (requires libs/light_models/requirements.txt)
 #   make ui-check   - syntax-check marshal_raylib_ui.h & examples (requires raylib headers)
 #   make ui / hot  - build Linux demo / reloadable module
 #   make clean      - remove build artifacts
@@ -10,6 +11,8 @@ BUILD   := build
 OBJ     := $(BUILD)/obj
 STREAM  := libs/marshal_stream
 UI      := libs/marshal_raylib_ui
+MODELS  := libs/light_models
+PYTHON  ?= python3
 VENDOR  := vendor/marshal
 
 STRICT_C89 := -std=c89 -pedantic -O1 -g -Wall -Wextra -Wsign-compare -Wsign-conversion -Werror -fsanitize=address,undefined
@@ -24,7 +27,7 @@ RAYLIB_LIBS   ?= $(shell pkg-config --libs --static raylib 2>/dev/null || echo -
 UI_FLAGS := -Wall -Wextra -I$(UI) -isystem $(VENDOR) $(RAYLIB_CFLAGS)
 UI_HEADERS := $(UI)/marshal_hot_api.h $(UI)/marshal_raylib_ui.h $(VENDOR)/marshal.h
 
-.PHONY: all test bench coverage ui-check ui hot run-ui clean
+.PHONY: all test models-test models-viewer bench coverage ui-check ui hot run-ui clean
 
 all: test
 
@@ -50,11 +53,28 @@ $(BUILD)/stream_cpp_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream
 $(BUILD)/stream_marshal_test: $(STREAM)/tests/stream_test.c $(STREAM)/marshal_stream.h $(MARSHAL_OBJS) | $(BUILD)
 	$(CC) $(STRICT_C99) -D_POSIX_C_SOURCE=200809L -DMARSHAL_STREAM_USE_MARSHAL -I$(STREAM) -isystem $(VENDOR) $< $(MARSHAL_OBJS) -o $@ -lzstd -lm
 
-test: $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test
+# 5. Light models: strict C89 and C++ reader, run on a small pack and 6,000 damaged ones
+$(BUILD)/models_c89_test: $(MODELS)/tests/light_models_test.c $(MODELS)/light_models.h | $(BUILD)
+	$(CC) $(STRICT_C89) -I$(MODELS) $< -o $@
+
+$(BUILD)/models_cpp_test: $(MODELS)/tests/light_models_test.c $(MODELS)/light_models.h | $(BUILD)
+	$(CXX) $(STRICT_CXX) -I$(MODELS) -x c++ $< -o $@
+
+models-test: $(BUILD)/models_c89_test
+	$(PYTHON) $(MODELS)/tests/light_models_test.py ./$(BUILD)/models_c89_test
+
+models-viewer: $(BUILD)/light_models_viewer
+
+$(BUILD)/light_models_viewer: $(MODELS)/examples/viewer.c $(MODELS)/light_models.h | $(BUILD)
+	$(CC) -std=c99 -g -O1 -Wall -Wextra -Werror -I$(MODELS) $(patsubst -I%,-isystem %,$(RAYLIB_CFLAGS)) $< -o $@ $(RAYLIB_LIBS) -ldl -lm
+
+test: $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test $(BUILD)/models_c89_test $(BUILD)/models_cpp_test
 	./$(BUILD)/minimal_multiplayer
 	./$(BUILD)/stream_c89_test
 	./$(BUILD)/stream_cpp_test
 	./$(BUILD)/stream_marshal_test
+	./$(BUILD)/models_c89_test $(MODELS)/tests/small.pack
+	./$(BUILD)/models_cpp_test $(MODELS)/tests/small.pack
 
 bench: $(BUILD)/stream_bench
 	./$(BUILD)/stream_bench

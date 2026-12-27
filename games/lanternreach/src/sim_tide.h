@@ -125,7 +125,7 @@ static void terrors_tick(World *w)
         {
             F32 a = rng_range(&w->rng, -PI_F, PI_F), r = rng_range(&w->rng, 40, 170);
             x = ZONES[z].x + turn_sin(a) * r; zz = ZONES[z].z + turn_cos(a) * r;
-            if (spawn_spot_ok(w, x, zz, 30) && island_zone(x, zz) == z) break;
+            if (island_spot_ok(&w->island, x, zz, 30) && island_zone(x, zz) == z) break;
         }
         if (tries == 40u) { w->terror_wait[z] = 5; continue; }
         e = mob_make(w, TERROR_OF[z], ZONES[z].level_hi, 0, x, zz);

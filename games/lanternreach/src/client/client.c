@@ -23,6 +23,7 @@
 #include "sound.h"
 #include "net.h"
 #include "ui.h"
+#include "letters.h"
 #include "play.h"
 #include "hud.h"
 #include "trip.h"

@@ -87,13 +87,13 @@ static void lampling_board(App *a, F32 x, F32 y, F32 w)
     for (i = 0; i < LAMPLING_COUNT; i++)
     {
         const LamplingInfo *l = &LAMPLINGS[i];
-        F32 bw = (w - 20) / 3, bh = 54, px = x + (F32)(i % 3u) * (bw + 10), py = y + 24 + (F32)(i / 3u) * (bh + 4);
+        F32 bw = (w - 20) / 3, bh = 47, px = x + (F32)(i % 3u) * (bw + 10), py = y + 24 + (F32)(i / 3u) * (bh + 4);
         int got = (int)(f->lamplings >> i & 1u), with = f->lampling == i + 1u, over = inside(u, px, py, bw, bh);
         box_round(u, px, py, bw, bh, 7, with ? rgba(112, 72, 50, 1) : got ? rgba(over ? 66 : 48, over ? 54 : 40, 62, 0.95f) : rgba(20, 16, 28, 0.6f));
-        box_round(u, px + 5, py + 4, 46, 46, 6, got ? rgba(34, 30, 46, 1) : rgba(16, 14, 22, 1));
-        lampling_picture(u, i, px + 5, py + 4, 46, got ? 1 : 0.07f);
-        text_shadow(u, FONT_BOLD, px + 58, py + 3, got ? rgb3(l->accent, 1) : FAINT, got ? l->name : "Not met yet");
-        text_wrap(u, FONT_SMALL, px + 58, py + 20, bw - 64, rgba(196, 188, 180, got ? 0.8f : 1), l->where);
+        box_round(u, px + 5, py + 2, 43, 43, 6, got ? rgba(34, 30, 46, 1) : rgba(16, 14, 22, 1));
+        lampling_picture(u, i, px + 5, py + 2, 43, got ? 1 : 0.07f);
+        text_shadow(u, FONT_BOLD, px + 58, py + 1, got ? rgb3(l->accent, 1) : FAINT, got ? l->name : "Not met yet");
+        text_wrap(u, FONT_SMALL, px + 58, py + 17, bw - 64, rgba(196, 188, 180, got ? 0.8f : 1), l->where);
         if (!got && f->lampling_tries[i]) text_right(u, FONT_SMALL, px + bw - 8, py + 4, FAINT, TextFormat("%u tries", f->lampling_tries[i]));
         if (with) text_right(u, FONT_SMALL, px + bw - 8, py + 4, PAPER, "comes along");
         if (over && got && u->pressed) { play_order(a, ACT_LAMPLING, with ? 0 : i + 1u, 0); sound_play(&a->sound, S_CLICK, 0.4f, 0); }

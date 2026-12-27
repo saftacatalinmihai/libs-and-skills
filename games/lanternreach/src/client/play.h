@@ -81,6 +81,15 @@ static void notice(App *a, U32 what, S32 v)
     case NOTE_GLOW: big_show(a, C_GOLD, TextFormat("Afterglow %d", v), "A step to spend. Press N"); chat_add(a, "", C_GOLD, TextFormat("Your light grows. Afterglow %d", v)); sound_play(&a->sound, S_LEVEL, 0.9f, 0); a->level_flash = 1; a->show_glow = 1; return;
     case NOTE_LAMPLING: { const LamplingInfo *l = &LAMPLINGS[((U32)v - 1u) % LAMPLING_COUNT]; big_show(a, C_GOLD, l->name, "A lampling has taken to you. P shows them all"); chat_add(a, "", C_GOLD, TextFormat("%s follows you now", l->name)); sound_play(&a->sound, S_RARE, 0.9f, 0); return; }
     case NOTE_DAILY: big_show(a, C_GOLD, "The dark of the day is behind you", v % 5 == 0 ? TextFormat("%d days. Something kindled lies there for you", v) : TextFormat("%d day%s so far. Every fifth pays more", v, v == 1 ? "" : "s")); sound_play(&a->sound, S_HELD, 0.9f, 0); return;
+    case NOTE_LETTER: switch (v)
+        {
+        case 0: t = "Not here. The map shows roughly where"; break;
+        case 1: s = S_WARN; c = C_GOLD; t = "Something was sitting on it"; break;
+        case 2: t = "Its keepers are still about"; break;
+        case 3: t = "Somebody else dug this up"; break;
+        default: big_show(a, C_GOLD, v == 4 ? "Another letter" : "The last letter", v == 4 ? "It was under the lid. The hand is the same" : "Whatever this was about, it is there"); sound_play(&a->sound, S_QUEST, 0.8f, 0); return;
+        }
+        break;
     default: return;
     }
     note_show(a, c, t); sound_play(&a->sound, s, s == S_ERROR ? 0.35f : 0.6f, 0); if (s != S_ERROR) chat_add(a, "", c, t);
@@ -139,7 +148,7 @@ static void play_event(App *a, const WireEvent *e)
     case EV_QUEST_DONE: { const QuestInfo *q = &QUESTS[e->a % QUEST_COUNT]; big_show(a, C_GOLD, q->name, e->a == QUEST_STAG ? "You can ride now. Press H" : "Done"); sound_play(&a->sound, S_DONE, 0.9f, 0); break; }
     case EV_DEED: { const DeedInfo *d = &DEEDS[e->a % DEED_COUNT]; note_show(a, C_VIOLET, TextFormat("Deed: %s", d->name)); chat_add(a, "", C_VIOLET, TextFormat("Deed: %s. %s", d->name, d->text)); if (d->title[0]) chat_add(a, "", C_VIOLET, TextFormat("You may call yourself \"%s\" (press P)", d->title)); sound_play(&a->sound, S_DEED, 0.8f, 0); break; }
     case EV_NOTICE: notice(a, e->a, e->value); break;
-    case EV_BLAST: { F32 x = place_unwire((U16)(e->target & 65535u)), z = place_unwire((U16)(e->target >> 16)); fx_blast(a, e->a, x, z, (F32)e->value / 100); sound_at(a, e->a == 21 ? S_ICE : e->a == 232 || e->a == 233 ? S_CHIME : S_BOOM, e->a == 23 ? 1 : 0.55f, x, z); break; }
+    case EV_BLAST: { F32 x = place_unwire((U16)(e->target & 65535u)), z = place_unwire((U16)(e->target >> 16)); fx_blast(a, e->a, x, z, (F32)e->value / 100); sound_at(a, e->a == 21 ? S_ICE : e->a >= 232 && e->a <= 234 ? S_CHIME : S_BOOM, e->a == 23 ? 1 : 0.55f, x, z); break; }
     case EV_BOUNTY: note_show(a, e->source >= e->target ? C_GREEN : C_PLAIN, e->source >= e->target ? "Bounty done" : TextFormat("Bounty  %u/%u", e->source, e->target)); if (e->source >= e->target) sound_play(&a->sound, S_READY, 0.7f, 0); break;
     case EV_RESULT: a->result.on = 1; a->result.age = 0; a->result.descent = e->a; a->result.swift = e->flags; a->result.depth = e->source; a->result.seconds = e->target; a->result.par = (U32)e->value; sound_play(&a->sound, S_HELD, 1, 0); break;
     case EV_TAKE: if (e->a > 100) { if (s) { Tint c = e->a == 102 ? tint(130, 210, 255) : e->a == 103 ? tint(200, 255, 210) : tint(255, 190, 100); fx_burst(f, s->x, s->y + 1.6f, s->z, 60, 6, c, SPRITE_STAR, 0.35f, 1.1f, -5); fx_mark(f, s->x, s->y, s->z, 0.5f, 11, 1.0f, c, 0); sound_at(a, e->a == 103 ? S_BIG : e->a == 102 ? S_SPLASH : S_FIRE, 0.9f, s->x, s->z); } } else if (e->a == 100) { if (s) { fx_burst(f, s->x, s->y + 0.8f, s->z, 40, 7, tint(255, 214, 120), SPRITE_STAR, 0.35f, 0.9f, -8); sound_at(a, S_CHEST, 0.9f, s->x, s->z); } } else { if (s) fx_burst(f, s->x, s->y + 0.6f, s->z, 14, 3.5f, e->a == ITEM_BLOOM ? tint(255, 130, 110) : tint(150, 230, 255), SPRITE_STAR, 0.22f, 0.7f, -4); sound_play(&a->sound, S_TAKE, 0.7f, 0); } break;
@@ -284,6 +293,7 @@ static void play_touch_thing(App *a, U32 id)
     Actor *q = actor_find(a, id); if (!q) return; if (distance(q->x, q->z, a->px, a->pz) > 6.6f) { note_show(a, C_RED, "Walk closer"); return; }
     if (q->t.kind == KIND_PERSON) person_open(a, q); else play_order(a, ACT_INTERACT, 0, id);
 }
+static void play_dig(App *a) { play_order(a, ACT_USE, a->letter_slot - 1u, 0); sound_play(&a->sound, S_TAKE, 0.5f, 0); }
 static void play_fish(App *a) { play_order(a, ACT_FISH, 0, 0); sound_play(&a->sound, a->frame.fish_state ? S_ROLL : S_LEAP, 0.4f, 0); }
 static void panel_toggle(App *a, U32 panel) { a->panel = a->panel == panel ? PANEL_NONE : panel; a->panel_time = 0; a->scroll = 0; a->bag_pick = -1; a->leave_ask = 0; sound_play(&a->sound, a->panel ? S_OPEN : S_CLOSE, 0.4f, 0); }
 
@@ -325,7 +335,7 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_ENTER)) { while (GetCharPressed()) { } a->chatting = 1; a->chat_text[0] = 0; return; } if (IsKeyPressed(KEY_SLASH)) { while (GetCharPressed()) { } a->chatting = 1; strcpy(a->chat_text, "/"); return; }
     if (IsKeyPressed(KEY_TAB)) target_next(a, 0);
     if (IsKeyPressed(KEY_F1)) a->target = a->frame.self; for (i = 0; i < PARTY_MAX - 1u; i++) if (IsKeyPressed(KEY_F2 + (int)i) && a->frame.mates[i].id) a->target = a->frame.mates[i].id;
-    if (IsKeyPressed(KEY_E) && a->panel != PANEL_PERSON) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
+    if (IsKeyPressed(KEY_E) && a->panel != PANEL_PERSON) { if (a->near_id) play_touch_thing(a, a->near_id); else if (letter_here(a)) play_dig(a); else if (a->shore || a->frame.fish_state) play_fish(a); }
     if (IsKeyPressed(KEY_Q)) play_tonic(a);
     if (IsKeyPressed(KEY_R)) a->auto_attack = a->approach = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
     if (a->spark_open)
@@ -359,7 +369,7 @@ static void play_pointer(App *a, F32 dt)
 /* what E would touch, and whether an open conversation has walked away */
 static void play_near(App *a)
 {
-    U32 i; F32 lead = 1e9f, wx, wz; Actor *me = self_of(a); a->near_id = 0; a->near_kind = 0;
+    U32 i; F32 lead = 1e9f, wx, wz; Actor *me = self_of(a); a->near_id = 0; a->near_kind = 0; letter_follow(a);
     a->shore = me && !a->space && !a->moving && !(a->frame.self_state & (ES_FIGHT | ES_RIDE | ES_SWIM | ES_DEAD)) && fish_spot(a->island, a->px, a->pz, me->face, &wx, &wz);
     if (a->frame.fish_state != a->fish_seen) { if (a->frame.fish_state == FISH_BITING) sound_play(&a->sound, S_SPLASH, 0.8f, 0); a->fish_seen = a->frame.fish_state; }
     for (i = 0; i < ACTOR_MAX; i++)
@@ -554,7 +564,7 @@ static void play_stage(App *a, F32 dt)
         }
         s->hurt = s->rim = s->shine = s->aside = 0;
     }
-    watch_world(a, a->dt); lamplings_world(a, a->dt);
+    watch_world(a, a->dt); lamplings_world(a, a->dt); letter_glint(a, a->dt);
     /* a ring under the chosen one */
     { Actor *t = actor_find(a, a->target); if (t && !(t->state & ES_DEAD) && t->id != a->frame.self) { U8 c[4] = { 255, 90, 70, 210 }; F32 r = 0.75f * maxf(0.8f, actor_size(t)) + 0.15f; if (!foe_is(t)) { c[0] = 120; c[1] = 230; c[2] = 130; } else if (t->t.kind == KIND_MOB && !(t->t.flags & TF_HOSTILE) && !(t->state & ES_FIGHT)) { c[0] = 255; c[1] = 214; c[2] = 90; } decal_ring(a, t->x, t->z, r * 0.78f, r, a->time * 0.6f, PI_F, 0, 0.5f, c, 0); } }
 }

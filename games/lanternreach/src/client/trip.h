@@ -32,6 +32,7 @@ static void trip_next(App *a)
     for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id) { trip_begin(a, TRIP_QUEST, (f->quests[i].id - 1u) % QUEST_COUNT, 0, 0); return; }
     for (i = 0; i < PERSON_COUNT; i++) if (person_mark(f, i) == 1u) { F32 x, z, d; person_place(i, &x, &z); d = distance(x, z, a->px, a->pz); if (d < best) { best = d; who = i; } }
     if (who < PERSON_COUNT) { trip_begin(a, TRIP_PERSON, who, 0, 0); return; }
+    if (a->letter_slot && letter_far(a) > LETTER_CIRCLE) { trip_begin(a, TRIP_POINT, 0, a->circle_x, a->circle_z); return; }
     for (i = 0; i < BOUNTY_SLOTS; i++) if (f->bounties[i].need) { trip_begin(a, TRIP_QUEST, QUEST_COUNT + i, 0, 0); return; }
     note_show(a, C_PLAIN, "Nowhere to be. Point at the map");
 }

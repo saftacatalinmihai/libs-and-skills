@@ -368,6 +368,7 @@ static void patch_make(World *w, Entity *owner, F32 x, F32 z, F32 radius, F32 ti
 #include "sim_foes.h"
 #include "sim_hero.h"
 #include "sim_lampling.h"
+#include "sim_letter.h"
 #include "sim_fish.h"
 #include "sim_spark.h"
 #include "sim_descent.h"

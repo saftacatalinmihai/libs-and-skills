@@ -55,6 +55,7 @@ static void pad_play(App *a, F32 dt)
     {
         if (shift) play_tonic(a);
         else if (a->near_id) play_touch_thing(a, a->near_id);
+        else if (letter_here(a)) play_dig(a);
         else if (a->shore || a->frame.fish_state) play_fish(a);
         else a->jump_held = 1;
     }

@@ -143,7 +143,9 @@ void world_tick(World *w)
             entity_free(w, e);
             break;
         }
-        case KIND_NODE: case KIND_CHEST: if (!e->alive && (e->time -= TICK_DT) <= 0) entity_free(w, e); break;
+        case KIND_NODE: case KIND_CHEST:
+            if (e->type == CHEST_BURIED && e->kind == KIND_CHEST && letter_forgotten(w, e)) break;
+            if (!e->alive && (e->time -= TICK_DT) <= 0) entity_free(w, e); break;
         case KIND_BEACON:
             if (!e->alive && w->tide != TIDE_HIGH) { e->alive = 1; e->health = e->health_max; }
             break;

@@ -30,6 +30,7 @@ static void fish_land(World *w, Player *p, Entity *e)
 {
     U32 zone = island_zone(e->x, e->z), kind, i, all = 1, weight;
     F32 roll = rng01(&w->rng), luck = rng01(&w->rng);
+    if (letter_find(w, p, 0.06f, NULL)) { note(p, NOTE_FISH, 0); return; }      /* in a bottle */
     if (roll < 0.05f) { item_give(w, p, goods_make(ITEM_GLIM, 1u + rng_below(&w->rng, 3))); note(p, NOTE_FISH, 0); return; }
     if (roll < 0.09f) { item_give(w, p, goods_make(ITEM_TRINKET, 1)); note(p, NOTE_FISH, 0); return; }
     kind = zone * 2u;

@@ -51,9 +51,12 @@ plain file server, on phones too, and keeps heroes in the browser.
   which last until the way back up, so no two descents are played alike. Side rooms hold a chest,
   or a cold lamp, a wishing well or a quiet bell. Go with friends, with hired companions,
   or ask for strangers from anywhere: whoever wants the same descent is put together.
+- **Keepers' letters**: foes, chests and fishing lines give up letters that say where something is buried. The
+  map shows a circle, a glint on the ground shows the spot, and somebody is always sitting on it. Half of them hold
+  another letter, and the third of a row pays best. Company shares in it.
 - **The long watch**: four against four over three lamps, three or four minutes, everybody equally
   strong. Hired fighters fill the empty places, so there is always a match.
-- **Lamplings**: eighteen small creatures with a light of their own, each found by doing one thing often enough.
+- **Lamplings**: nineteen small creatures with a light of their own, each found by doing one thing often enough.
   One of them trots along behind you, and others see it.
 - **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a

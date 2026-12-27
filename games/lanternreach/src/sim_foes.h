@@ -350,19 +350,6 @@ static void spawn_add(World *w, U32 kind, U32 type, U32 zone, U32 level, F32 x, 
     s = &w->spawns[w->spawn_count++];
     s->x = x; s->z = z; s->kind = (U8)kind; s->type = (U8)type; s->zone = (U8)zone; s->level = (U8)level; s->wait = 0; s->entity = 0;
 }
-static int spawn_spot_ok(const World *w, F32 x, F32 z, F32 clear)
-{
-    U32 i, at;
-    if (x < 40 || z < 40 || x > ISLAND_SIZE - 40 || z > ISLAND_SIZE - 40) return 0;
-    if (island_height(&w->island, x, z) < 0.6f) return 0;
-    at = (U32)(z / GRID_STEP) * GRID_N + (U32)(x / GRID_STEP);
-    if (w->island.road[at] > 60u && clear > 0) return 0;
-    if (fabsf(island_height(&w->island, x + 1.5f, z) - island_height(&w->island, x - 1.5f, z)) > 3.2f) return 0;
-    for (i = 0; i < PLACE_COUNT; i++)
-        if ((PLACES[i].kind == PLACE_TOWN || PLACES[i].kind == PLACE_CAMP || PLACES[i].kind == PLACE_DESCENT || PLACES[i].kind == PLACE_TOWER || PLACES[i].kind == PLACE_BEACON) &&
-            dist2(x, z, PLACES[i].x, PLACES[i].z) < (PLACES[i].radius + clear) * (PLACES[i].radius + clear)) return 0;
-    return 1;
-}
 static void spawns_make(World *w)
 {
     static const struct { U8 mob, at; U8 count; F32 spread; } camps[] = {
@@ -379,14 +366,14 @@ static void spawns_make(World *w)
         const PlaceInfo *p = &PLACES[camps[i].at];
         F32 a = rng_range(&state, -PI_F, PI_F), r = 4 + sqrtf(rng01(&state)) * camps[i].spread;
         F32 x = p->x + turn_sin(a) * r, z = p->z + turn_cos(a) * r;
-        if (spawn_spot_ok(w, x, z, 0)) spawn_add(w, KIND_MOB, camps[i].mob, p->zone, MOBS[camps[i].mob].level + rng_below(&state, 2), x, z);
+        if (island_spot_ok(&w->island, x, z, 0)) spawn_add(w, KIND_MOB, camps[i].mob, p->zone, MOBS[camps[i].mob].level + rng_below(&state, 2), x, z);
     }
     /* the wild: one try for every 22 m square, thicker away from lamps */
     for (cz = 0; cz < 70u; cz++) for (cx = 0; cx < 70u; cx++)
     {
         F32 x = ((F32)cx + rng01(&state)) * 22, z = ((F32)cz + rng01(&state)) * 22, roll = rng01(&state);
         U32 zone, type, group, level;
-        if (!spawn_spot_ok(w, x, z, 14)) continue;
+        if (!island_spot_ok(&w->island, x, z, 14)) continue;
         zone = island_zone(x, z);
         if (roll < 0.13f)
         {

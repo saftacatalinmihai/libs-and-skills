@@ -415,7 +415,7 @@ typedef struct { U16 kind; U8 rarity, level; U16 seed; U8 count, plus; } Item;
 CHECK_SIZE(item_is_eight_bytes, sizeof(Item) == 8);
 /* kind: 0 nothing; 1..6 equipment by slot; 16.. consumables; 32.. materials */
 enum {
-    ITEM_NONE = 0, ITEM_GEAR = 1, ITEM_TONIC = 16, ITEM_STEW, ITEM_FLARE, ITEM_RECALL,
+    ITEM_NONE = 0, ITEM_GEAR = 1, ITEM_TONIC = 16, ITEM_STEW, ITEM_FLARE, ITEM_RECALL, ITEM_LETTER,
     ITEM_BLOOM = 32, ITEM_ORE, ITEM_GLIM, ITEM_TRINKET, ITEM_SUPPER,
     ITEM_FISH = 48                      /* and nine more, in the order of FISH */
 };
@@ -443,6 +443,7 @@ static const GoodsInfo GOODS[] = {
     { ITEM_FISH + 8u, "Kiln Bass",        "Comes out of the water done. Eat it to deal and mend 8% more for 5 minutes.",  32, { 250, 130, 70 } },
     { ITEM_FISH + 9u, "Dawnswallow",      "It ate a sunrise once and goes back every morning. Eat it to deal and mend 8% more for 15 minutes.", 130, { 255, 210, 130 } },
     { ITEM_SUPPER, "Shared Supper",  "Feeds everybody within 14 paces: 8% more dealt and mended for half an hour, 25% more experience for ten minutes.", 60, { 250, 190, 110 } },
+    { ITEM_LETTER, "Keeper's Letter", "Somebody buried something and wrote down where. The wax seal softens when you are near.", 25, { 240, 220, 170 } },
 };
 
 /* ---- people ---- */
@@ -667,7 +668,7 @@ static const DeedInfo DEEDS[DEED_COUNT] = {
 enum {
     LAMPLING_HOGLET, LAMPLING_LEVERET, LAMPLING_SPRIG, LAMPLING_MOTH, LAMPLING_CRAB, LAMPLING_GULL, LAMPLING_PUP, LAMPLING_SPARK,
     LAMPLING_EEL, LAMPLING_CAT, LAMPLING_FOG, LAMPLING_BRISTLE, LAMPLING_CANTOR, LAMPLING_GLASS, LAMPLING_BELL, LAMPLING_KEEPER,
-    LAMPLING_MOSS, LAMPLING_MOTHER, LAMPLING_COUNT
+    LAMPLING_MOSS, LAMPLING_MOTHER, LAMPLING_DIBBLE, LAMPLING_COUNT
 };
 enum { LAMP_GIVEN, LAMP_KILL };     /* the rest is called where it happens */
 typedef struct { const char *name, *where; U8 mob, from, what, odds, color[3], accent[3]; F32 size; } LamplingInfo;     /* mob: whose shape it has */
@@ -690,6 +691,7 @@ static const LamplingInfo LAMPLINGS[LAMPLING_COUNT] = {
     { "Dimmet",       "At the end of the First Lantern",                 MOB_DARK_KEEPER,LAMP_GIVEN, 0, 8,              { 52, 48, 76 },    { 255, 206, 110 }, 0.40f },
     { "Mossback",     "Comes along after a long watch is won",           MOB_BRIARBACK,  LAMP_GIVEN, 0, 6,              { 104, 134, 88 },  { 240, 140, 190 }, 0.30f },
     { "Lamplet",      "Waits at the end of the dark of the day",         MOB_QUEEN_MOTH,     LAMP_GIVEN, 0, 4,              { 250, 206, 220 }, { 255, 240, 170 }, 0.34f },
+    { "Dibble",       "Climbs out of a hole a keeper's letter led to",   MOB_HARE,       LAMP_GIVEN, 0, 10,             { 74, 66, 82 },    { 255, 180, 190 }, 0.42f },
 };
 
 static inline const GoodsInfo *goods_find(U32 kind)

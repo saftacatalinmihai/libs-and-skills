@@ -101,7 +101,7 @@ static void hero_stats(World *w, Player *p)
 static int bag_add(Player *p, Item it)
 {
     U32 i;
-    if (!item_is_gear(it)) for (i = 0; i < BAG_MAX; i++) if (p->hero.bag[i].kind == it.kind && p->hero.bag[i].count < 200)
+    if (!item_is_gear(it) && it.kind != ITEM_LETTER) for (i = 0; i < BAG_MAX; i++) if (p->hero.bag[i].kind == it.kind && p->hero.bag[i].count < 200)
     {
         U32 fits = minu(it.count, 200u - p->hero.bag[i].count);
         p->hero.bag[i].count = (U8)(p->hero.bag[i].count + fits); it.count = (U8)(it.count - fits);
@@ -143,6 +143,9 @@ static U32 rarity_roll(World *w, F32 luck)
     return r < 0.012f ? RARE_KINDLED : r < 0.06f ? RARE_RADIANT : r < 0.24f ? RARE_BRIGHT : r < 0.62f ? RARE_FINE : RARE_PLAIN;
 }
 
+static int letter_find(World *w, Player *p, F32 chance, const Entity *from);
+static int letter_dig(World *w, Player *p, Entity *e, Item it);
+static int letter_chest(World *w, Player *p, Entity *e, Entity *o);
 static void lampling_join(World *w, Player *p, U32 kind);
 static void lampling_try(World *w, Player *p, U32 kind);
 static void lampling_kill(World *w, Player *p, U32 mob);
@@ -341,6 +344,7 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
     if (rng01(&w->rng) < chance) loot_drop(w, p, e->x, e->z, item_make(w, slot_wanted(w, p), level, maxu(big || gleam ? RARE_BRIGHT : 0, rarity_roll(w, luck))), 0);
     if (big && rng01(&w->rng) < 0.5f) loot_drop(w, p, e->x, e->z, item_make(w, slot_wanted(w, p), level + 1u, maxu(RARE_BRIGHT, rarity_roll(w, luck))), 0);
     if (big || gleam) loot_drop(w, p, e->x, e->z, goods_make(ITEM_GLIM, big ? 4 : 2), 0);
+    else if (letter_find(w, p, p->hero.kills == 25u ? 1 : worth > 1 ? 0.04f : 0.012f, e)) { }
     else if (rng01(&w->rng) < 0.10f) loot_drop(w, p, e->x, e->z, goods_make(rng01(&w->rng) < 0.4f ? ITEM_TONIC : ITEM_TRINKET, 1), 0);
 }
 
@@ -548,6 +552,7 @@ static void hero_use(World *w, Player *p, Entity *e, U32 slot)
         event_near(w, e, EV_BLAST, 232, 0, e->id, wire_point(e->x, e->z), 300);
         hero_place(w, p, 0, PLACES[p->hero.home].x + 3, PLACES[p->hero.home].z + (PLACES[p->hero.home].kind == PLACE_TOWN ? 22.0f : 14.0f));
         break;
+    case ITEM_LETTER: if (!letter_dig(w, p, e, *it)) return; break;
     default: return;
     }
     if (--it->count == 0) *it = none;
@@ -578,7 +583,8 @@ static void hero_interact(World *w, Player *p, Entity *e, U32 id)
     {
         F32 luck = o->power > 0 ? o->power : 2.0f;
         U32 level = o->level ? o->level : p->hero.level, k, count = o->power > 2.5f ? 2u : 1u;
-        if (o->type >= CHEST_LAMP) { if (!curio_use(w, p, e, o)) return; }
+        if (o->type == CHEST_BURIED) { if (!letter_chest(w, p, e, o)) return; }
+        else if (o->type >= CHEST_LAMP) { if (!curio_use(w, p, e, o)) return; }
         else if (o->space)
         {   /* in descents a chest has something for everyone who stands by */
             Entity *near[16];
@@ -597,11 +603,12 @@ static void hero_interact(World *w, Player *p, Entity *e, U32 id)
             loot_drop(w, p, o->x, o->z + 1, item_make(w, slot_wanted(w, p), level, maxu(RARE_FINE, rarity_roll(w, luck))), 0);
             loot_drop(w, p, o->x, o->z + 1, goods_make(0, 0), 5u + level * 6u);
             if (rng01(&w->rng) < 0.6f) loot_drop(w, p, o->x, o->z + 1, goods_make(ITEM_TONIC, 2), 0);
+            letter_find(w, p, 0.1f, o);
             if (o->spawn) { w->spawns[o->spawn - 1u].wait = 240; w->spawns[o->spawn - 1u].entity = 0; }
         }
         o->alive = 0; o->time = o->type >= CHEST_LAMP ? 1e6f : 6;
         entity_act(e, ACTION_BOW);
-        event_near(w, o, EV_TAKE, o->type >= CHEST_LAMP ? 98u + o->type : 100, 0, o->id, 0, 0);
+        event_near(w, o, EV_TAKE, o->type >= CHEST_LAMP ? 97u + o->type : 100, 0, o->id, 0, 0);
     }
     else if (o->kind == KIND_STAIR) descend_leave(w, p, e);
     else if (o->kind == KIND_PERSON)
@@ -685,7 +692,7 @@ static void hero_act(World *w, Player *p, const WireAction *a)
     {
         const GoodsInfo *g = goods_find(a->a);
         U32 count = clampf((F32)a->b, 1, 20);
-        if (!g || a->a >= ITEM_BLOOM || !hero_near_person(w, e, NF_SHOP)) break;
+        if (!g || a->a >= ITEM_LETTER || !hero_near_person(w, e, NF_SHOP)) break;
         if (p->hero.gold < g->price * count) { note(p, NOTE_NO_GOLD, 0); break; }
         if (!bag_add(p, goods_make(a->a, count))) { note(p, NOTE_BAG_FULL, 0); break; }
         p->hero.gold -= g->price * count; p->dirty = 1;

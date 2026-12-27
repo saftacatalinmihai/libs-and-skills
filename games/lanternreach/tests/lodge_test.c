@@ -83,7 +83,7 @@ int main(void)
       for (i = 0; i < 200; i++) { m->health = m->health_max = 1e7f; e->health = e->health_max; full += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); e->health = e->health_max * 0.4f; half += harm(&w, e, m, 100, 255, HF_NO_PROC, 0); } EXPECT(half > full * 1.3f && half < full * 1.4f);
       entity_free(&w, m); p[1].hero.class_id = was; p[1].hero.talents[3] = 0; e->health = e->health_max; e->combat = 0; hero_stats(&w, &p[1]); }
     /* curios: over many descents each kind turns up; a lamp gives a spark and trouble, a well takes gold, a bell mends */
-    { Entity *e = entity_at(&w, p[1].entity); const PersonInfo *who = NULL; U32 i, k, seen[6] = { 0 };
+    { Entity *e = entity_at(&w, p[1].entity); const PersonInfo *who = NULL; U32 i, k, seen[7] = { 0 };
       for (i = 0; i < PERSON_COUNT; i++) if (PEOPLE[i].flags & NF_DESCENT) { who = &PEOPLE[i]; break; }
       p[1].hero.level = 20; hero_stats(&w, &p[1]);
       for (k = 0; k < 24; k++)
@@ -91,7 +91,7 @@ int main(void)
           e->combat = 0; e->alive = 1; e->health = e->health_max; hero_place(&w, &p[1], 0, PLACES[who->place].x + who->dx + 2, PLACES[who->place].z + who->dz + 2); ticks(1); act(1, ACT_DESCEND, k % 4u, 1); EXPECT(e->space);
           for (i = 0; i < w.live_count; i++)
           {
-              Entity *o = &w.entities[w.live[i]]; if (!o->id || o->space != e->space || o->kind != KIND_CHEST) continue; EXPECT(o->type < 6u); seen[o->type]++; if (o->type < CHEST_LAMP) continue;
+              Entity *o = &w.entities[w.live[i]]; if (!o->id || o->space != e->space || o->kind != KIND_CHEST) continue; EXPECT(o->type < 7u); seen[o->type]++; if (o->type < CHEST_LAMP) continue;
               hero_place(&w, &p[1], e->space, o->x + 1.5f, o->z); ticks(1); e->health = e->health_max * 0.5f; p[1].hero.gold = 0; p[1].tonic_wait = 50;
               { U32 had = p[1].spark_waiting; act(1, ACT_INTERACT, 0, o->id);
                 if (o->type == CHEST_LAMP) EXPECT(!o->alive && p[1].spark_waiting == had + 1u && e->health < e->health_max * 0.3f);
@@ -101,7 +101,7 @@ int main(void)
           }
           act(1, ACT_EXIT, 0, 0); ticks(45); EXPECT(!e->space);
       }
-      printf("side rooms: %u chests, %u lamps, %u wells, %u bells\n", seen[1], seen[3], seen[4], seen[5]); EXPECT(seen[1] && seen[3] && seen[4] && seen[5]); }
+      printf("side rooms: %u chests, %u lamps, %u wells, %u bells\n", seen[1], seen[4], seen[5], seen[6]); EXPECT(seen[1] && seen[4] && seen[5] && seen[6]); }
     /* showers come and go by themselves, stop for the fog, and hurry the fish */
     { U32 i, wet = 0, turns = 0; U8 was = w.raining; F32 dry = 0, soon = 0; U8 tide = w.tide; w.tide = TIDE_CALM;
       for (i = 0; i < 30u * 60u * 60u; i++) { rain_tick(&w); EXPECT(w.rain >= 0 && w.rain <= 1); wet += w.rain > 0.5f; turns += was != w.raining; was = w.raining; }
@@ -147,6 +147,23 @@ int main(void)
       act(2, ACT_EXIT, 0, 0); EXPECT(!e[2]->space && !p[2].party && fabsf(e[2]->x - bx) < 1 && party_count(t) == 3);
       act(1, ACT_EXIT, 0, 0); EXPECT(!p[1].party); act(0, ACT_EXIT, 0, 0); EXPECT(!p[0].party && !e[0]->space); ticks(60);
       act(3, ACT_SEEK, DESCENT_CHOIR + 1u, 1); ticks(120); EXPECT(e[3]->space && party_count(party_of(&w, &p[3])) == 4); act(3, ACT_EXIT, 0, 0); ticks(60); }
+    /* keepers' letters: every seed leads to dry open ground in its land; digging only there; the chest waits for its guards and shares with the company */
+    { Entity *e = entity_at(&w, p[0].entity), *b = entity_at(&w, p[1].entity), *o = NULL, *g[16]; U32 k, n, slot; Item it; F32 x, z, cx, cz;
+      for (k = 0; k < 2000u; k++) { memset(&it, 0, sizeof it); it.kind = ITEM_LETTER; it.count = 1; it.level = (U8)(k % ZONE_COUNT); it.rarity = (U8)(k % 3u); it.seed = (U16)(k * 31u); letter_spot(&w.island, it, &x, &z, &cx, &cz);
+        EXPECT(island_zone(x, z) == it.level && island_height(&w.island, x, z) > WATER_Y && distance(x, z, cx, cz) < LETTER_CIRCLE - 6); }
+      memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); memset(p[1].hero.bag, 0, sizeof p[1].hero.bag); p[0].hero.level = 10; hero_stats(&w, &p[0]);
+      act(0, ACT_LEAVE, 0, 0); act(1, ACT_LEAVE, 0, 0); hero_place(&w, &p[1], 0, 400, 1150); hero_place(&w, &p[0], 0, 402, 1150); ticks(1); act(0, ACT_INVITE, 0, b->id); act(1, ACT_ACCEPT, 0, 0); EXPECT(same_party(&w, e->id, b->id));
+      it = letter_make(&w, &p[0], LETTER_LAST); EXPECT(ZONES[it.level].level_lo <= 10 && bag_add(&p[0], it) && bag_add(&p[0], letter_make(&w, &p[0], 0))); EXPECT(bag_count(&p[0], ITEM_LETTER) == 2 && p[0].hero.bag[0].count == 1);      /* two letters are two letters */
+      EXPECT(!letter_find(&w, &p[0], 1, NULL)); slot = 0; act(0, ACT_USE, slot, 0); EXPECT(p[0].hero.bag[0].kind == ITEM_LETTER);
+      letter_spot(&w.island, it, &x, &z, &cx, &cz); hero_place(&w, &p[0], 0, x + 1, z); hero_place(&w, &p[1], 0, x + 3, z); hero_place(&w, &p[3], 0, x + 2, z); e->combat = 0; ticks(1); e->combat = 0; act(0, ACT_USE, slot, 0); EXPECT(!p[0].hero.bag[0].kind); ticks(1);
+      n = world_near(&w, 0, x, z, 2, KIND_BIT(KIND_CHEST), g, 16); EXPECT(n == 1); o = g[0]; EXPECT(o->type == CHEST_BURIED); n = letter_guards(&w, o, g, 16); EXPECT(n == 5);
+      act(0, ACT_INTERACT, 0, o->id); EXPECT(o->alive); for (k = 0; k < n; k++) mob_die(&w, g[k], e);
+      act(3, ACT_INTERACT, 0, o->id); EXPECT(o->alive); act(1, ACT_INTERACT, 0, o->id); EXPECT(!o->alive);        /* a stranger may not, a friend may */
+      { U32 mine, theirs; ticks(1);
+        for (k = mine = theirs = 0; k < w.live_count; k++) { Entity *l = &w.entities[w.live[k]]; if (l->id && l->kind == KIND_LOOT && item_is_gear(l->item) && l->item.rarity >= RARE_RADIANT) { mine += l->owner == e->id; theirs += l->owner == b->id; } } EXPECT(mine >= 1 && theirs >= 1); }
+      /* one that nobody opens sinks again, guards and all */
+      it = p[0].hero.bag[1]; letter_spot(&w.island, it, &x, &z, &cx, &cz); hero_place(&w, &p[0], 0, x, z); ticks(1); e->combat = 0; act(0, ACT_USE, 1, 0); ticks(1); n = world_near(&w, 0, x, z, 2, KIND_BIT(KIND_CHEST), g, 16); EXPECT(n == 1); o = g[0]; k = o->id; EXPECT(letter_guards(&w, o, g, 16) == 2);
+      hero_place(&w, &p[0], 0, 400, 1150); o->time = 0.01f; { U32 m0 = g[0]->id, m1 = g[1]->id; ticks(2); EXPECT(!entity_at(&w, k) && !entity_at(&w, m0) && !entity_at(&w, m1)); } }
     printf("lodge: all fine\n");
     return 0;
 }

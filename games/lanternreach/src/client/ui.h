@@ -117,7 +117,7 @@ typedef struct { signed char op, x, y, a, b, turn, tone; } Stroke;  /* hundredth
 typedef struct { U8 back[3], front[3]; Stroke s[6]; } IconInfo;
 #define ICON_AURA   ABILITY_COUNT
 #define ICON_GOODS  (ICON_AURA + AURA_COUNT)
-#define ICON_MISC   (ICON_GOODS + 9u + FISH_COUNT)
+#define ICON_MISC   (ICON_GOODS + 10u + FISH_COUNT)
 enum { MISC_BAG, MISC_HERO, MISC_MAP, MISC_QUEST, MISC_TALENT, MISC_DEED, MISC_MENU, MISC_STAG, MISC_FIST, MISC_ROLL, MISC_JUMP, MISC_CHAT, MISC_COUNT };
 #define ICON_SPARK  (ICON_MISC + MISC_COUNT)
 #define ICON_COUNT  (ICON_SPARK + SPARK_COUNT)
@@ -185,6 +185,8 @@ static const IconInfo ICONS[ICON_COUNT] = {
     { { 60, 48, 66 }, { 255, 210, 130 }, { { I_SHIELD, -14, 0, 36, 66, 48, 1 }, { I_FANG, 62, 0, 40, 34, 48, 1 }, { I_FANG, -8, -44, 26, 24, 0, 0 }, { I_DISC, -48, -8, 9, 0, 0, 3 }, { I_STAR, 44, -56, 26, 0, 0, 3 } } },
     /* a supper for everybody */
     { { 84, 44, 32 }, { 226, 150, 84 }, { { I_DISC, 0, 18, 58, 0, 0, 1 }, { I_BOX, 0, -14, 70, 9, 0, 0 }, { I_LINE, -26, -58, 24, 6, 16, 3 }, { I_LINE, 0, -66, 24, 6, 16, 3 }, { I_LINE, 26, -58, 24, 6, 16, 3 }, { I_STAR, 0, 24, 30, 0, 0, 0 } } },
+    /* a keeper's letter */
+    { { 70, 48, 40 }, { 244, 226, 184 }, { { I_BOX, 0, 0, 72, 50, 0, 1 }, { I_LINE, -34, -22, 44, 5, 20, 2 }, { I_LINE, 34, -22, 44, 5, 12, 2 }, { I_DISC, 0, 8, 20, 0, 0, 2 }, { I_DISC, 0, 8, 14, 0, 0, 0 }, { I_FLAME, 0, 8, 8, 13, 0, 3 } } },
     /* buttons: bag, hero, map, quests, talents, deeds, menu, stag, fist, roll, jump, chat */
     { { 58, 44, 50 }, { 206, 150, 96 }, { { I_RING, 0, -38, 34, 8, 0, 0 }, { I_DISC, 0, 20, 60, 0, 0, 1 }, { I_BOX, 0, 8, 58, 8, 0, 2 }, { I_DISC, 0, 24, 11, 0, 0, 0 } } }, { { 50, 48, 64 }, { 220, 200, 170 }, { { I_DISC, 0, -30, 34, 0, 0, 1 }, { I_SHIELD, 0, 58, 66, 54, 32, 1 } } },
     { { 60, 54, 44 }, { 226, 206, 160 }, { { I_BOX, 0, 0, 68, 56, 0, 1 }, { I_LINE, -24, 0, 54, 4, 0, 2 }, { I_LINE, 24, 0, 54, 4, 0, 2 }, { I_CROSS, 40, -20, 15, 5, 8, 2 } } }, { { 60, 50, 40 }, { 236, 216, 170 }, { { I_BOX, 0, 0, 48, 70, 0, 1 }, { I_BOX, 0, -30, 32, 5, 0, 2 }, { I_BOX, 0, -4, 32, 5, 0, 2 }, { I_BOX, -10, 22, 22, 5, 0, 2 } } },

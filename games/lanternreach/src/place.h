@@ -135,6 +135,38 @@ static U32 island_zone(F32 x, F32 z)
     return best;
 }
 
+/* Open, dry, not too steep, off the road and out of everybody's way. */
+static int island_spot_ok(const Island *is, F32 x, F32 z, F32 clear)
+{
+    U32 i, at;
+    if (x < 40 || z < 40 || x > ISLAND_SIZE - 40 || z > ISLAND_SIZE - 40) return 0;
+    if (island_height(is, x, z) < 0.6f) return 0;
+    at = (U32)(z / GRID_STEP) * GRID_N + (U32)(x / GRID_STEP);
+    if (is->road[at] > 60u && clear > 0) return 0;
+    if (fabsf(island_height(is, x + 1.5f, z) - island_height(is, x - 1.5f, z)) > 3.2f) return 0;
+    for (i = 0; i < PLACE_COUNT; i++)
+        if ((PLACES[i].kind == PLACE_TOWN || PLACES[i].kind == PLACE_CAMP || PLACES[i].kind == PLACE_DESCENT || PLACES[i].kind == PLACE_TOWER || PLACES[i].kind == PLACE_BEACON) &&
+            dist2(x, z, PLACES[i].x, PLACES[i].z) < (PLACES[i].radius + clear) * (PLACES[i].radius + clear)) return 0;
+    return 1;
+}
+
+/* Where a keeper's letter leads. The letter is all there is to know: level holds the land, rarity how many
+   letters led to this one, seed the rest. The circle is what its reader is shown; the spot lies inside. */
+#define LETTER_CIRCLE 45.0f
+#define LETTER_REACH  4.5f
+static void letter_spot(const Island *is, Item it, F32 *x, F32 *z, F32 *circle_x, F32 *circle_z)
+{
+    U32 state = hash2(it.seed, 0x6c657474u + it.level * 7u + it.rarity), zone = it.level % ZONE_COUNT, i; F32 a, r;
+    for (i = 0; i < 400u; i++)
+    {
+        *x = ZONES[zone].x + rng_range(&state, -290, 290); *z = ZONES[zone].z + rng_range(&state, -290, 290);
+        if (island_spot_ok(is, *x, *z, 8) && island_zone(*x, *z) == zone) break;
+    }
+    if (i == 400u) { *x = ZONES[zone].x; *z = ZONES[zone].z; }
+    a = rng_range(&state, -PI_F, PI_F); r = rng_range(&state, 12, LETTER_CIRCLE - 8);
+    *circle_x = *x + turn_sin(a) * r; *circle_z = *z + turn_cos(a) * r;
+}
+
 /* Where a line would land for somebody who stands at the shore and looks at the water: 0 when there is none. Client and server ask alike. */
 static int fish_spot(const Island *is, F32 x, F32 z, F32 face, F32 *out_x, F32 *out_z)
 {

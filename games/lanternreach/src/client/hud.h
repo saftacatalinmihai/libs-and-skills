@@ -223,6 +223,7 @@ static void hud_map(App *a)
     for (i = 0; i < ACTOR_MAX; i++) { Actor *q = &a->actors[i]; if (!q->id || q->id == f->self) continue; { SPOT(q->x, q->z); if (out) continue; if (quest_wants(f, q)) { disc(u, qx, qy, 4, INK); disc(u, qx, qy, 2.9f, rgba(255, 210, 90, 1)); } else if (q->t.kind == KIND_MOB && !(q->state & ES_DEAD)) { if (q->t.flags & TF_HOSTILE || q->state & ES_FIGHT) disc(u, qx, qy, q->t.flags & (TF_BOSS | TF_WORLD) ? 4.5f : 2, rgba(240, 80, 66, 1)); } else if (q->t.kind == KIND_PLAYER) { if (!(q->state & ES_DEAD)) disc(u, qx, qy, 2.5f, q->t.flags & TF_HOSTILE ? rgba(240, 80, 66, 1) : rgba(130, 200, 255, 1)); } else if (q->t.kind == KIND_CHEST && !(q->t.flags & TF_USED)) disc(u, qx, qy, 3, rgba(255, 210, 90, 1)); else if (q->t.kind == KIND_NODE) disc(u, qx, qy, 2, q->t.type == NODE_BLOOM ? rgba(255, 140, 120, 1) : rgba(150, 230, 250, 1)); else if (q->t.kind == KIND_STAIR) disc(u, qx, qy, 4, EMBER); } }
     if (!a->space) { for (i = 0; i < PERSON_COUNT; i++) { U32 m = person_mark(f, i); F32 wx, wz; if (!m) continue; person_place(i, &wx, &wz); { SPOT(wx, wz); if (!out) quest_glyph(u, qx, qy, 0.62f, m); } }
         for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id) { F32 wx, wz; if (quest_spot(a, f->quests[i].id - 1u, &wx, &wz)) { SPOT(wx, wz); ring(u, qx, qy, 3.5f, 5.5f, 0, 360, f->quests[i].state & QS_READY ? rgba(255, 214, 90, 1) : rgba(255, 240, 200, 1)); } } }
+    if (a->letter_slot && !a->space) { SPOT(a->circle_x, a->circle_z); F32 k = out ? 4 : LETTER_CIRCLE / reach * r; ring(u, qx, qy, k - 1.8f, k, 0, 360, rgba(250, 226, 160, 0.9f)); }
     #undef SPOT
     map_arrow(u, cx, cy, a->face, 8, INK); map_arrow(u, cx, cy, a->face, 6, rgba(255, 240, 210, 1)); text_mid(u, FONT_SMALL, cx, cy - r - 1, EMBER, "N");
     if (inside(u, cx - r, cy - r, 2 * r, 2 * r)) { u->taken = 1; if (u->pressed) panel_toggle(a, PANEL_MAP); }
@@ -256,6 +257,13 @@ static void hud_map(App *a)
         if (best < 1e8f && best > 9) { F32 rel = angle_wrap(atan2f(wx - a->px, wz - a->pz) - a->cam_yaw), dx = -sinf(rel), dy = -cosf(rel), ax = edge - 176, ay = y + 14; Vector2 p = { (ax + dx * 9) * u->scale, (ay + dy * 9) * u->scale }, l = { (ax - dx * 6 - dy * 6) * u->scale, (ay - dy * 6 + dx * 6) * u->scale }, e = { (ax - dx * 6 + dy * 6) * u->scale, (ay - dy * 6 - dx * 6) * u->scale }; box_round(u, edge - 194, y - 3, 186, 38, 7, rgba(24, 19, 32, 0.66f)); DrawTriangle(p, l, e, EMBER); DrawTriangle(p, e, l, EMBER); text_shadow(u, FONT_BOLD, ax + 20, y, PAPER, PEOPLE[who].name); text_shadow(u, FONT_SMALL, ax + 20, y + 17, rgba(222, 211, 197, 1), TextFormat("has work for you, %d m", (int)best)); if (a->trip == TRIP_PERSON && a->trip_what == who) box_line(u, edge - 194, y - 3, 186, 38, 7, 1.4f, EMBER); if (inside(u, edge - 194, y - 3, 186, 38)) { u->taken = 1; if (u->pressed) trip_begin(a, TRIP_PERSON, who, 0, 0); } }
         if (best < 1e8f && best > 9) y += 46;
     }
+    if (a->letter_slot)
+    {   /* a letter to follow */
+        F32 w = 200, x = edge - w - 14, h, d = letter_far(a); const char *t = letter_feel(d); int over; if (!t) t = letter_text(a->island, a->letter); h = 19 + text_wrap(u, FONT_SMALL, 0, 0, w - 34, rgba(0, 0, 0, 0), t); over = inside(u, x - 6, y - 2, w + 8, h + 4);
+        box_round(u, x - 6, y - 3, w + 12, h + 6, 7, rgba(24, 19, 32, over ? 0.92f : 0.66f)); text_shadow(u, FONT_BOLD, x + 28, y, rgba(244, 226, 184, 1), a->letter.rarity >= 2u ? "The last letter" : a->letter.rarity ? "Another letter" : "A keeper's letter"); text_wrap(u, FONT_SMALL, x + 28, y + 17, w - 34, d < 70 ? EMBER : rgba(222, 211, 197, 1), t);
+        spot_arrow(a, a->circle_x, a->circle_z, x, y, 0);
+        if (over) { u->taken = 1; if (!a->touch) tip_set(u, x - 150, y + h, "A keeper's letter", NULL, "Something is buried in the circle on your map. Look for a glint on the ground, and be ready when you dig. Click to walk there"); if (u->pressed) trip_begin(a, TRIP_POINT, 0, a->circle_x, a->circle_z); } y += h + 9; shown++;
+    }
     if (f->level >= 3u) for (i = 0; i < BOUNTY_SLOTS && shown < (a->touch ? 1u : 3u); i++) if (f->bounties[i].need)
     {   /* names from the board fill what is empty */
         const Bounty *b = &f->bounties[i]; F32 wx, wz, w = 200, x = edge - w - 14, h = 34; int over = inside(u, x - 6, y - 2, w + 8, h + 4);
@@ -278,7 +286,13 @@ static void hud_middle(App *a)
     /* what was found */
     y = u->h - (a->touch ? 44 : 104); for (n = 0; n < (a->touch ? 2u : COUNT_OF(a->loot)); n++) { char name[48]; F32 t, al, x, w; Item it; i = (a->loot_next + COUNT_OF(a->loot) - 1u - n) % COUNT_OF(a->loot); it = a->loot[i].item; t = a->loot[i].age; if (!it.kind || t > 5) continue; al = clampf((5 - t) * 2, 0, 1); item_name(it, f->class_id, name, sizeof name); w = text_width(u, FONT_BOLD, name) + 50; if (item_is_gear(it) && item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR])) w = maxf(w, text_width(u, FONT_SMALL, "Better than what you wear") + 50); x = (a->touch ? u->w / 2 - w / 2 - 20 : u->w - w - 14) + 60 * (1 - smooth01(t * 5)); box_round(u, x, y, w, 36, 6, rgba(24, 19, 32, 0.8f * al)); if (al > 0.9f) item_draw(u, it, f->class_id, x + 4, y + 3, 30, 1); text_shadow(u, FONT_BOLD, x + 41, y + 1, rgb3(item_is_gear(it) ? RARITY_COLORS[it.rarity % RARE_COUNT] : C_PLAIN, al), name); text_shadow(u, FONT_SMALL, x + 41, y + 18, rgba(190, 180, 170, al), item_is_gear(it) ? (item_score(it) > item_score(f->worn[it.kind - ITEM_GEAR]) ? "Better than what you wear" : RARITY_NAMES[it.rarity % RARE_COUNT]) : it.count > 1 ? TextFormat("x%u", it.count) : ""); y -= 41; }
     /* what E does */
-    if (!a->near_id && (a->shore || f->fish_state) && !a->panel)
+    if (!a->near_id && letter_here(a) && !a->panel)
+    {
+        const char *t = "Dig here"; F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2, yy = u->h - (a->touch ? 118 : 172);
+        box_round(u, x, yy, w, 32, 8, rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, EMBER); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);
+        if (inside(u, x, yy, w, 32)) { u->taken = 1; if (u->pressed) play_dig(a); }
+    }
+    else if (!a->near_id && (a->shore || f->fish_state) && !a->panel)
     {
         int bite = f->fish_state == FISH_BITING; const char *t = bite ? "Pull!" : f->fish_state ? "Reel it in" : "Cast a line"; F32 w = text_width(u, FONT_LARGE, t) + 62, x = u->w / 2 - w / 2 + (bite ? 2 * sinf(a->time * 40) : 0), yy = u->h - (a->touch ? 118 : 172);
         box_round(u, x, yy, w, 32, 8, bite ? rgba(150, 60, 34, 0.95f) : rgba(24, 19, 32, 0.85f)); box_line(u, x, yy, w, 32, 8, 1.2f, bite ? EMBER : BRASS); box_round(u, x + 8, yy + 5, 24, 22, 5, rgba(238, 226, 204, 1)); text_at(u, FONT_BOLD, x + 15.5f, yy + 7, INK, a->pad ? "A" : "E"); text_shadow(u, FONT_LARGE, x + 42, yy + 5, PAPER, t);

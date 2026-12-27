@@ -19,7 +19,7 @@ static void item_tip(App *a, Item it, Item worn, F32 x, F32 y, const char *hint)
 {
     char name[48], t[512]; U32 n = 0, i; F32 s[STAT_COUNT], o[STAT_COUNT]; const GoodsInfo *g = goods_find(it.kind); U32 class_id = a->frame.class_id; if (!it.kind) return;
     item_name(it, class_id, name, sizeof name); t[0] = 0;
-    if (g) n += (U32)snprintf(t + n, sizeof t - n, "%s", g->text);
+    if (g) { n += (U32)snprintf(t + n, sizeof t - n, "%s", g->text); if (it.kind == ITEM_LETTER) n += (U32)snprintf(t + n, sizeof t - n, "\n\n\"%s\"", letter_text(a->island, it)); }
     else
     {
         item_stats(it, s); item_stats(worn, o); if (it.plus) { char q[48]; text_copy(q, sizeof q, name); snprintf(name, sizeof name, "%.42s +%u", q, it.plus); }
@@ -138,6 +138,7 @@ static void panel_map(App *a)
     for (i = 0; i < QUEST_SLOTS; i++) if (f->quests[i].id && !(f->quests[i].state & QS_READY)) { F32 wx, wz; if (quest_spot(a, f->quests[i].id - 1u, &wx, &wz)) { F32 r = 8 + sinf(a->time * 3); ring(u, mx + wx * k, my + wz * k, r - 2.2f, r, 0, 360, rgba(255, 236, 170, 1)); if (inside(u, mx + wx * k - 9, my + wz * k - 9, 18, 18)) tip_set(u, mx + wx * k, my + wz * k - 8, QUESTS[f->quests[i].id - 1u].name, NULL, QUESTS[f->quests[i].id - 1u].task); } }
     for (i = 0; i < ZONE_COUNT; i++) if (f->terrors[i].alive) { static const U8 WHO[ZONE_COUNT] = { MOB_OLD_BRISTLE, MOB_QUEEN_MOTH, MOB_CAPTAIN, MOB_SEXTON, MOB_KILN }; F32 px = mx + place_unwire(f->terrors[i].x) * k, pz = my + place_unwire(f->terrors[i].z) * k; disc(u, px, pz, 8, rgba(130, 20, 30, 0.95f)); disc(u, px - 2.6f, pz - 1, 1.6f, PAPER); disc(u, px + 2.6f, pz - 1, 1.6f, PAPER); box(u, px - 2.5f, pz + 2.5f, 5, 1.4f, PAPER); if (inside(u, px - 9, pz - 9, 18, 18)) tip_set(u, px, pz - 8, MOBS[WHO[i]].name, RARITY_COLORS[RARE_RADIANT], "A roaming terror. Bring friends, or a lot of patience. Everyone who helps is rewarded."); }
     for (i = 0; i < PARTY_MAX - 1u; i++) if (f->mates[i].id && f->mates[i].space_same) disc(u, mx + place_unwire(f->mates[i].x) * k, my + place_unwire(f->mates[i].z) * k, 3.5f, rgba(130, 200, 255, 1));
+    if (a->letter_slot) { F32 r = LETTER_CIRCLE * k, lx = mx + a->circle_x * k, ly = my + a->circle_z * k; disc(u, lx, ly, r, rgba(250, 226, 160, 0.25f)); ring(u, lx, ly, r - 1.8f, r, 0, 360, rgba(250, 226, 160, 1)); if (inside(u, lx - r, ly - r, r * 2, r * 2)) tip_set(u, lx, ly - r, "A keeper's letter", NULL, "Something is buried in this circle"); }
     if (inside(u, mx, my, s, s)) { u->taken = 1; if (u->pressed) { trip_begin(a, TRIP_POINT, 0, clampf((u->mx - mx) / k, 20, ISLAND_SIZE - 20), clampf((u->my - my) / k, 20, ISLAND_SIZE - 20)); panel_close(a); } }
     if (a->trip) { F32 wx, wz, near; if (trip_spot(a, &wx, &wz, &near)) { ring(u, mx + wx * k, my + wz * k, 3, 5, 0, 360, GOOD); ring(u, mx + wx * k, my + wz * k, 8, 9.5f, 0, 360, GOOD); } }
     map_arrow(u, mx + a->px * k, my + a->pz * k, a->face, 10, INK); map_arrow(u, mx + a->px * k, my + a->pz * k, a->face, 7.5f, WHITE);

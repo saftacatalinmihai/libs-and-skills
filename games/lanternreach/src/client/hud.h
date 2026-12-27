@@ -20,18 +20,19 @@ static int quest_wants(const WireFrame *f, const Actor *q)
     for (i = 0; i < BOUNTY_SLOTS; i++) { const Bounty *b = &f->bounties[i]; if (b->need && b->count < b->need && b->kind == (mob ? GOAL_KILL : GOAL_GATHER) && b->target == what) return 1; }
     return 0;
 }
-static int quest_spot(const App *a, U32 q, F32 *x, F32 *z)
+static int quest_spot(App *a, U32 q, F32 *x, F32 *z)
 {
-    const QuestInfo *i = &QUESTS[q]; const WireQuest *h = quest_held(&a->frame, q); U32 b; F32 near = 1e9f;
+    const QuestInfo *i = &QUESTS[q]; const WireQuest *h = quest_held(&a->frame, q); U32 b, kept = 0; F32 near = 1e9f;
     if (h && h->state & QS_READY) { person_place(i->taker, x, z); return 1; }
     switch (i->goal)
     {
     case GOAL_TALK: person_place(i->target, x, z); return 1; case GOAL_VISIT: *x = PLACES[i->target].x; *z = PLACES[i->target].z; return 1;
     case GOAL_DESCEND: b = i->target < DESCENT_COUNT ? DESCENTS[i->target].place : AT_FIRST_LANTERN; *x = PLACES[b].x; *z = PLACES[b].z; return 1;
     case GOAL_BEACON: for (b = 0; b < ZONE_COUNT; b++) { const PlaceInfo *p = &PLACES[BEACON_PLACE[b]]; F32 d = dist2(p->x, p->z, a->px, a->pz) + (F32)(ZONES[b].level_lo > a->frame.level ? 1e6 : 0); if (d < near) { near = d; *x = p->x; *z = p->z; } } return 1;
-    default:    /* the nearest one in sight, or else where they are known to live */
+    default:    /* the nearest one in sight, or else where they are known to live. The last one shown holds on, or the arrow would swing about */
         *x = QUARRY[q][0]; *z = QUARRY[q][1]; if (*x > 0) near = dist2(*x, *z, a->px, a->pz);
-        if (!a->space) for (b = 0; b < ACTOR_MAX; b++) { const Actor *k = &a->actors[b]; F32 d; if (!k->id || k->state & ES_DEAD || !(i->goal == GOAL_GATHER ? k->t.kind == KIND_NODE && (k->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE) == i->target : k->t.kind == KIND_MOB && k->t.type == i->target)) continue; d = dist2(k->x, k->z, a->px, a->pz); if (d < near) { near = d; *x = k->x; *z = k->z; } }
+        if (!a->space) for (b = 0; b < ACTOR_MAX; b++) { const Actor *k = &a->actors[b]; F32 d; if (!k->id || k->state & ES_DEAD || !(i->goal == GOAL_GATHER ? k->t.kind == KIND_NODE && (k->t.type == NODE_BLOOM ? ITEM_BLOOM : ITEM_ORE) == i->target : k->t.kind == KIND_MOB && k->t.type == i->target)) continue; d = dist2(k->x, k->z, a->px, a->pz); if (k->id == a->quarry[q]) d *= 0.45f; if (d < near) { near = d; kept = k->id; *x = k->x; *z = k->z; } }
+        a->quarry[q] = kept;
         return *x > 0;
     }
 }
@@ -267,8 +268,8 @@ static void hud_chat(App *a)
 static void hud_hint(App *a)
 {
     static const char *const WORDS[2][9] = {
-        { "Hold W to walk. A, S and D work too", "Drag with the mouse to look around. The wheel zooms", "Find Maret Voss, under the golden mark, and press E", "Follow the arrow at the right to the boars", "Click a boar, then hold 1. You walk up to it by yourself", "Red ground is about to hurt. Walk out of it, or roll with Shift", "2 spends the marks above your bar. Build with 1, finish with 2", "Better gear lands in your bag. Press B and click it", "" },
-        { "Drag the left side to walk", "Drag the right side to look around", "Find Maret Voss, under the golden mark, and tap Talk", "Follow the arrow at the right to the boars", "Tap a boar, then hold the big button", "Red ground is about to hurt. Walk out of it, or roll", "The second button spends the marks. Build, then finish", "Better gear lands in your bag. Tap the bag, then the item", "" } };
+        { "Hold W to walk. A, S and D work too", "Drag with the mouse to look around. The wheel zooms", "Find Maret Voss, under the golden mark, and press E", "Follow the arrow at the right to the boars", "Click a boar and press 1. You walk up and strike by yourself", "Red ground is about to hurt. Walk out of it, or roll with Shift", "2 spends the marks above your bar. Build with 1, finish with 2", "Better gear lands in your bag. Press B and click it", "" },
+        { "Drag the left side to walk", "Drag the right side to look around", "Find Maret Voss, under the golden mark, and tap Talk", "Follow the arrow at the right to the boars", "Tap a boar, then tap the big button", "Red ground is about to hurt. Walk out of it, or roll", "The second button spends the marks. Build, then finish", "Better gear lands in your bag. Tap the bag, then the item", "" } };
     Ui *u = &a->ui; const WireFrame *f = &a->frame; U32 i, h = a->hint, better = 0; const char *t; F32 w; int next = 0; Actor *tg = actor_find(a, a->target); if (h >= 8u || f->level > 4u) return;
     for (i = 0; i < BAG_MAX; i++) if (item_is_gear(f->bag[i]) && item_score(f->bag[i]) > item_score(f->worn[f->bag[i].kind - ITEM_GEAR])) better = 1;
     a->hint_time += a->dt;

@@ -246,7 +246,7 @@ static void play_cast(App *a, U32 slot, int fresh)
     if (!a->has_frame || !m || !f->health) return;
     if (f->level < q->level) { if (fresh) notice(a, NOTE_LEVEL, q->level); return; }
     wait = maxf(a->cooldown_shown[slot], q->flags & AF_NO_GCD ? 0 : a->wait_shown); if (a->act_wait > 0) wait = maxf(wait, a->act_wait); if (f->cast_left) wait = maxf(wait, (F32)f->cast_left / 100);
-    if (wait > 0.02f) { if (wait < 0.45f) { a->queued = slot + 1u; a->queued_time = 0.5f; } else if (fresh) notice(a, NOTE_NOT_READY, 0); return; }
+    if (wait > 0.02f) { if (wait < (a->auto_attack && slot && fresh ? 1.6f : 0.45f)) { a->queued = slot + 1u; a->queued_time = wait + 0.15f; } else if (fresh) notice(a, NOTE_NOT_READY, 0); return; }
     if (q->flags & AF_SPEND && !f->charges) { if (fresh) notice(a, NOTE_NO_CHARGE, 0); return; }
     if ((F32)f->resource / 10 < q->cost) { if (fresh) notice(a, NOTE_NO_RESOURCE, 0); return; }
     if (q->shape == SHAPE_FOE || q->shape == SHAPE_BOLT || q->shape == SHAPE_LEAP)
@@ -258,7 +258,7 @@ static void play_cast(App *a, U32 slot, int fresh)
             if (fresh) notice(a, NOTE_TOO_FAR, 0);
             return;
         }
-        a->face = atan2f(t->x - a->px, t->z - a->pz); a->turned = 0.6f;
+        a->face = atan2f(t->x - a->px, t->z - a->pz); a->turned = 0.6f; if (!slot && fresh) a->auto_attack = 1;     /* and on, until something else is wished */
     }
     else if (q->shape == SHAPE_CONE) { if (foe_is(t) && distance(a->px, a->pz, t->x, t->z) < q->range + 6) a->face = atan2f(t->x - a->px, t->z - a->pz); else a->face = a->touch ? a->face : a->cam_yaw; a->turned = 0.6f; }
     if (q->shape == SHAPE_GROUND && foe_is(t)) g = v3(t->x, t->y, t->z); else g = mouse_ground(a, &hit); if (q->shape == SHAPE_GROUND) { a->face = atan2f(g.x - a->px, g.z - a->pz); a->turned = 0.6f; }
@@ -354,6 +354,11 @@ static void play_step(App *a, double now)
     if (!typing && !a->touch) { if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) { fz += 1; a->auto_run = 0; } if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) { fz -= 1; a->auto_run = 0; } if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) fx += 1; if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) fx -= 1; if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && a->drag) fz = 1; }
     if (a->touch) { fx = a->stick_x; fz = a->stick_y; } if (a->auto_run) fz = 1; if (a->demo) { fx = a->demo_x; fz = a->demo_z; }
     a->moving = fx * fx + fz * fz > 0.04f;
+    if (a->auto_attack && foe_is(t))
+    {   /* striking goes over to another foe only if that one is in the fight already */
+        if (a->auto_attack == 1) { a->auto_attack = 2; a->struck = t->id; }
+        else if (a->struck != t->id) { a->struck = t->id; if (!(t->state & ES_FIGHT)) a->auto_attack = 0; }
+    }
     if (a->moving || !a->auto_attack) a->approach = 0;
     if (a->approach && foe_is(t) && !a->frame.cast_left && !(a->frame.self_state & ES_DEAD))
     {   /* chosen to strike what is out of reach: go there, until one's own feet say otherwise */
@@ -375,7 +380,7 @@ static void play_step(App *a, double now)
     if (a->moving) { yaw = a->cam_yaw - atan2f(fx, fz); a->walk_yaw = yaw; in.buttons |= MOVE_GO; if (a->turned <= 0) a->face += clampf(angle_wrap(yaw - a->face), -0.55f, 0.55f); in.move_yaw = angle_pack(yaw); }
     if (a->jump_held || (!typing && IsKeyDown(KEY_SPACE))) in.buttons |= MOVE_JUMP; a->jump_held = 0; if (a->roll_wish > 0) { in.buttons |= MOVE_ROLL; a->roll_wish--; }
     if (a->queued) { U32 q = a->queued - 1u; a->queued_time -= TICK_DT; if (a->queued_time <= 0) a->queued = 0; else if (a->act_wait <= 0) play_cast(a, q, 0); }
-    if (a->auto_attack) { if (!foe_is(t)) a->auto_attack = 0; else if (a->wait_shown <= 0.02f && a->act_wait <= 0 && !a->queued) { const AbilityInfo *q = &ABILITIES[a->frame.class_id * ABILITY_SLOTS]; if (distance(a->px, a->pz, t->x, t->z) < q->range + (F32)t->t.size * 0.07f + 0.6f && (F32)a->frame.resource / 10 >= q->cost + 1) play_cast(a, 0, 0); } }
+    if (a->auto_attack) { if (!foe_is(t)) a->auto_attack = 0; else if (a->wait_shown <= 0.02f && a->act_wait <= 0 && !a->queued) { const AbilityInfo *q = &ABILITIES[a->frame.class_id * ABILITY_SLOTS]; if (distance(a->px, a->pz, t->x, t->z) < q->range + (F32)t->t.size * 0.07f + 0.6f && (q->cost <= 0 || (F32)a->frame.resource / 10 >= q->cost + 20) && !(q->cast > 0 && a->moving)) play_cast(a, 0, 0); } }
     in.face = (U8)(angle_pack(a->face) >> 8);
     if (a->bot_plays && a->link.frame)
     {

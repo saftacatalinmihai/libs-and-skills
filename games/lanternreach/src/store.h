@@ -20,6 +20,7 @@ int store_rules(const char *path, Rules *rules);
 #define CHARACTER_MAX 6u
 typedef struct { U8 token[16]; char name[NAME_MAX_LR]; U8 class_id, level, look[4], reserved[2]; } Character;
 typedef struct { Character characters[CHARACTER_MAX]; F32 sound, music, turn, scale; U32 flags; char server[64]; } Settings;
+#define SET_STEADY 4u              /* Settings.flags: the view stays still when blows land; the two bits below it say how fine the pictures are */
 int store_settings_read(const char *path, Settings *s);
 int store_settings_write(const char *path, const Settings *s);
 #endif

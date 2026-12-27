@@ -516,7 +516,7 @@ static void play_camera(App *a, F32 dt)
     pitch = a->cam_pitch + a->cam_lift; dir = v3(-sinf(a->cam_yaw) * cosf(pitch), sinf(pitch), -cosf(a->cam_yaw) * cosf(pitch)); room = camera_room(a, at, dir, want); if (a->space) room = minf(room, 13);
     a->cam_now = room < a->cam_now ? mixf(a->cam_now, room, 1 - exp2f(-dt / 0.03f)) : mixf(a->cam_now, room, 1 - exp2f(-dt / 0.22f)); if (a->cam_now > room + 0.5f) a->cam_now = room + 0.5f;
     a->eye = v3(at.x + dir.x * a->cam_now, at.y + dir.y * a->cam_now, at.z + dir.z * a->cam_now); if (!a->space) a->eye.y = maxf(a->eye.y, maxf(island_height(a->island, a->eye.x, a->eye.z), 0) + 0.35f); else a->eye.y = maxf(a->eye.y, 0.3f);
-    a->shake = maxf(0, a->shake - dt * (0.6f + a->shake * 3)); k = a->shake * a->shake * 0.9f * a->tune.shake; a->eye.x += k * sinf(a->time * 61); a->eye.y += k * sinf(a->time * 73 + 1); at.x += k * 0.4f * sinf(a->time * 57 + 2); a->look_at = at;
+    a->shake = maxf(0, a->shake - dt * (0.6f + a->shake * 3)); k = a->settings.flags & SET_STEADY ? 0 : a->shake * a->shake * 0.9f * a->tune.shake; a->eye.x += k * sinf(a->time * 61); a->eye.y += k * sinf(a->time * 73 + 1); at.x += k * 0.4f * sinf(a->time * 57 + 2); a->look_at = at;
 }
 
 /* ---- drawing people and things ---- */

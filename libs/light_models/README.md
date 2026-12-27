@@ -18,7 +18,7 @@ each with a near and a far level (the one above has a third). A model takes abou
 ## Shrink
 
 ```sh
-pip install -r requirements.txt        # Python 3.12 or newer
+pip install -r requirements.txt        # Python 3.12 or newer; a Linux server also needs: apt-get install libgl1 libopengl0
 python3 light_models.py pack models.json models.pack
 ```
 

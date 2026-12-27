@@ -159,7 +159,8 @@ def seen(v, f):
 def lighter(v, f, count, border):
     if len(f) <= count: return v, f
     import pymeshlab
-    ms = pymeshlab.MeshSet(); ms.add_mesh(pymeshlab.Mesh(v, f))
+    ms = pymeshlab.MeshSet(); check(hasattr(ms, 'meshing_decimation_quadric_edge_collapse'), 'pymeshlab could not load its filters; on Linux without a desktop: sudo apt-get install libgl1 libopengl0')
+    ms.add_mesh(pymeshlab.Mesh(v, f))
     ms.meshing_decimation_quadric_edge_collapse(targetfacenum=max(4, int(count)), qualitythr=0.4, preserveboundary=border > 1, boundaryweight=border, preservenormal=True, planarquadric=True, planarweight=0.002, optimalplacement=True)
     ms.meshing_remove_unreferenced_vertices(); m = ms.current_mesh(); return m.vertex_matrix(), m.face_matrix()
 

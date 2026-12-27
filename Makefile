@@ -1,5 +1,6 @@
 # Single-command build & verification for libs-and-skills
 #   make test       - run strict C89, C++, Marshal, and ASan/UBSan fuzz tests
+#   make models-test - shrink models and compare (requires libs/light_models/requirements.txt)
 #   make skills-check - every library has a skill, and the skills name real functions and files
 #   make synth-demo - write a tour of tiny_synth.h to build/tiny_synth.wav
 #   make together   - build the one-port server example and its terminal client
@@ -14,6 +15,8 @@ BUILD   := build
 OBJ     := $(BUILD)/obj
 STREAM  := libs/marshal_stream
 UI      := libs/marshal_raylib_ui
+MODELS  := libs/light_models
+PYTHON  ?= python3
 SYNTH   := libs/tiny_synth
 VENDOR  := vendor/marshal
 
@@ -31,7 +34,7 @@ UI_HEADERS := $(UI)/marshal_hot_api.h $(UI)/marshal_raylib_ui.h $(VENDOR)/marsha
 
 SYNTH_HEADERS := $(SYNTH)/tiny_synth.h $(SYNTH)/examples/sounds.h
 
-.PHONY: all test skills-check synth-test synth-demo run-synth together together-web bench coverage ui-check ui hot run-ui clean
+.PHONY: all test skills-check models-read-test models-test models-viewer synth-test synth-demo run-synth together together-web bench coverage ui-check ui hot run-ui clean
 
 all: test
 
@@ -92,6 +95,29 @@ run-synth: $(BUILD)/synth_play
 $(BUILD)/synth_play: $(SYNTH)/examples/play_raylib.c $(SYNTH_HEADERS) | $(BUILD)
 	$(CC) -std=c99 -O2 -g -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) $< -o $@ $(RAYLIB_LIBS) -lm
 
+# 9. Light models: strict C89 and C++ reader, run on a small pack and 6,000 damaged ones
+$(BUILD)/models_c89_test: $(MODELS)/tests/light_models_test.c $(MODELS)/light_models.h | $(BUILD)
+	$(CC) $(STRICT_C89) -I$(MODELS) $< -o $@
+
+$(BUILD)/models_cpp_test: $(MODELS)/tests/light_models_test.c $(MODELS)/light_models.h | $(BUILD)
+	$(CXX) $(STRICT_CXX) -I$(MODELS) -x c++ $< -o $@
+
+models-test: $(BUILD)/models_c89_test
+	$(PYTHON) $(MODELS)/tests/light_models_test.py ./$(BUILD)/models_c89_test
+
+models-viewer: $(BUILD)/light_models_viewer
+
+$(BUILD)/light_models_viewer: $(MODELS)/examples/viewer.c $(MODELS)/light_models.h | $(BUILD)
+	$(CC) -std=c99 -g -O1 -Wall -Wextra -Werror -I$(MODELS) $(patsubst -I%,-isystem %,$(RAYLIB_CFLAGS)) $< -o $@ $(RAYLIB_LIBS) -ldl -lm
+
+models-read-test: $(BUILD)/models_c89_test $(BUILD)/models_cpp_test $(BUILD)/load_model
+	./$(BUILD)/models_c89_test $(MODELS)/tests/small.pack
+	./$(BUILD)/models_cpp_test $(MODELS)/tests/small.pack
+	./$(BUILD)/load_model $(MODELS)/tests/small.pack figure
+
+$(BUILD)/load_model: skills/light-models/examples/load_model.c $(MODELS)/light_models.h | $(BUILD)
+	$(CC) $(STRICT_C89) -I$(MODELS) $< -o $@
+
 # 8. The examples inside the skills, built the way each skill says
 $(BUILD)/skill_minimal_wav: skills/tiny-synth/examples/minimal_wav.c $(SYNTH)/tiny_synth.h | $(BUILD)
 	$(CC) $(STRICT_C89) -I$(SYNTH) $< -o $@ -lm
@@ -101,7 +127,7 @@ $(BUILD)/skill_minimal_save: skills/marshal-save/examples/minimal_save.c $(STREA
 skills-check:
 	sh tools/check-skills.sh
 
-test: skills-check synth-test $(BUILD)/skill_minimal_wav $(BUILD)/skill_minimal_save $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test $(BUILD)/save_test $(BUILD)/server_c89_test $(BUILD)/server_cpp_test
+test: skills-check synth-test models-read-test $(BUILD)/skill_minimal_wav $(BUILD)/skill_minimal_save $(BUILD)/minimal_multiplayer $(BUILD)/stream_c89_test $(BUILD)/stream_cpp_test $(BUILD)/stream_marshal_test $(BUILD)/save_test $(BUILD)/server_c89_test $(BUILD)/server_cpp_test
 	./$(BUILD)/skill_minimal_wav $(BUILD)/minimal.wav
 	./$(BUILD)/skill_minimal_save $(BUILD)
 	./$(BUILD)/minimal_multiplayer

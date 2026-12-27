@@ -28,6 +28,7 @@ ln -s "$PWD"/libs-and-skills/skills/* ~/.claude/skills/
 | [libs/marshal_stream/marshal_server.h](libs/marshal_stream/marshal_server.h) and [marshal_client.h](libs/marshal_stream/marshal_client.h) | One port that serves the web page, browser players (WebSocket) and desktop players (UDP), and the matching client for both. | `marshal_stream.h`, Linux for the server |
 | [libs/marshal_stream/marshal_save.h](libs/marshal_stream/marshal_save.h) | Save files that survive crashes, damage and new versions of your structs. Usable without the networking. | Marshal, POSIX files |
 | [libs/marshal_raylib_ui/marshal_raylib_ui.h](libs/marshal_raylib_ui/marshal_raylib_ui.h) | Seduce-inspired single-header radial UI for live Marshal reflection over raylib, with `dlopen` hot-reload support ([marshal_hot_api.h](libs/marshal_raylib_ui/marshal_hot_api.h) and host/app starters). | Marshal + raylib |
+| [libs/light_models](libs/light_models/README.md) | Turns heavy sculpted or AI-generated models (GLB) into light game models with levels of detail, baked pictures, colour masks and bones, all in one packed file. A Python tool makes the pack; the single-header C89/C++ reader [light_models.h](libs/light_models/light_models.h) opens it. | **libc only** for the reader (Python packages for the tool) |
 | [libs/tiny_synth/tiny_synth.h](libs/tiny_synth/tiny_synth.h) | Sound effects and music made from code, with no audio files: bells, plucks, noise, a small echoing room and a sample-exact music clock. Fills a buffer for any audio output. See its [README](libs/tiny_synth/README.md). | **libc only** |
 
 ### Agent skills (`skills/`)
@@ -35,6 +36,7 @@ ln -s "$PWD"/libs-and-skills/skills/* ~/.claude/skills/
 | Skill | Focus |
 | :--- | :--- |
 | [skills/handmade-style](skills/handmade-style/SKILL.md) | Simple, direct, data-oriented, performance-aware coding style (Handmade, Muratori, Fleury, Steenberg's Dependable C, DOD, Bret Victor, grug). Includes compile-tested C patterns and C++/Zig/Odin/Rust notes. |
+| [skills/light-models](skills/light-models/SKILL.md) | Light game models from heavy or AI-generated GLB files with `light_models.py` and `light_models.h`: choosing triangle counts, placing joints by looking at a ruler, colour masks, checking the result, and loading, drawing and posing it from C. |
 | [skills/marshal-raylib-ui](skills/marshal-raylib-ui/SKILL.md) | Live, hot-reloadable C apps and visualizers backed by Marshal schemas, Seduce-style radial controls, and Bret Victor direct manipulation. |
 | [skills/marshal-stream](skills/marshal-stream/SKILL.md) | Single-header C multiplayer with `marshal_stream.h`: pointer-free wire frames, pull-based transport-agnostic `MsSession`, `MsInputRing` prediction replay, `MsEdgeStamp` edge latching, Marshal config sync, and ASan/UBSan packet fuzzing. Covers `marshal_server.h` and `marshal_client.h` too. |
 | [skills/marshal-save](skills/marshal-save/SKILL.md) | Save files with `marshal_save.h`: field tables, defaults, changing a saved struct, and what to do with a damaged file. |
@@ -56,6 +58,7 @@ Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
 make skills-check # every library has a skill, and the skills name real functions and files
 make together   # the one-port server example with a terminal client
+make models-test # shrink models and compare them (pip install -r libs/light_models/requirements.txt)
 make coverage   # GCC and gcov, annotated output in build/coverage/
 make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
 make bench      # codec timings and estimated bandwidth with and without Zstd
@@ -86,6 +89,13 @@ libs-and-skills/
 │   │   ├── examples/together_{server.c,client.c}
 │   │   ├── README.md
 │   │   └── tests/{stream_test.c,server_test.c,save_test.c,stream_bench.c}
+│   ├── light_models/
+│   │   ├── light_models.py
+│   │   ├── light_models.h
+│   │   ├── requirements.txt
+│   │   ├── README.md
+│   │   ├── examples/viewer.c
+│   │   └── tests/{light_models_test.c,light_models_test.py}
 │   ├── marshal_raylib_ui/
 │   │   ├── marshal_raylib_ui.h
 │   │   ├── marshal_hot_api.h
@@ -98,6 +108,7 @@ libs-and-skills/
 │       └── tests/synth_test.c
 ├── skills/
 │   ├── handmade-style/
+│   ├── light-models/
 │   ├── marshal-raylib-ui/
 │   ├── marshal-stream/
 │   │   ├── SKILL.md

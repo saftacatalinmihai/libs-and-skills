@@ -55,8 +55,24 @@ jobs:
           RAYLIB_LIBS: build/raylib/src/libraylib.a -lGL -lX11 -lpthread -lrt
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
-          make -j2 ui-check ui
+          make -j2 ui-check ui models-viewer
           xvfb-run -a -s '-screen 0 1400x900x24' sh libs/marshal_raylib_ui/tests/reload.sh
+          xvfb-run -a -s '-screen 0 1400x900x24' build/light_models_viewer libs/light_models/tests/small.pack build/viewer.png figure
+          test -s build/viewer.png
+
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update && sudo apt-get install -y libgl1 libopengl0
+      - run: pip install -r libs/light_models/requirements.txt
+      - run: make models-test
 
   archi:
     runs-on: ubuntu-24.04

@@ -30,7 +30,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 | :--- | :--- |
 | W A S D, mouse drag, wheel | walk, look, zoom |
 | Space, Shift | jump, roll. A roll dodges everything for a moment |
-| 1 to 8, R, Q | abilities, start or stop striking, tonic. 1 walks up to a foe that is too far and goes on striking |
+| 1 to 8, R, Q | abilities, start or stop striking, tonic. 1 walks up to a foe that is too far and goes on striking; the other close blows walk the last few steps |
 | Tab or click, E, H | choose a foe, talk, gather or fish, ride |
 | G, or click an errand or a spot on the map | walk there by oneself; a fight or any step of one's own stops it |
 | B N L M P | bag, talents, quests, map, deeds and lodge |

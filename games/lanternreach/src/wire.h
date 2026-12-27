@@ -5,7 +5,7 @@
 #define LR_WIRE_H
 #include "place.h"
 
-#define LR_SCHEMA     0x4c52000eu
+#define LR_SCHEMA     0x4c52000fu
 #define LR_PORT       7777u
 #define PUBLISH_EVERY 2u            /* ticks: 15 updates a second */
 #define NAME_MAX_LR   16u
@@ -74,7 +74,7 @@ enum {
     NOTE_TIDE_SOON, NOTE_TIDE_NOW, NOTE_TIDE_HELD, NOTE_TIDE_LOST, NOTE_TIDE_OVER, NOTE_TERROR, NOTE_PARTY_FULL, NOTE_INVITED, NOTE_JOINED,
     NOTE_LEFT, NOTE_IN_FIGHT, NOTE_DESCENT_DONE, NOTE_DESCENT_LATE, NOTE_LEADER_ONLY, NOTE_LEARNED, NOTE_LAMP, NOTE_ZONE, NOTE_NO_GLIM,
     NOTE_SEALED, NOTE_NO_SIGHT, NOTE_DUEL, NOTE_DUEL_WON, NOTE_STRONGER, NOTE_FACING, NOTE_NO_STAG, NOTE_NEW_DEPTH,
-    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_SEEK, NOTE_SUPPER, NOTE_GLOW, NOTE_COUNT
+    NOTE_LODGE, NOTE_LODGE_LEVEL, NOTE_LODGE_NAME, NOTE_TRADE, NOTE_DAILY, NOTE_FISH, NOTE_WATCH, NOTE_WATCH_LAMP, NOTE_LAMPLING, NOTE_SEEK, NOTE_SUPPER, NOTE_GLOW, NOTE_REST, NOTE_COUNT
 };
 typedef struct { U8 kind, a; U16 flags; U32 source, target; S32 value; } WireEvent;
 CHECK_SIZE(wire_event_is_a_block, sizeof(WireEvent) == 16);
@@ -153,6 +153,7 @@ typedef struct {
     U16 fish_best[FISH_COUNT];      /* the heaviest of each kind, in 10 g */
     U32 lamplings, lampling; U8 lampling_tries[20];
     U32 afterglow; U8 glow[8];      /* steps taken after the last level, and where they went, by statistic */
+    U32 rested;                     /* experience from foes that will still count twice */
     /* the island */
     U16 day;                        /* 0..65535 is one day */
     U8  tide, tide_flags;
@@ -164,7 +165,7 @@ typedef struct {
     WireSaid said[SAID_RING];
     WireEvent events[EVENT_RING];
     /* who is near; a slot keeps its owner while they stay near */
-    U8 align_pad[5];
+    U8 align_pad[1];
     WireBody bodies[BODY_MAX];
     WireTraits traits[BODY_MAX];
 } WireFrame;

@@ -712,6 +712,8 @@ static inline void item_name(Item it, U32 class_id, char *out, U32 capacity)
 static inline U32 level_xp(U32 level) { return 80u + level * 62u + level * level * 14u; }
 /* After the last level the light goes on growing: each step is one point in one statistic, and each costs a little more. */
 #define GLOW_CAP 40u
+#define REST_MINUTES 720u               /* this long away is worth a level of double experience from foes, */
+#define REST_MOST 150u                  /* and no more than this many hundredths of one can wait */
 static const F32 GLOW_WORTH[STAT_COUNT] = { 0.005f, 0.01f, 0.002f, 0.002f, 0.002f, 0.001f };      /* a part of might and health; whole hundredths of the others */
 static inline U32 glow_xp(U32 steps) { return level_xp(LEVEL_MAX) / 20u * (20u + (steps < 80u ? steps : 80u)); }
 static inline U32 xp_wanted(U32 level, U32 afterglow) { return level < LEVEL_MAX ? level_xp(level) : glow_xp(afterglow); }

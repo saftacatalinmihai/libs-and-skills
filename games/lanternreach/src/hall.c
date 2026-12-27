@@ -179,7 +179,7 @@ void hall_tick(Hall *h, double now)
 {
     static WireFrame frame;
     U32 i;
-    if (h->world->tick % (10u * TICK_HZ) == 0) { time_t t = time(NULL); world_today(h->world, (U32)(t / 86400)); h->world->daily_minutes = (U16)((86400 - t % 86400) / 60); }
+    if (h->world->tick % (10u * TICK_HZ) == 0) { time_t t = time(NULL); h->world->minute = (U32)(t / 60); world_today(h->world, (U32)(t / 86400)); h->world->daily_minutes = (U16)((86400 - t % 86400) / 60); }
     world_tick(h->world);
     /* half of the guests hear from us in each tick, so the work is even */
     for (i = h->world->tick % PUBLISH_EVERY; i < h->guest_limit; i += PUBLISH_EVERY)

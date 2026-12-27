@@ -73,6 +73,9 @@ int main(void)
         EXPECT(p[0].hero.glow[STAT_MIGHT] == 1 && p[0].hero.glow[STAT_VIGOR] == all - 1u && e->might > might && e->health_max > life); act(0, ACT_GLOW, STAT_CRIT, 1); EXPECT(!p[0].hero.glow[STAT_CRIT]);
         EXPECT(hero_check(&p[0].hero) && p[0].hero.glow[STAT_MIGHT] == 1); p[0].hero.glow[STAT_WARD] = 200; EXPECT(hero_check(&p[0].hero) && !p[0].hero.glow[STAT_WARD]); }
       act(0, ACT_GLOW, 255, 0); EXPECT(!p[0].hero.glow[STAT_VIGOR] && e->might == might); p[0].hero.level = (U8)keep; p[0].hero.xp = xp; p[0].hero.afterglow = 0; hero_stats(&w, &p[0]); }
+    /* rest: half a day away is worth a level, never more than one and a half waits, and a clock that went back takes nothing */
+    { Hero h = p[2].hero; U32 level = xp_wanted(h.level, h.afterglow); h.rested = 0; w.minute = 1000000; h.seen = w.minute - REST_MINUTES / 2u; EXPECT(world_join(&w, 2, 77, &h)); EXPECT(p[2].hero.rested >= level / 2u - 2u && p[2].hero.rested <= level / 2u + 2u && p[2].hero.seen == w.minute);
+      h.seen = 5; EXPECT(world_join(&w, 2, 77, &h) && p[2].hero.rested == level / 100u * REST_MOST); h = p[2].hero; h.seen = w.minute + 500; EXPECT(world_join(&w, 2, 77, &h) && p[2].hero.rested == h.rested); w.minute = 0; }
     /* a supper: fish and flowers at a shop, and everybody near is fed, however far the cook is from the table afterwards */
     { U32 k, n = 0; Entity *e, *b; memset(p[0].hero.bag, 0, sizeof p[0].hero.bag); for (k = 0; k < PERSON_COUNT; k++) if (PEOPLE[k].flags & NF_SHOP) break;
       e = entity_at(&w, p[0].entity); b = entity_at(&w, p[1].entity); hero_place(&w, &p[0], 0, 292, 1196); EXPECT(bag_add(&p[0], goods_make(ITEM_FISH + 1u, 3)) && bag_add(&p[0], goods_make(ITEM_FISH, 2)) && bag_add(&p[0], goods_make(ITEM_BLOOM, 2)));

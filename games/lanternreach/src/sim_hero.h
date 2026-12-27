@@ -319,7 +319,7 @@ static void hero_reward_kill(World *w, Player *p, Entity *e, U32 sharers)
     if (info->flags & MF_WORLD) { lampling_try(w, p, LAMPLING_BRISTLE); lodge_light(w, p, 4); p->hero.terrors |= 1u << info->zone; deed_give(w, p, DEED_TERROR); if (p->hero.terrors == 31u) deed_give(w, p, DEED_ALL_TERRORS); }
     xp = (U32)((F32)mob_xp(e->level) * worth / (1.0f + 0.35f * (F32)(sharers - 1u)));
     if (p->hero.level > e->level + 4u) xp = xp * (U32)(p->hero.level - e->level > 10 ? 1 : 11 - (p->hero.level - e->level)) / 10u;
-    xp_give(w, p, xp);
+    { U32 twice = minu(xp, p->hero.rested); p->hero.rested -= twice; xp_give(w, p, xp + twice); }
     quest_advance(w, p, GOAL_KILL, e->type, 1);
     if (rng01(&w->rng) < 0.7f) quest_advance(w, p, GOAL_COLLECT, e->type, 1);
     bounty_advance(w, p, GOAL_KILL, e->type, 1);
@@ -867,7 +867,8 @@ static void hero_tick(World *w, U32 index)
     F32 rate;
     if (!e) return;
     s = space_of(w, e->space);
-    p->hero.seconds += w->tick % TICK_HZ == 0;
+    p->hero.seconds += w->tick % TICK_HZ == 0; if (w->minute) p->hero.seen = w->minute;
+    p->visit += TICK_DT; if (p->slept >= 5u && p->visit > 2.5f) { note(p, NOTE_REST, (S32)p->slept); p->slept = 0; }
     p->wait_all = maxf(0, p->wait_all - TICK_DT); p->tonic_wait = maxf(0, p->tonic_wait - TICK_DT); p->stubborn_wait = maxf(0, p->stubborn_wait - TICK_DT);
     p->say_wait = maxf(0, p->say_wait - TICK_DT);
     trade_tick(w, p, e); fish_tick(w, p, e);

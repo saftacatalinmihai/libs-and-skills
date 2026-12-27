@@ -55,6 +55,7 @@ plain file server, on phones too, and keeps heroes in the browser.
 - **After level 20**: the afterglow (experience goes on becoming small steps you place where you like), deeper descents, gear to strengthen and reforge, kindled items with powers of their
   own, 32 deeds with titles, lodges (guilds) that grow, and the dark of the day: one descent a
   day that is the same for everybody.
+- **Coming back**: time away rests a hero, and a rested one learns twice as much from foes for a while.
 - **People**: companies of four, trade, duels, lodges, emotes, chat.
 
 ## Run a world

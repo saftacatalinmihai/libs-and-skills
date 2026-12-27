@@ -33,6 +33,12 @@ U32 world_join(World *w, U32 index, U32 connection, const Hero *hero)
     if (!e) return 0;
     e->player = index + 1u; p->entity = e->id;
     motion_init(&p->motion, x, maxf(e->y, WATER_Y - 1.1f), z);
+    if (w->minute && p->hero.seen && w->minute > p->hero.seen)
+    {   /* time away rests a hero */
+        U32 level = xp_wanted(p->hero.level, p->hero.afterglow), away = minu(w->minute - p->hero.seen, REST_MINUTES * 2u), most = level / 100u * REST_MOST, had = p->hero.rested;
+        p->hero.rested = maxu(had, minu(most, had + (U32)((F32)level * (F32)away / REST_MINUTES))); p->slept = (p->hero.rested - had) * 100u / maxu(1, level);
+    }
+    if (w->minute) p->hero.seen = w->minute;
     hero_stats(w, p); e->health = e->health_max;
     p->resource = hero->class_id == CLASS_BULWARK ? 0 : 100.0f;
     for (index = 0; index < BOUNTY_SLOTS; index++) if (!p->hero.bounties[index].need) bounty_new(w, p, index);
@@ -233,7 +239,7 @@ void world_frame(World *w, U32 index, WireFrame *f)
     f->say_ack = p->say_done; f->event_count = p->event_count; f->said_count = p->said_count;
     { Entity *t = entity_at(w, p->target); f->target_of_target = t ? t->target : 0; }
     f->health = (U32)ceilf(e->health); f->health_max = (U32)e->health_max; f->shield = (U32)e->shield; f->gold = h->gold;
-    f->xp = h->xp; f->xp_next = xp_wanted(h->level, h->afterglow); f->afterglow = h->afterglow; memcpy(f->glow, h->glow, sizeof f->glow); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
+    f->xp = h->xp; f->xp_next = xp_wanted(h->level, h->afterglow); f->afterglow = h->afterglow; f->rested = h->rested; memcpy(f->glow, h->glow, sizeof f->glow); f->level = h->level; f->class_id = h->class_id; f->title = h->title;
     for (i = 0; i < TALENT_ROWS; i++) f->talents[i] = h->talents[i];
     f->seek = (U8)p->seek; f->seek_depth = (U8)p->seek_depth; f->seek_near = (U8)p->seek_near; f->seek_seconds = (U8)minf(p->seek_time, 255);
     f->fish_state = (U8)p->fish_state; memcpy(f->fish_best, h->fish_best, sizeof f->fish_best); f->lamplings = h->lamplings; f->lampling = h->lampling; memcpy(f->lampling_tries, h->lampling_tries, sizeof f->lampling_tries);

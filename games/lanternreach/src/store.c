@@ -27,7 +27,7 @@ static const Field HERO_FIELDS[] = {
     F_U32(Hero, kills, 1), F_U32(Hero, beacons, 1), F_U32(Hero, bounties_done, 1), F_U32(Hero, lands, 1), F_U32(Hero, terrors, 1), F_U32(Hero, seconds, 1),
     F_U32(Hero, deaths, 1), F_F32(Hero, x, 1), F_F32(Hero, z, 1),
     F_U32(Hero, lodge, 1), F_U32(Hero, lodge_rank, 1), F_U32(Hero, daily_day, 1), F_U32(Hero, dailies, 1), F_U16(Hero, fish_best, FISH_COUNT), F_U32(Hero, watches, 1), F_U32(Hero, watches_won, 1), F_U32(Hero, watch_streak, 1),
-    F_U32(Hero, lamplings, 1), F_U32(Hero, lampling, 1), F_U8(Hero, lampling_tries, 20), F_U32(Hero, afterglow, 1), F_U8(Hero, glow, 8),
+    F_U32(Hero, lamplings, 1), F_U32(Hero, lampling, 1), F_U8(Hero, lampling_tries, 20), F_U32(Hero, afterglow, 1), F_U8(Hero, glow, 8), F_U32(Hero, seen, 1), F_U32(Hero, rested, 1),
 };
 static const Field WORLD_FIELDS[] = { F_U8(WorldSave, records, sizeof(WireRecord) * RECORDS_MAX), F_U8(WorldSave, flames, ZONE_COUNT), F_U8(WorldSave, reserved, 3), F_U8(WorldSave, daily_records, sizeof(WireRecord) * RECORDS_MAX), F_U32(WorldSave, daily_day, 1) };
 static const Field LODGE_FIELDS[] = { F_U32(Lodge, id, 1), F_U8(Lodge, name, NAME_MAX_LR), F_U32(Lodge, light, 1), F_U32(Lodge, members, 1), F_U32(Lodge, reserved, 1) };

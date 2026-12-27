@@ -488,6 +488,8 @@ static int dig_step_toward(const Dig *d, F32 x, F32 z, F32 goal_x, F32 goal_z, F
     return 0;
 }
 
+#define BODY_RADIUS  0.45f
+
 /* ---- space: the island, or one descent ---- */
 typedef struct { const Island *island; const Dig *dig; } Space;     /* dig NULL: outside */
 
@@ -565,6 +567,21 @@ static int space_sees(const Space *s, F32 ax, F32 az, F32 bx, F32 bz)
     return 1;
 }
 
+/* Room for a body to walk this far this way without touching anything? */
+static int space_clear(const Space *s, F32 x, F32 z, F32 yaw, F32 far_off)
+{
+    F32 t;
+    for (t = 0.8f; t <= far_off; t += 0.7f)
+    {
+        F32 px = x + sinf(yaw) * t, pz = z + cosf(yaw) * t, y;
+        if (space_push_out(s, &px, &pz, BODY_RADIUS * 0.9f)) return 0;
+        if (s->dig) continue;
+        y = space_height(s, x, z);
+        if (space_height(s, px, pz) - y > t * 1.1f + 0.3f) return 0;
+    }
+    return 1;
+}
+
 /* ---- movement ---- */
 enum { MOVE_GO = 1, MOVE_JUMP = 2, MOVE_ROLL = 4 };
 typedef struct { U16 move_yaw; U8 face; U8 buttons; } MoveInput;   /* one tick of one player's hands */
@@ -578,7 +595,6 @@ typedef struct {
 } Motion;
 CHECK_SIZE(motion_has_no_holes, sizeof(Motion) == 44);
 
-#define BODY_RADIUS  0.45f
 #define RUN_SPEED    7.0f
 #define ROLL_SPEED   15.0f
 #define ROLL_TIME    0.36f

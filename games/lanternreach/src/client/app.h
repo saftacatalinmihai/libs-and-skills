@@ -82,7 +82,7 @@ typedef struct {
     Motion motion, before; F32 offset[3]; U32 sequence; MoveInput steps[STEPS_KEPT]; U32 step_sequence[STEPS_KEPT]; F32 speed;
     F32 px, py, pz, face, walk_yaw; U32 space; int moving; F32 turned;      /* turned: time left of facing the target */
     F32 cam_yaw, cam_pitch, cam_dist, cam_now, cam_lift, shake, cam_y; Vector3 eye;
-    F32 own_action, wait_shown, looked, dragged, demo_x, demo_z; int auto_attack, hide, drag, demo; Vector3 look_at;
+    F32 way_off, way_time, own_action, wait_shown, looked, dragged, demo_x, demo_z; int auto_attack, approach, hide, drag, demo; Vector3 look_at;
     U32 target; int jump_held, roll_wish, auto_run; F32 cooldown_shown[ABILITY_SLOTS], act_wait, queued_time; U32 queued;
     U32 near_id, near_kind;         /* what E would touch */
     F32 watch_hold[WATCH_LAMPS];    /* how far the lamps have turned, as shown */

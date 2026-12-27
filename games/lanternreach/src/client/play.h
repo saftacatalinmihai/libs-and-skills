@@ -217,6 +217,13 @@ static U32 actor_under(App *a, F32 mx, F32 my)
     }
     return best;
 }
+static int quest_wants(const WireFrame *f, const Actor *q);
+/* Quarry a quest asks for comes first; what stands behind a wall comes last. */
+static F32 target_worth(const App *a, const Space *s, const Actor *q)
+{
+    F32 d = distance(a->px, a->pz, q->x, q->z), k = quest_wants(&a->frame, q) ? -26.0f : 0;
+    return space_clear(s, a->px, a->pz, atan2f(q->x - a->px, q->z - a->pz), minf(d - 1, 24)) ? k : k + 9;
+}
 static void target_next(App *a, int nearest)
 {
     U32 i, best = 0; F32 lead = 1e9f, now = -1; Actor *t = actor_find(a, a->target); Space sp = play_space(a); U32 k;
@@ -224,8 +231,8 @@ static void target_next(App *a, int nearest)
     {
         Actor *q = &a->actors[i]; F32 d, off, score; if (!foe_is(q)) continue; d = distance(q->x, q->z, a->px, a->pz); if (d > 38) continue;
         off = fabsf(angle_wrap(atan2f(q->x - a->px, q->z - a->pz) - (nearest ? a->face : a->cam_yaw))); if (off > 1.3f && d > 6) continue; if (!space_sees(&sp, a->px, a->pz, q->x, q->z)) continue;
-        score = d + off * (nearest ? 5 : 8) + (q->state & ES_FIGHT ? 0 : 12) + (MOBS[q->t.type % MOB_COUNT].flags & MF_HOSTILE || q->t.kind == KIND_PLAYER ? 0 : 14) + (q->t.flags & TF_USED ? 25 : 0) + (F32)(q->id % 97u) * 0.001f;
-        if (!nearest && t && q == t) { now = score; continue; } if (!nearest && t && !k && now < 0) { Actor *o = t; F32 od = distance(o->x, o->z, a->px, a->pz), oo = fabsf(angle_wrap(atan2f(o->x - a->px, o->z - a->pz) - a->cam_yaw)); now = od + oo * 8 + (o->state & ES_FIGHT ? 0 : 12) + (o->t.kind == KIND_MOB && !(MOBS[o->t.type % MOB_COUNT].flags & MF_HOSTILE) ? 14 : 0) + (o->t.flags & TF_USED ? 25 : 0) + (F32)(o->id % 97u) * 0.001f; }
+        score = d + off * (nearest ? 5 : 8) + (q->state & ES_FIGHT ? 0 : 12) + (MOBS[q->t.type % MOB_COUNT].flags & MF_HOSTILE || q->t.kind == KIND_PLAYER ? 0 : 14) + (q->t.flags & TF_USED ? 25 : 0) + (F32)(q->id % 97u) * 0.001f + target_worth(a, &sp, q);
+        if (!nearest && t && q == t) { now = score; continue; } if (!nearest && t && !k && now < 0) { Actor *o = t; F32 od = distance(o->x, o->z, a->px, a->pz), oo = fabsf(angle_wrap(atan2f(o->x - a->px, o->z - a->pz) - a->cam_yaw)); now = od + oo * 8 + (o->state & ES_FIGHT ? 0 : 12) + (o->t.kind == KIND_MOB && !(MOBS[o->t.type % MOB_COUNT].flags & MF_HOSTILE) ? 14 : 0) + (o->t.flags & TF_USED ? 25 : 0) + (F32)(o->id % 97u) * 0.001f + target_worth(a, &sp, o); }
         if (!nearest && !k && foe_is(t) && score <= now) continue; if (score < lead) { lead = score; best = q->id; }
     }
     if (best) { if (a->target != best) sound_play(&a->sound, S_CLICK, 0.3f, 0); a->target = best; }
@@ -245,7 +252,12 @@ static void play_cast(App *a, U32 slot, int fresh)
     if (q->shape == SHAPE_FOE || q->shape == SHAPE_BOLT || q->shape == SHAPE_LEAP)
     {
         F32 d; if (!foe_is(t)) { target_next(a, 1); t = actor_find(a, a->target); } if (!foe_is(t)) { if (fresh) notice(a, NOTE_NO_TARGET, 0); return; }
-        d = distance(a->px, a->pz, t->x, t->z); if (d > q->range + (F32)t->t.size * 0.07f + 0.9f) { if (fresh) notice(a, NOTE_TOO_FAR, 0); return; }
+        d = distance(a->px, a->pz, t->x, t->z); if (d > q->range + (F32)t->t.size * 0.07f + 0.9f)
+        {   /* the plain strike walks up by itself */
+            if (!slot && fresh && d < 45) { a->auto_attack = a->approach = 1; return; }
+            if (fresh) notice(a, NOTE_TOO_FAR, 0);
+            return;
+        }
         a->face = atan2f(t->x - a->px, t->z - a->pz); a->turned = 0.6f;
     }
     else if (q->shape == SHAPE_CONE) { if (foe_is(t) && distance(a->px, a->pz, t->x, t->z) < q->range + 6) a->face = atan2f(t->x - a->px, t->z - a->pz); else a->face = a->touch ? a->face : a->cam_yaw; a->turned = 0.6f; }
@@ -293,9 +305,9 @@ static void play_keys(App *a)
     if (IsKeyPressed(KEY_ENTER)) { while (GetCharPressed()) { } a->chatting = 1; a->chat_text[0] = 0; return; } if (IsKeyPressed(KEY_SLASH)) { while (GetCharPressed()) { } a->chatting = 1; strcpy(a->chat_text, "/"); return; }
     if (IsKeyPressed(KEY_TAB)) target_next(a, 0);
     if (IsKeyPressed(KEY_F1)) a->target = a->frame.self; for (i = 0; i < PARTY_MAX - 1u; i++) if (IsKeyPressed(KEY_F2 + (int)i) && a->frame.mates[i].id) a->target = a->frame.mates[i].id;
-    if (IsKeyPressed(KEY_E)) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
+    if (IsKeyPressed(KEY_E) && a->panel != PANEL_PERSON) { if (a->near_id) play_touch_thing(a, a->near_id); else if (a->shore || a->frame.fish_state) play_fish(a); }
     if (IsKeyPressed(KEY_Q)) { for (i = 0; i < BAG_MAX; i++) if (a->frame.bag[i].kind == ITEM_TONIC) { play_order(a, ACT_USE, i, 0); break; } if (i == BAG_MAX) note_show(a, C_RED, "No tonics left. A grocer sells them"); }
-    if (IsKeyPressed(KEY_R)) a->auto_attack = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
+    if (IsKeyPressed(KEY_R)) a->auto_attack = a->approach = !a->auto_attack; if (IsKeyPressed(KEY_NUM_LOCK) || IsKeyPressed(KEY_BACKSLASH)) a->auto_run = !a->auto_run;
     if (IsKeyPressed(KEY_H)) play_order(a, ACT_RIDE, 0, 0); if (IsKeyPressed(KEY_X)) play_order(a, ACT_EMOTE, ACTION_SIT, 0); if (IsKeyPressed(KEY_Z)) play_order(a, ACT_EMOTE, ACTION_WAVE + (a->frame_count % 5u == 4u ? 5 : a->frame_count % 5u), 0);
     if (IsKeyPressed(KEY_C) || IsKeyPressed(KEY_B) || IsKeyPressed(KEY_I)) panel_toggle(a, PANEL_HERO); if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_K)) panel_toggle(a, PANEL_TALENTS); if (IsKeyPressed(KEY_L) || IsKeyPressed(KEY_J)) panel_toggle(a, PANEL_QUESTS); if (IsKeyPressed(KEY_M)) panel_toggle(a, PANEL_MAP); if (IsKeyPressed(KEY_P)) panel_toggle(a, PANEL_DEEDS); if (IsKeyPressed(KEY_F5)) panel_toggle(a, PANEL_HELP);
     if (IsKeyPressed(KEY_V)) a->hide = !a->hide;
@@ -313,7 +325,7 @@ static void play_pointer(App *a, F32 dt)
     {
         if (a->dragged < 6)
         {   /* a click, not a drag */
-            U32 id = actor_under(a, u->mx, u->my); Actor *q = actor_find(a, id); if (q && (q->t.kind == KIND_MOB || q->t.kind == KIND_PLAYER)) { a->target = id; sound_play(&a->sound, S_CLICK, 0.4f, 0); if (a->drag == 2 && foe_is(q)) a->auto_attack = 1; else if (a->drag == 1 && foe_is(q)) a->auto_attack = 0; } else if (q) play_touch_thing(a, id); else if (a->drag == 1) { a->target = 0; a->auto_attack = 0; }
+            U32 id = actor_under(a, u->mx, u->my); Actor *q = actor_find(a, id); if (q && (q->t.kind == KIND_MOB || q->t.kind == KIND_PLAYER)) { a->target = id; sound_play(&a->sound, S_CLICK, 0.4f, 0); if (a->drag == 2 && foe_is(q)) a->auto_attack = a->approach = 1; else if (a->drag == 1 && foe_is(q)) a->auto_attack = 0; } else if (q) play_touch_thing(a, id); else if (a->drag == 1) { a->target = 0; a->auto_attack = 0; }
         }
         a->drag = 0;
     }
@@ -342,6 +354,24 @@ static void play_step(App *a, double now)
     if (!typing && !a->touch) { if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) { fz += 1; a->auto_run = 0; } if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) { fz -= 1; a->auto_run = 0; } if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) fx += 1; if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) fx -= 1; if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && a->drag) fz = 1; }
     if (a->touch) { fx = a->stick_x; fz = a->stick_y; } if (a->auto_run) fz = 1; if (a->demo) { fx = a->demo_x; fz = a->demo_z; }
     a->moving = fx * fx + fz * fz > 0.04f;
+    if (a->moving || !a->auto_attack) a->approach = 0;
+    if (a->approach && foe_is(t) && !a->frame.cast_left && !(a->frame.self_state & ES_DEAD))
+    {   /* chosen to strike what is out of reach: go there, until one's own feet say otherwise */
+        F32 d = distance(a->px, a->pz, t->x, t->z), reach = ABILITIES[a->frame.class_id * ABILITY_SLOTS].range + (F32)t->t.size * 0.07f;
+        if (d > 60) a->approach = 0;
+        else if (d > reach * 0.9f || !space_sees(&s, a->px, a->pz, t->x, t->z))
+        {   /* straight on if there is room, otherwise the smallest turn that has some, held for a moment so as not to dither */
+            F32 way = atan2f(t->x - a->px, t->z - a->pz), look = minf(d - 0.8f, 5); U32 i;
+            a->way_time -= TICK_DT;
+            if (space_clear(&s, a->px, a->pz, way, look)) { if (a->way_time <= 0) a->way_off = 0; }
+            else if (a->way_time <= 0 || !space_clear(&s, a->px, a->pz, way + a->way_off, 1.6f))
+            {
+                F32 side = a->way_off < 0 ? -1.0f : 1.0f;
+                for (i = 2; i < 16u; i++) { F32 off = side * (i & 1u ? -1.0f : 1.0f) * (F32)(i / 2u) * 0.38f; if (space_clear(&s, a->px, a->pz, way + off, minf(look, 3.5f))) { a->way_off = off; a->way_time = 0.7f; break; } }
+            }
+            a->walk_yaw = way + a->way_off; a->face = a->walk_yaw; in.buttons |= MOVE_GO; in.move_yaw = angle_pack(a->walk_yaw);
+        }
+    }
     if (a->moving) { yaw = a->cam_yaw - atan2f(fx, fz); a->walk_yaw = yaw; in.buttons |= MOVE_GO; if (a->turned <= 0) a->face += clampf(angle_wrap(yaw - a->face), -0.55f, 0.55f); in.move_yaw = angle_pack(yaw); }
     if (a->jump_held || (!typing && IsKeyDown(KEY_SPACE))) in.buttons |= MOVE_JUMP; a->jump_held = 0; if (a->roll_wish > 0) { in.buttons |= MOVE_ROLL; a->roll_wish--; }
     if (a->queued) { U32 q = a->queued - 1u; a->queued_time -= TICK_DT; if (a->queued_time <= 0) a->queued = 0; else if (a->act_wait <= 0) play_cast(a, q, 0); }

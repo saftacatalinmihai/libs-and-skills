@@ -146,7 +146,7 @@ That compares one version with the other. It says little about a real graphics c
 ## Checks
 
 ```sh
-make test      # rules, a bot party through a descent, trade and lodges, saves, network, nonsense orders; ASan and UBSan
+make test      # the real server under a flood and over a restart, rules, a bot party through a descent, trade and lodges, saves, network, nonsense orders; ASan and UBSan
 make sound     # renders every tune and effect and measures loudness and clipping
 make crowd     # five hundred bots against a server on this machine; start `make serve` first, with --local
 ```

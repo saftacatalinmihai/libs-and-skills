@@ -30,6 +30,9 @@
 #define CONNS          2600u
 #define REQUEST_MAX    4096u
 #define BACKLOG_MAX    65536u           /* a browser this far behind misses updates instead */
+#define OUT_MAX        (BACKLOG_MAX + 8192u)    /* and nothing ever waits in a longer line than this */
+#define PONG_BACKLOG   4096u            /* who does not read gets no answers to pings */
+#define READS_AT_ONCE  8u               /* then it is somebody else's turn; epoll says again that there is more */
 #define PER_ADDRESS    12u              /* guests from one IPv4 address */
 
 enum { CONN_FREE, CONN_REQUEST, CONN_REPLY, CONN_PLAYER };
@@ -188,9 +191,10 @@ static int conn_flush(U32 index)
     epoll_ctl(epoll_fd, EPOLL_CTL_MOD, c->fd, &e);
     return 1;
 }
-static int conn_put(U32 index, const void *bytes, U32 size)
+static int conn_put(U32 index, const void *bytes, U32 size)     /* all of it or nothing */
 {
     Conn *c = &conns[index];
+    if (size > OUT_MAX || c->out_size > OUT_MAX - size) return 0;
     if (c->out_from + c->out_size + size > c->out_capacity)
     {
         if (c->out_from) { memmove(c->out, c->out + c->out_from, c->out_size); c->out_from = 0; }
@@ -357,8 +361,10 @@ static int conn_frames(U32 index, double now)
         mask = f + head; data = mask + 4;
         for (i = 0; i < length; i++) data[i] ^= mask[i & 3u];
         if (op == 8u) { conn_drop(index); return 0; }
-        if (op == 9u && length < 126u) { U8 pong[2]; pong[0] = 0x8a; pong[1] = (U8)length; conn_put(index, pong, 2); conn_put(index, data, length); }
-        if (op == 2u && c->tokens >= 1) { c->tokens -= 1; packets_in++; bytes_in += length + 6u; hall_receive(&hall, c->guest, data, length, now); }
+        if (c->tokens < 1) { at += head + 4u + length; continue; }      /* too much talk of any kind is not heard */
+        c->tokens -= 1;
+        if (op == 9u && length < 126u && c->out_size < PONG_BACKLOG) { U8 pong[2u + 125u]; pong[0] = 0x8a; pong[1] = (U8)length; memcpy(pong + 2, data, length); conn_put(index, pong, 2u + length); }
+        if (op == 2u) { packets_in++; bytes_in += length + 6u; hall_receive(&hall, c->guest, data, length, now); }
         at += head + 4u + length;
     }
     memmove(c->in, c->in + at, c->held - at); c->held -= at;
@@ -366,8 +372,8 @@ static int conn_frames(U32 index, double now)
 }
 static void conn_read(U32 index, double now)
 {
-    Conn *c = &conns[index];
-    for (;;)
+    Conn *c = &conns[index]; U32 round;
+    for (round = 0; round < READS_AT_ONCE; round++)
     {
         ssize_t n;
         if (c->held == REQUEST_MAX) { conn_drop(index); return; }
@@ -468,7 +474,7 @@ int main(int argc, char **argv)
     }
     if (getrandom(&random, sizeof random, 0) != sizeof random) return fail("random");
     if (!hall_init(&hall, players, 200000, random, save)) { fprintf(stderr, "not enough memory for %u players\n", players); return 1; }
-    { struct stat s; if (!hall.hero_count && !stat(save, &s)) { fprintf(stderr, "%s is damaged and so is its .prev; move them away to start a new world\n", save); return 1; } }
+    { struct stat s; if (hall.unread && !stat(save, &s)) { fprintf(stderr, "%s is damaged and so is its .prev; move them away to start a new world\n", save); return 1; } }
     conns = calloc(CONNS, sizeof *conns); peers = calloc(hall.guest_limit, sizeof *peers); guest_conn = calloc(hall.guest_limit, sizeof *guest_conn);
     peer_index_size = hall.guest_limit * 2u + 1u; peer_index = calloc(peer_index_size, sizeof *peer_index);
     saver.heroes = malloc(sizeof(Hero) * hall.hero_limit);

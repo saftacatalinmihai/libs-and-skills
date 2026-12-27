@@ -24,6 +24,7 @@ typedef struct {
     Player *players; U32 player_limit;
     Guest *guests; U32 guest_limit, guest_count;
     Hero *heroes; U32 hero_count, hero_limit;       /* everybody who ever played */
+    int unread;                     /* there was no save, or it could not be read; a save without characters is a good one */
     U32 *hero_index; U32 hero_index_size;           /* open addressing by token; value is index + 1 */
     U32 *player_hero;                               /* for each player, index into heroes */
     WorldSave save;

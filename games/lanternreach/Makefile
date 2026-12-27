@@ -106,7 +106,13 @@ $(BUILD)/%_test: tests/%_test.c $(SIM) $(BUILD)/store_safe.o $(MARSHAL_OBJS)
 .PHONY: $(TESTS:%=run-%)
 $(TESTS:%=run-%): run-%: %
 	ASAN_OPTIONS=detect_leaks=0 ./$<
-test: $(TESTS:%=run-%)
+# the real server against browsers that flood it
+$(BUILD)/server_test: tests/server_test.c | $(OBJ)
+	$(CC) $(FLAGS) $< -o $@
+.PHONY: run-server
+run-server: $(BUILD)/server_test $(BUILD)/lanternreach-server
+	./$< $(BUILD)/lanternreach-server
+test: $(TESTS:%=run-%) run-server
 # every tune and effect, measured without a loudspeaker; needs raylib's headers only for its types
 $(BUILD)/sound_test: tests/sound_test.c $(SEEN) | $(OBJ)
 	$(CC) $(CLIENT) -w -ffunction-sections -Wl,--gc-sections $< $(RAYLIB_LIBS) $(LIBS) -o $@

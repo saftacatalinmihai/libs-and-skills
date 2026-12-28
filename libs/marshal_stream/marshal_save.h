@@ -171,15 +171,37 @@ static void ms_internal_save_directory_sync(const char *path)
     close(fd);
 }
 
+static int ms_internal_save_file_valid(const char *path);
+
 static int ms_internal_save_file_write(const char *path, const uint8 *bytes, size_t size)
 {
     char tmp[MS_SAVE_PATH_MAX + 8u], prev[MS_SAVE_PATH_MAX + 8u];
     size_t done = 0u;
-    int fd, ok, error;
+    int fd, ok, error, current;
     if (strlen(path) >= MS_SAVE_PATH_MAX) { errno = ENAMETOOLONG; return 0; }
     sprintf(tmp, "%s.tmp", path);
     sprintf(prev, "%s.prev", path);
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    /* Protect whichever file a reader would recover. In particular, .tmp can
+       be the only complete save after an interrupted first write. */
+    current = ms_internal_save_file_valid(path);
+    if (current < 0) return 0;
+    if (!current)
+    {
+        int backup = ms_internal_save_file_valid(prev);
+        if (backup < 0) return 0;
+        if (!backup)
+        {
+            int pending = ms_internal_save_file_valid(tmp);
+            if (pending < 0) return 0;
+            if (pending)
+            {
+                if (rename(tmp, prev) != 0) return 0;
+                ms_internal_save_directory_sync(path);
+            }
+        }
+    }
+    if (unlink(tmp) != 0 && errno != ENOENT) return 0;
+    fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (fd < 0) return 0;
     while (done < size)
     {
@@ -196,42 +218,66 @@ static int ms_internal_save_file_write(const char *path, const uint8 *bytes, siz
     /* From here a complete new save exists as .tmp, and reading knows to look there last.
        A hard link keeps <path> in place all the while. Where there are no links, moving
        it leaves a moment with only .prev, which reading also knows. */
-    (void)unlink(prev);
-    if (link(path, prev) != 0 && errno != ENOENT) (void)rename(path, prev);
+    if (current)
+    {
+        if (unlink(prev) != 0 && errno != ENOENT) return 0;
+        if (link(path, prev) != 0 && rename(path, prev) != 0) return 0;
+        ms_internal_save_directory_sync(path);
+    }
     if (rename(tmp, path) != 0) return 0;
     ms_internal_save_directory_sync(path);
     return 1;
 }
 
-/* Returns the content without its checksum, or NULL. Sets *missing when there is no such file. */
-static uint8 *ms_internal_save_file_read(const char *path, size_t *size_out, int *missing)
+/* A writer must distinguish damage from a file it could not check. */
+enum { MS_SAVE_FILE_ERROR = -1, MS_SAVE_FILE_MISSING, MS_SAVE_FILE_DAMAGED, MS_SAVE_FILE_VALID };
+
+static uint8 *ms_internal_save_file_read(const char *path, MarshalHandleHeader *view, int *status)
 {
     struct stat info;
     uint8 *bytes = NULL;
     size_t size = 0u, done = 0u;
     uint64 sum;
-    int fd = open(path, O_RDONLY);
-    *missing = fd < 0 && errno == ENOENT;
+    int error, fd = open(path, O_RDONLY);
+    *status = fd < 0 && errno == ENOENT ? MS_SAVE_FILE_MISSING : MS_SAVE_FILE_ERROR;
     if (fd < 0) return NULL;
-    if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 8)
+    if (fstat(fd, &info) == 0)
     {
-        size = (size_t)info.st_size;
-        bytes = (uint8 *)malloc(size);
+        if (!S_ISREG(info.st_mode)) errno = EINVAL;
+        else if (info.st_size <= 8) *status = MS_SAVE_FILE_DAMAGED;
+        else
+        {
+            size = (size_t)info.st_size;
+            if ((off_t)size != info.st_size) errno = EFBIG;
+            else bytes = (uint8 *)malloc(size);
+        }
     }
     while (bytes != NULL && done < size)
     {
         ssize_t n = read(fd, bytes + done, size - done);
         if (n < 0 && errno == EINTR) continue;
+        if (n == 0) errno = EIO;
         if (n <= 0) break;
         done += (size_t)n;
     }
+    error = errno;
     close(fd);
-    if (bytes == NULL) return NULL;
+    if (bytes == NULL || done != size) { free(bytes); errno = error; return NULL; }
     /* This checksum decides. Marshal's own verification can pass damage and refuse good files. */
-    if (done == size) memcpy(&sum, bytes + size - 8u, 8u);
-    if (done != size || sum != ms_internal_save_checksum(bytes, size - 8u)) { free(bytes); return NULL; }
-    *size_out = size - 8u;
+    memcpy(&sum, bytes + size - 8u, 8u);
+    *status = MS_SAVE_FILE_DAMAGED;
+    if (sum != ms_internal_save_checksum(bytes, size - 8u) ||
+        marshal_handle_create_static(view, bytes, size - 8u, MARSHAL_VL_NONE) == NULL) { free(bytes); return NULL; }
+    *status = MS_SAVE_FILE_VALID;
     return bytes;
+}
+
+static int ms_internal_save_file_valid(const char *path)
+{
+    MarshalHandleHeader view;
+    int status;
+    free(ms_internal_save_file_read(path, &view, &status));
+    return status == MS_SAVE_FILE_ERROR ? -1 : status == MS_SAVE_FILE_VALID;
 }
 
 /* ---- Writing ---- */
@@ -492,7 +538,7 @@ MS_API MsSaveResult ms_save_read(const char *path, MsSaveTable *tables, uint32 t
     static const char *const endings[3] = { "", ".prev", ".tmp" };
     char name[MS_SAVE_PATH_MAX + 8u];
     uint32 attempt, i;
-    int missing, found = 0;
+    int status, found = 0;
     if (path == NULL || tables == NULL || strlen(path) >= MS_SAVE_PATH_MAX) return MS_SAVE_UNREADABLE;
     for (i = 0u; i < table_count; i++)
     {
@@ -502,14 +548,12 @@ MS_API MsSaveResult ms_save_read(const char *path, MsSaveTable *tables, uint32 t
     for (attempt = 0u; attempt < 3u; attempt++)
     {
         MarshalHandleHeader view;
-        size_t size = 0u;
         uint8 *bytes;
         sprintf(name, "%s%s", path, endings[attempt]);
-        bytes = ms_internal_save_file_read(name, &size, &missing);
+        bytes = ms_internal_save_file_read(name, &view, &status);
         /* a torn .tmp beside nothing is a first save that never happened */
-        if (!missing && attempt < 2u) found = 1;
+        if (status != MS_SAVE_FILE_MISSING && attempt < 2u) found = 1;
         if (bytes == NULL) continue;
-        if (marshal_handle_create_static(&view, bytes, size, MARSHAL_VL_NONE) == NULL) { free(bytes); found = 1; continue; }
         for (i = 0u; i < table_count; i++) ms_internal_save_table_read(&view, &tables[i]);
         free(bytes);
         return attempt == 0u ? MS_SAVE_LATEST : MS_SAVE_RECOVERED;

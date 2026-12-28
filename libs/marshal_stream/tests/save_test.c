@@ -173,10 +173,9 @@ static void damage(void)
     clean();
 }
 
-static void full_disk(void)
-{   /* writes stop half way: the old save must stay, and .tmp must go */
-    pid_t child; int status; uint32 serial = 0;
-    CHECK(marks_write(1, 1000)); CHECK(marks_write(2, 1000));
+static void fail_write(void)
+{
+    pid_t child; int status;
     fflush(stdout);
     child = fork(); CHECK(child >= 0);
     if (child == 0)
@@ -185,7 +184,38 @@ static void full_disk(void)
         _exit(!marks_write(3, 1000) && errno == EFBIG ? 0 : 1);
     }
     CHECK(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static void full_disk(void)
+{   /* writes stop half way: the old save must stay, and .tmp must go */
+    uint32 serial = 0;
+    CHECK(marks_write(1, 1000)); CHECK(marks_write(2, 1000));
+    fail_write();
     CHECK(access(tmp, F_OK) != 0 && marks_read(&serial) == MS_SAVE_LATEST && serial == 2u);
+    clean();
+}
+
+static void save_after_recovery(void)
+{
+    uint32 serial = 0;
+    CHECK(marks_write(1, 3) && marks_write(2, 3));
+    CHECK(truncate(path, 10) == 0);
+    CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 1u);
+    CHECK(marks_write(3, 3));
+    CHECK(marks_read(&serial) == MS_SAVE_LATEST && serial == 3u);
+    CHECK(truncate(path, 10) == 0);
+    CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 1u);
+    CHECK(unlink(path) == 0 && marks_write(4, 3));
+    CHECK(unlink(path) == 0 && marks_read(&serial) == MS_SAVE_RECOVERED && serial == 1u);
+    clean();
+
+    /* A first save made it to disk, but the process died before the rename. */
+    CHECK(marks_write(5, 3) && rename(path, tmp) == 0);
+    CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 5u);
+    fail_write();
+    CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 5u);
+    CHECK(marks_write(6, 3) && unlink(path) == 0);
+    CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 5u);
     clean();
 }
 
@@ -221,7 +251,7 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "%s/save_test.marshal", argc > 1 ? argv[1] : "build");
     snprintf(prev, sizeof prev, "%s.prev", path); snprintf(tmp, sizeof tmp, "%s.tmp", path);
     clean();
-    numbers(); versions(); tables(); damage(); full_disk(); killed();
+    numbers(); versions(); tables(); damage(); full_disk(); save_after_recovery(); killed();
     {   /* larger than anything Marshal allocates ahead */
         uint32 rows = 200000u, i; Mark *m = (Mark *)calloc(rows, sizeof *m); MsSaveTable t;
         for (i = 0; i < rows; i++) m[i].serial = i;

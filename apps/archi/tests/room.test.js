@@ -125,6 +125,78 @@ test("room", async (t) => {
   });
 });
 
+test("merged undo uses rebased values and keeps later changes to the same field", async (t) => {
+  const { id, edit } = await createOn(BASE);
+  const ann = open(id, edit, "Ann"), bob = open(id, edit, "Bob");
+  t.after(() => { ann.sync.stop(); bob.sync.stop(); });
+  await settled(ann, bob);
+  const fields = (values) => [["set", "info", "model", values]];
+  const info = () => ann.sync.model.info.get("model");
+  // Hold Ann's typing so Bob's rename arrives before both of her edits.
+  const send = WebSocket.prototype.send, held = [];
+  const delay = t.mock.method(WebSocket.prototype, "send", function (data) {
+    if (typeof data === "string" && data.includes('"label":"Typing"')) held.push(() => send.call(this, data));
+    else send.call(this, data);
+  });
+  ann.sync.commit("Typing", fields({ name: "A" }), "name");
+  ann.sync.commit("Typing", fields({ name: "Ann" }), "name");
+  bob.sync.commit("Rename", fields({ name: "Bob" }));
+  await until("Ann rebased", () => ann.sync.version === 1);
+  delay.mock.restore();
+  for (const deliver of held) deliver();
+  await settled(ann, bob);
+  assert.equal(info().name, "Ann");
+  ann.sync.undo();
+  await settled(ann, bob);
+  assert.equal(info().name, "Bob");
+  ann.sync.redo();
+  await settled(ann, bob);
+  assert.equal(info().name, "Ann");
+
+  ann.sync.commit("Edit", fields({ name: "New", documentation: "Draft" }));
+  await settled(ann, bob);
+  bob.sync.commit("Rename", fields({ name: "Final" }));
+  await settled(ann, bob);
+  ann.sync.undo();
+  await settled(ann, bob);
+  assert.deepEqual(info(), { name: "Final", documentation: "" });
+  assert.equal(dump(ann), dump(bob));
+});
+
+test("snapshot reconnect keeps offline edits and skips a committed edit whose ack was lost", async (t) => {
+  const { id, edit } = await createOn(BASE);
+  const send = WebSocket.prototype.send;
+  let first, loaded, sent = 0;
+  t.mock.method(WebSocket.prototype, "send", function (data) {
+    if (typeof data === "string" && data.startsWith("{")) {
+      const m = JSON.parse(data);
+      if (m.t === "join" && m.name === "Ann") first ??= this;
+      if (m.t === "loaded") loaded = m;
+      if (m.label === "Lost ack") sent++;
+    }
+    send.call(this, data);
+  });
+  const ann = open(id, edit, "Ann"), bob = open(id, edit, "Bob");
+  t.after(() => { ann.sync.stop(); bob.sync.stop(); });
+  await settled(ann, bob);
+  first.onmessage = () => {}; // the room saves Ann's edit, but she hears nothing
+  const rename = (name) => [["set", "info", "model", { name }]];
+  ann.sync.commit("Lost ack", rename("Ann"));
+  const pendingId = ann.sync.pending[0].id;
+  await until("Bob sees Ann's edit", () => bob.sync.version === 1);
+  for (let i = 0; i < 501; i++) bob.sync.commit("Rename", rename("Bob " + i));
+  await until("past the replay limit", () => bob.sync.version === 502);
+  first.close();
+  await until("Ann offline", () => ann.sync.status === "offline");
+  ann.sync.commit("Offline", [["set", "info", "model", { documentation: "Keep me" }]]);
+  await settled(ann, bob);
+  assert.deepEqual(loaded.pending, [pendingId]);
+  assert.equal(sent, 1);
+  assert.equal(ann.sync.version, 503);
+  assert.deepEqual(ann.sync.model.info.get("model"), { name: "Bob 500", documentation: "Keep me" });
+  assert.equal(dump(ann), dump(bob));
+});
+
 test("a crowd that edits the same things ends up with the same model", async () => {
   const { id, edit } = await createOn(BASE), crowd = Array.from({ length: 70 }, (_, i) => open(id, edit, "Person " + i));
   await until("everyone in", () => crowd.every((c) => c.peers.size === 70));

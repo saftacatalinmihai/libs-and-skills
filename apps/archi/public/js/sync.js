@@ -24,6 +24,7 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
   };
   let socket = null, retry = 0, retryTimer = 0, pingTimer = 0, lastHeard = 0, loading = null, inFlight = 0, stopped = false, counter = 0;
   const people = new Map(); // peer -> who it is
+  const written = new WeakMap(); // inverse set -> fields written by this edit
   const session = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("");
 
   const setStatus = (status) => { if (sync.status !== status) { sync.status = status; onStatus(status); } };
@@ -63,15 +64,18 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     if (mine !== socket) return;
     lastHeard = Date.now();
     loading = model;
-    send({ t: "loaded", version: header.version });
+    // A reply may have been lost after the room saved our edit. Ask only about
+    // the sent prefix, never the (possibly very large) rest of an offline import.
+    const pending = sync.pending.slice(0, inFlight).map((txn) => txn.id);
+    send({ t: "loaded", version: header.version, pending });
   }
 
   function rebase(change) {
     const changed = new Set();
     const note = (result) => { for (const entry of result.changed) changed.add(entry); return result; };
-    for (const txn of sync.pending.toReversed()) note(apply(sync.model, txn.inverse));
+    for (const txn of sync.pending.toReversed()) note(apply(sync.model, txn.part.inverse));
     change(note);
-    for (const txn of sync.pending) txn.inverse = note(apply(sync.model, txn.ops)).inverse;
+    for (const txn of sync.pending) txn.part.inverse = note(apply(sync.model, txn.ops, written)).inverse;
     onChange(changed);
   }
 
@@ -112,7 +116,9 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         if (loading) {
           sync.model = loading;
           loading = null;
-          for (const txn of sync.pending) txn.inverse = apply(sync.model, txn.ops).inverse;
+          const committed = new Set(message.committed);
+          sync.pending = sync.pending.filter((txn) => !committed.has(txn.id));
+          for (const txn of sync.pending) txn.part.inverse = apply(sync.model, txn.ops, written).inverse;
           sync.version = message.version;
           onChange(null);
         }
@@ -123,6 +129,13 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         break;
       case "txns": receiveEdits(message.list); break;
       case "ack":
+        // Older rooms omit committed. An acknowledgement at an already loaded
+        // version must drop the optimistic copy as well as the queue entry.
+        if (sync.pending[0]?.id === message.id && message.version <= sync.version) {
+          rebase(confirmed);
+          afterConfirmed();
+          break;
+        }
         sync.version = Math.max(sync.version, message.version);
         if (sync.pending[0]?.id === message.id) confirmed();
         afterConfirmed();
@@ -131,12 +144,15 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         const bad = sync.pending.findIndex((txn) => txn.id === message.id);
         if (bad >= 0) {
           const txn = sync.pending[bad];
-          for (const p of sync.pending.toReversed()) apply(sync.model, p.inverse);
-          sync.pending.splice(bad, 1);
-          inFlight = Math.max(0, inFlight - 1);
-          for (const p of sync.pending) p.inverse = apply(sync.model, p.ops).inverse;
-          sync.undoStack = sync.undoStack.filter((entry) => !entry.ids.includes(txn.id));
-          onChange(null);
+          rebase(() => {
+            sync.pending.splice(bad, 1);
+            inFlight = Math.max(0, inFlight - 1);
+            for (const stack of [sync.undoStack, sync.redoStack]) {
+              for (const entry of stack) entry.parts = entry.parts.filter((part) => part !== txn.part);
+            }
+            sync.undoStack = sync.undoStack.filter((entry) => entry.parts.length);
+            sync.redoStack = sync.redoStack.filter((entry) => entry.parts.length);
+          });
         }
         sendPending();
         if (sync.pending.length === 0) setStatus("saved");
@@ -183,20 +199,20 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
   }
 
   function commitOps(label, ops) {
-    const parts = [], ids = [], changed = new Set();
-    for (const part of splitOps(ops)) {
-      const result = apply(sync.model, part);
+    const parts = [], changed = new Set();
+    for (const batch of splitOps(ops)) {
+      const result = apply(sync.model, batch, written);
       if (result.changed.size === 0) continue;
-      const txn = { id: session + "-" + counter++, label, ops: part, inverse: result.inverse };
-      parts.push(result.inverse);
-      ids.push(txn.id);
+      // Share this part with history. Rebase replaces its inverse, even inside
+      // a merged undo step. History need not retain the outgoing import data.
+      const part = { inverse: result.inverse };
+      parts.push(part);
       for (const entry of result.changed) changed.add(entry);
-      sync.pending.push(txn);
+      sync.pending.push({ id: session + "-" + counter++, label, ops: batch, part });
     }
     if (changed.size === 0) return null;
     if (sync.status === "saved" || sync.status === "saving") { sendPending(); setStatus("saving"); }
-    const inverses = parts.reverse().flat();
-    return { entry: { label, ops: inverses, ids }, changed };
+    return { entry: { label, parts }, changed };
   }
 
   Object.assign(sync, {
@@ -207,7 +223,7 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
       const done = commitOps(label, ops);
       if (!done) return false;
       const last = sync.undoStack.at(-1);
-      if (merge && last?.merge === merge) { last.ops = [...done.entry.ops, ...last.ops]; last.ids.push(...done.entry.ids); }
+      if (merge && last?.merge === merge) last.parts = last.parts.concat(done.entry.parts);
       else sync.undoStack.push({ ...done.entry, merge });
       if (sync.undoStack.length > UNDO_MAX) sync.undoStack.shift();
       sync.redoStack.length = 0;
@@ -223,11 +239,38 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
     stop() { stopped = true; clearInterval(pingTimer); clearTimeout(retryTimer); socket?.close(); },
   });
 
+  // Keep later edits to the same fields. Walk merged steps backwards, so the
+  // second keystroke restores the first before we check the first keystroke.
+  function historyOps(entry) {
+    const ops = [], restored = new Map();
+    for (const part of entry.parts.toReversed()) for (const op of part.inverse) {
+      const [verb, table, key, body] = op;
+      // Avoid building an index of every record when undoing a large import.
+      if (verb === "del") { ops.push(op); continue; }
+      const id = table + "/" + key;
+      if (verb === "add") {
+        ops.push(op);
+        restored.set(id, body);
+        continue;
+      }
+      const current = restored.has(id) ? restored.get(id) : sync.model[table].get(key);
+      if (!current) continue;
+      const after = written.get(op), fields = {};
+      for (const name in body) {
+        if (JSON.stringify(current[name]) === JSON.stringify(after[name])) fields[name] = body[name];
+      }
+      if (!Object.keys(fields).length) continue;
+      ops.push(["set", table, key, fields]);
+      restored.set(id, { ...current, ...fields });
+    }
+    return ops;
+  }
+
   function step(from, to, prefix) {
     const entry = from.pop();
     if (!entry || !sync.canEdit()) return "";
     const label = entry.label.replace(/^(Undo|Redo) /, "");
-    const done = commitOps(prefix + label.toLowerCase(), entry.ops);
+    const done = commitOps(prefix + label.toLowerCase(), historyOps(entry));
     if (!done) return "";
     to.push({ ...done.entry, label, merge: "" });
     onChange(done.changed);

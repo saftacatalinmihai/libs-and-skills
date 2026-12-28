@@ -12,6 +12,7 @@
 #define PATH_SIZE          1024u
 #define LOG_KEEP           5000u     /* transactions kept for history and reconnects */
 #define REPLAY_MAX         500u      /* a client further behind loads a snapshot instead */
+#define IN_FLIGHT_MAX      32u       /* sent edits to check after a snapshot, IN_FLIGHT in sync.js */
 #define REPLAY_BYTES_MAX   (12u * 1024u * 1024u)
 #define RECORDS_MAX        20000000u /* in one model */
 #define MODEL_BYTES_MAX    8000000000ll
@@ -437,7 +438,29 @@ internal void room_send_log(Conn *conn)
 
 internal void room_announce_soon(Room *room) { room->announce_count += 1; crowd_due(room->announced_at + ANNOUNCE_MS); }
 
-internal void room_catch_up(Conn *conn, S64 since, U64 behind_most)
+/* A snapshot has values but no transaction IDs. Check the client's in-flight
+   edits against the log at the same version as "ready", after replay. */
+internal void room_committed_append(Store *store, Buffer *answer, Slice pending)
+{
+    JsonWalk walk;
+    Slice item;
+    U32 i, found = 0;
+    if (pending.size < 2 || pending.str[0] != '[') return;
+    walk = json_walk_begin(pending);
+    buffer_append_text(answer, ",\"committed\":[");
+    for (i = 0; i < IN_FLIGHT_MAX && json_walk_next(&walk, NULL, &item); i += 1) {
+        Slice id;
+        if (!json_is_string(item)) continue;
+        id = json_string_decode(&rooms.arena, item);
+        if (!txn_id_check(id) || store_version_find(store, id) == 0) continue;
+        if (found != 0) buffer_append_byte(answer, ',');
+        json_string_append(answer, id);
+        found += 1;
+    }
+    buffer_append_byte(answer, ']');
+}
+
+internal void room_catch_up(Conn *conn, S64 since, U64 behind_most, Slice pending)
 {
     Room *room = conn->room;
     Store *store = &room->store;
@@ -493,6 +516,7 @@ internal void room_catch_up(Conn *conn, S64 since, U64 behind_most)
         }
         answer = answer_begin("{\"t\":\"ready\",\"version\":");
         buffer_append_number(answer, store->version);
+        if (conn->can_edit) room_committed_append(store, answer, pending);
         buffer_append_text(answer, "}");
         conn_send_buffer(conn, answer);
         conn->ready = 1;
@@ -535,7 +559,7 @@ internal void room_join(Conn *conn, Room *room, Slice key, Slice name, Slice col
     conn->slot = slot;
     conn->can_edit = role == ROLE_EDIT;
     conn_describe(conn, name, color);
-    room_catch_up(conn, since, REPLAY_MAX);
+    room_catch_up(conn, since, REPLAY_MAX, slice_make(NULL, 0));
 }
 
 internal void room_follow(Conn *conn, U32 follow)
@@ -668,8 +692,8 @@ internal S64 json_integer(Slice raw, S64 otherwise)
 
 internal void room_receive_text(Conn *conn, Slice text)
 {
-    enum { MK_T, MK_ID, MK_LABEL, MK_OPS, MK_KEY, MK_NAME, MK_COLOR, MK_SINCE, MK_VERSION, MK_COUNT };
-    static const char *const KEYS[MK_COUNT] = { "t", "id", "label", "ops", "key", "name", "color", "since", "version" };
+    enum { MK_T, MK_ID, MK_LABEL, MK_OPS, MK_KEY, MK_NAME, MK_COLOR, MK_SINCE, MK_VERSION, MK_PENDING, MK_COUNT };
+    static const char *const KEYS[MK_COUNT] = { "t", "id", "label", "ops", "key", "name", "color", "since", "version", "pending" };
     Slice part[MK_COUNT], key, value, type, words[MK_COUNT];
     const U8 *at = text.str, *end = text.str + text.size;
     JsonWalk walk;
@@ -691,7 +715,7 @@ internal void room_receive_text(Conn *conn, Slice text)
     if (conn->slot == 0) { conn_close(conn, 4001, "join first"); return; }
     if (slice_match_text(type, "loaded")) { 
         /* Edits went on while it was loading. However many, loading again would not be faster. */
-        if (!conn->ready) room_catch_up(conn, json_integer(part[MK_VERSION], -1), LOG_KEEP);
+        if (!conn->ready) room_catch_up(conn, json_integer(part[MK_VERSION], -1), LOG_KEEP, part[MK_PENDING]);
         return;
     }
     if (!conn->ready) return;

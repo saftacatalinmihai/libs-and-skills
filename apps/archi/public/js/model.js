@@ -216,7 +216,7 @@ const NEEDED_BY = {
 
 // Apply operations in place. Returns { inverse, changed }: the operations that undo exactly
 // what happened, and the records touched, as "table/id" strings.
-export function apply(model, ops) {
+export function apply(model, ops, written = null) {
   const inverse = [];
   const changed = new Set();
   const remove = (table, key) => {
@@ -246,7 +246,9 @@ export function apply(model, ops) {
       }
       if (!differs) continue;
       model.put(table, key, after);
-      inverse.push(["set", table, key, old]);
+      const restore = ["set", table, key, old];
+      inverse.push(restore);
+      if (written) written.set(restore, body);
     }
     changed.add(table + "/" + key);
   }

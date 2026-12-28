@@ -90,6 +90,9 @@ int main(int argc, char **argv)
 
     ms_session_config_init(&session_config);
     session_config.role = MS_ROLE_HOST;
+    /* Absolute positions and cumulative clicks stay valid until the visit ends.
+       Zeroing a silent player's counter would place a stone on timeout and another on return. */
+    session_config.input_timeout_seconds = session_config.peer_timeout_seconds;
     session_config.schema_id = TOGETHER_SCHEMA;
     session_config.frame_size = sizeof(Frame);
     session_config.input_size = sizeof(Input);

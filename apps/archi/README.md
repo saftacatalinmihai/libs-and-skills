@@ -114,6 +114,10 @@ The browser:
 - **Relationship rules come from an unofficial source.** `tools/import-relations.mjs` builds `relations.js` from the ArchiMate 4 relationship tables of Linked.Archi (CC BY 4.0, Kalin Maldzhanski), an independent encoding of Appendix B.5. They have not been compared with the standard itself.
 - **Exchange files are written in the 3.x format,** the newest one found when this was built. Version 4 types become the closest 3.x type, and the exact type, specialization and multiplicity travel as properties. This editor reads them back; other tools show them as properties. Icon notation and line widths are kept only in the JSON export.
 - A model holds up to 20,000,000 records and 8 GB, and 8,191 people at once. History keeps the newest 5,000 changes.
+  When reconnecting through a snapshot, the editor checks up to 32 unacknowledged edits against that history
+  before resending them. It cannot recognize a lost acknowledgement once its edit has aged out of history.
+- Undo and redo use the field values from the order in which the room accepted edits. If a field has since
+  changed to another value, the editor leaves it alone when undoing a field edit.
 - A power cut can lose the last moments of editing on the server. Browsers that are still open send again only what was not confirmed.
 - Archi files that contain images are zip archives and are not read. Export those from Archi to the exchange format first.
 

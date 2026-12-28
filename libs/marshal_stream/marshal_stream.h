@@ -2026,7 +2026,8 @@ MS_API int ms_input_ring_replay_range(const MsInputRing *ring, MsU32 acknowledge
     *first_sequence_out = 0u;
     *end_sequence_out = 0u;
     if (acknowledged_sequence > ring->latest_sequence) return 0;
-    if (ring->latest_sequence - acknowledged_sequence >= ring->capacity) return 0;
+    /* Replay starts one past the acknowledgement, so a full ring still fits. */
+    if (ring->capacity == 0u || ring->latest_sequence - acknowledged_sequence > ring->capacity) return 0;
     *first_sequence_out = acknowledged_sequence + 1u;
     *end_sequence_out = ring->latest_sequence + 1u;
     return 1;

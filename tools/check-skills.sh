@@ -27,7 +27,7 @@ for skill in skills/*/; do
 done
 
 # Calls of our own functions, such as ts_play(. handmade-style shows code of its own.
-for call in $(find skills -name '*.md' ! -path '*/handmade-style/*' -exec grep -ohE '\b(ms|ts|mrui)_[a-z0-9_]+\(' {} + | tr -d '(' | sort -u); do
+for call in $(find skills -name '*.md' ! -path '*/handmade-style/*' -exec grep -ohE '\b(ms|ts|mrui|lm)_[a-z0-9_]+\(' {} + | tr -d '(' | sort -u); do
     grep -qE "\b$call\(" libs/*/*.h || bad "a skill calls $call, which no library has"
 done
 

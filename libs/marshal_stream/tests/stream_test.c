@@ -533,7 +533,11 @@ static void test_session_helpers(void)
         seq = ms_input_ring_push(&ring, &cmd);
         assert(seq == i);
     }
-    assert(!ms_input_ring_replay_range(&ring, 2u, &first, &end)); /* too old */
+    assert(!ms_input_ring_replay_range(&ring, 3u, &first, &end)); /* 4 was overwritten */
+    assert(ms_input_ring_replay_range(&ring, 4u, &first, &end));
+    assert(first == 5u && end == 13u);
+    for (i = first; i < end; i++)
+        assert(((const TestInput *)ms_input_ring_get(&ring, i))->seq == i);
     assert(ms_input_ring_replay_range(&ring, 9u, &first, &end));
     assert(first == 10u && end == 13u);
     for (i = first; i < end; i++)

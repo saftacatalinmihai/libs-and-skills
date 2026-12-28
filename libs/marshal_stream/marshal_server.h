@@ -377,25 +377,26 @@ static int ms_internal_server_file_load(MsServer *s, const char *disk_path, cons
 static int ms_internal_server_folder_load(MsServer *s, const char *path)
 {
     char disk[4096], inner[MS_SERVER_PATH_MAX];
+    size_t root_length = strlen(s->config.web_dir), folder_length = strlen(path);
     struct dirent *entry;
     DIR *folder;
     int ok = 1;
-    if (strlen(s->config.web_dir) + strlen(path) + MS_SERVER_PATH_MAX >= sizeof disk) { errno = ENAMETOOLONG; return 0; }
-    sprintf(disk, "%s%s", s->config.web_dir, path);
+    if (root_length + sizeof inner > sizeof disk || folder_length >= sizeof inner) { errno = ENAMETOOLONG; return 0; }
+    memcpy(disk, s->config.web_dir, root_length);
+    memcpy(disk + root_length, path, folder_length + 1u);
     folder = opendir(disk);
     if (folder == NULL) return 0;
     while (ok && (entry = readdir(folder)) != NULL)
     {
         struct stat info;
-        size_t folder_length, name_length;
+        size_t name_length;
         if (entry->d_name[0] == '.') continue;
-        folder_length = strlen(path);
         name_length = strlen(entry->d_name);
         if (folder_length + name_length + 2u > sizeof inner) { errno = ENAMETOOLONG; ok = 0; break; }
         memcpy(inner, path, folder_length);
         inner[folder_length] = '/';
         memcpy(inner + folder_length + 1u, entry->d_name, name_length + 1u);
-        sprintf(disk, "%s%s", s->config.web_dir, inner);
+        memcpy(disk + root_length, inner, folder_length + name_length + 2u);
         if (lstat(disk, &info) != 0) { ok = 0; break; }
         if (S_ISDIR(info.st_mode)) { ok = ms_internal_server_folder_load(s, inner); continue; }
         /* a link to a file is followed, one to a folder is not: it could lead round in a circle */

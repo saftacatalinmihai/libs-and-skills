@@ -46,6 +46,11 @@ ln -s "$PWD"/libs-and-skills/skills/* ~/.claude/skills/
 
 - [apps/archi](apps/archi/README.md) — a shared, real-time ArchiMate 4 editor for a small server of your own. The server is C with SQLite; live cursors run on `marshal_stream.h`, on the server and as WebAssembly in the browser.
 
+### A game made with them (`games/`)
+
+- [games/lanternreach](games/lanternreach/README.md) — an original 3D online RPG in C and raylib: one server for native
+  clients and browsers over marshal_stream, saves and live rules in Marshal, hot reload, and a page that plays alone.
+
 ### Vendored runtime (`vendor/`)
 
 - [vendor/marshal/](vendor/marshal/README.md) — Eskil Steenberg's Marshal C sources (including Delve's 4 bugfixes) so Marshal tests compile standalone.

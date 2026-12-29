@@ -5,7 +5,6 @@
 #define MARSHAL_CLIENT_IMPLEMENTATION
 #include "marshal_server.h"
 #include "marshal_client.h"
-#include <signal.h>
 
 #define CHECK(c) do { if (!(c)) { printf("server_test.c:%d failed: %s\n", __LINE__, #c); exit(1); } } while (0)
 #define SCHEMA 0x54455354u

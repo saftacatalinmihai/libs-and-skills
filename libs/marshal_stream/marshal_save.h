@@ -27,7 +27,8 @@
  *     value the caller put there before reading. A renamed field counts as a new one.
  *   - Files are readable by their owner only (0600).
  *
- * The checksum finds accidents, not forgery. Do not read files that strangers can write.
+ * The file uses native endianness and its checksum finds accidents, not forgery.
+ * Do not read files that strangers can write.
  */
 #ifndef MARSHAL_SAVE_H
 #define MARSHAL_SAVE_H
@@ -37,6 +38,7 @@
 #ifndef MARSHAL_TYPE_ROOT_STRUCT
 #include "marshal.h"
 #endif
+typedef char ms_save_check_marshal_uint32[sizeof(uint32) == 4 ? 1 : -1];
 
 #ifndef MS_API
 #define MS_API
@@ -66,15 +68,15 @@ typedef struct MsSaveTable {
     uint32                field_count;
     void                 *rows;         /* the first C struct; only read when writing */
     size_t                row_size;     /* sizeof the C struct */
-    uint32                row_count;    /* in: rows to write, or room for reading. out: rows read, 0 if nothing was */
+    uint32                row_count;    /* in: rows to write, or room for reading. out: rows read (0 on file-level failure) */
     uint32                stored_count; /* out: rows in the file, more than row_count if there was no room */
 } MsSaveTable;
 
 typedef enum MsSaveResult {
     MS_SAVE_NONE = 0,        /* there is no save yet: start afresh */
-    MS_SAVE_UNREADABLE = 1,  /* there is one but it cannot be used: do not write over it unasked */
+    MS_SAVE_UNREADABLE = 1,  /* bad arguments or an unreadable save: do not write over it unasked */
     MS_SAVE_LATEST = 2,      /* read the newest save */
-    MS_SAVE_RECOVERED = 3    /* the newest was missing or damaged, read the one before it */
+    MS_SAVE_RECOVERED = 3    /* recovered from .prev or a complete orphaned .tmp */
 } MsSaveResult;
 
 MS_API void ms_save_table_init(MsSaveTable *table, const char *name, const MsMarshalField *fields,
@@ -108,7 +110,7 @@ MS_API MsSaveResult ms_save_read(const char *path, MsSaveTable *tables, uint32 t
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define MS_SAVE_MEMBER_BYTES 256u   /* a Marshal member has at most 256 elements: longer arrays become several */
+#define MS_SAVE_MEMBER_BYTES 256u   /* a Marshal member holds at most 256 bytes: longer arrays become several */
 #define MS_SAVE_MEMBERS_MAX  1024u  /* members in one table, after that splitting */
 #define MS_SAVE_PATH_MAX     4096u
 
@@ -145,7 +147,7 @@ static int ms_internal_save_part_name(char *out, const char *name, uint32 part)
 }
 
 static uint64 ms_internal_save_checksum(const uint8 *bytes, size_t size)
-{   /* 64-bit FNV-1a, but from the starting number that Lanternreach's saves already use */
+{   /* 64-bit FNV-1a with a non-standard offset basis kept for existing-file compatibility */
     uint64 h = ((uint64)0x14650fb0u << 32) | (uint64)0x739d0383u;
     uint64 prime = ((uint64)1u << 40) | (uint64)0x1b3u;
     size_t i;
@@ -543,7 +545,12 @@ MS_API MsSaveResult ms_save_read(const char *path, MsSaveTable *tables, uint32 t
     for (i = 0u; i < table_count; i++)
     {
         size_t stored;
-        if (ms_internal_save_table_measure(&tables[i], &stored) == 0u) return MS_SAVE_UNREADABLE;
+        if (ms_internal_save_table_measure(&tables[i], &stored) == 0u)
+        {
+            uint32 j;
+            for (j = 0u; j < table_count; j++) tables[j].row_count = tables[j].stored_count = 0u;
+            return MS_SAVE_UNREADABLE;
+        }
     }
     for (attempt = 0u; attempt < 3u; attempt++)
     {
@@ -551,6 +558,13 @@ MS_API MsSaveResult ms_save_read(const char *path, MsSaveTable *tables, uint32 t
         uint8 *bytes;
         sprintf(name, "%s%s", path, endings[attempt]);
         bytes = ms_internal_save_file_read(name, &view, &status);
+        /* A transient I/O or permission error on the primary save must not silently roll back to .prev. */
+        if (status == MS_SAVE_FILE_ERROR)
+        {
+            found = 1;
+            if (attempt == 0u) break;
+            continue;
+        }
         /* a torn .tmp beside nothing is a first save that never happened */
         if (status != MS_SAVE_FILE_MISSING && attempt < 2u) found = 1;
         if (bytes == NULL) continue;

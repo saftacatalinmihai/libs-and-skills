@@ -2,9 +2,17 @@
 # Run under xvfb-run from the repository root after make ui.
 set -eu
 log=build/reload.log
+ok=0
 ./build/marshal_raylib_ui > "$log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+cleanup() {
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    if [ "$ok" -ne 1 ] && [ -f "$log" ]; then
+        cat "$log"
+    fi
+}
+trap cleanup EXIT
 
 window=$(timeout 15 xdotool search --sync --onlyvisible --pid "$pid" | head -1)
 if [ -n "$window" ]; then
@@ -15,11 +23,11 @@ if [ -n "$window" ]; then
         if grep -Fq '[hot] reloaded #1' "$log"; then
             sleep 0.5
             kill -0 "$pid"
+            ok=1
             exit 0
         fi
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
     done
 fi
-cat "$log"
 exit 1

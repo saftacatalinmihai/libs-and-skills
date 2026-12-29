@@ -32,7 +32,7 @@ static LmU32 read_all(const LmPack *pack, int must, int dump)
             if (ok && must) for (n = 0; n < l->verts; n++)
             {
                 CHECK(v[n].weight[0] + v[n].weight[1] + v[n].weight[2] == (m.bones ? 255 : 0) && v[n].weight[3] == 0 && v[n].normal[3] >= 0);
-                CHECK(v[n].x >= m.lo[0] - 1e-4f && v[n].x <= m.lo[0] + m.span[0] + 1e-4f && v[n].y >= m.lo[1] - 1e-4f && v[n].y <= m.lo[1] + m.span[1] + 1e-4f);
+                CHECK(v[n].x >= m.lo[0] - 1e-4f && v[n].x <= m.lo[0] + m.span[0] + 1e-4f && v[n].y >= m.lo[1] - 1e-4f && v[n].y <= m.lo[1] + m.span[1] + 1e-4f && v[n].z >= m.lo[2] - 1e-4f && v[n].z <= m.lo[2] + m.span[2] + 1e-4f);
             }
             if (dump) for (n = 0; n < l->indices; n++) { LmVertex *c = &v[index[n]]; printf("%s %u %.6f %.6f %.6f %d %d %d %d %u %u %u %u\n", m.name, k, (double)c->x, (double)c->y, (double)c->z, c->normal[0], c->normal[1], c->normal[2], c->normal[3], c->uv[0], c->uv[1], m.bones ? c->bone[0] : 0u, c->weight[0]); }
             free(v); free(index); free(scratch);
@@ -52,23 +52,29 @@ static void test_pose(void)
     lm_pose(b, 2, turns, m); lm_bend(m, &v, 1, &o); CHECK(gap(o.x, -1) < 1e-5f && gap(o.y, 1) < 1e-5f && o.normal[0] <= -125);
     turns[2] = half; turns[3] = half;       /* and one at the shoulder, which carries the elbow along */
     lm_pose(b, 2, turns, m); lm_bend(m, &v, 1, &o); CHECK(gap(o.x, -1) < 1e-5f && gap(o.y, -1) < 1e-5f && o.normal[1] <= -125);
+    memset(&v, 0, sizeof v); v.x = 3; v.normal[2] = 100;
+    lm_bend(NULL, &v, 1, &o); CHECK(o.x == 3 && o.normal[2] == 100);
 }
 
 static void test_inflate(void)
 {
     static const LmU8 STORED[] = { 0x78, 0x01, 1, 3, 0, 0xfc, 0xff, 'a', 'b', 'c', 0x02, 0x4d, 0x01, 0x27 };
     static const LmU8 FIXED[] = { 0x78, 0x9c, 0x4b, 0x4c, 0x4a, 0x06, 0x00, 0x02, 0x4d, 0x01, 0x27 };
+    static const LmU8 TRAILING[] = { 0x78, 0x9c, 0x4b, 0x4c, 0x4a, 0x06, 0x00, 0x00, 0x02, 0x4d, 0x01, 0x27 };
     LmU8 out[3], bad[sizeof FIXED];
     CHECK(lm__inflate(STORED, sizeof STORED, out, 3) && !memcmp(out, "abc", 3)); memset(out, 0, 3); CHECK(lm__inflate(FIXED, sizeof FIXED, out, 3) && !memcmp(out, "abc", 3));
     CHECK(!lm__inflate(FIXED, sizeof FIXED, out, 2)); memcpy(bad, FIXED, sizeof bad); bad[10] ^= 1u; CHECK(!lm__inflate(bad, sizeof bad, out, 3));
+    CHECK(!lm__inflate(TRAILING, sizeof TRAILING, out, 3));
 }
 
 int main(int count, char **args)
 {
-    FILE *file; long size; LmU8 *data, *copy; LmPack pack; LmU32 i, k, opened = 0, good = 0, table;
+    FILE *file; long size; LmU8 *data, *copy; LmPack pack, zero; LmU32 i, k, opened = 0, good = 0, table;
     CHECK(count > 1); file = fopen(args[1], "rb"); CHECK(file); fseek(file, 0, SEEK_END); size = ftell(file); rewind(file); CHECK(size > 0);
     data = (LmU8 *)malloc((size_t)size); CHECK(data && fread(data, 1, (size_t)size, file) == (size_t)size); fclose(file);
     CHECK(lm_open(&pack, data, (size_t)size)); CHECK(read_all(&pack, 1, count > 2) > 0); if (count > 2) { free(data); return 0; }
+    memset(&zero, 0, sizeof zero);
+    CHECK(!lm_open(NULL, data, (size_t)size) && lm_find(&zero, "x") == LM_NONE && lm_find(&pack, NULL) == LM_NONE);
     CHECK(lm_find(&pack, "nobody") == LM_NONE && lm_find(&pack, "") == LM_NONE && lm_find(&pack, "a name that is far too long to be in any pack") == LM_NONE);
     for (i = 0; i < pack.models; i++) { LmModel m; CHECK(lm_model(&pack, i, &m) && lm_find(&pack, m.name) == i); }
     CHECK(!lm_model(&pack, pack.models, NULL) && !lm_picture(&pack, pack.pictures, NULL));
@@ -82,6 +88,12 @@ int main(int count, char **args)
         free(copy);
     }
     copy = (LmU8 *)malloc((size_t)size); CHECK(copy);
+    /* Invalid side, picture kind, sparse layer, and negative span must fail lm_open. */
+    memcpy(copy, data, (size_t)size); put_u32(copy + 8, 0u); CHECK(!lm_open(&pack, copy, (size_t)size));
+    memcpy(copy, data, (size_t)size); put_u32(copy + 8, 300u); CHECK(!lm_open(&pack, copy, (size_t)size));
+    memcpy(copy, data, (size_t)size); put_u32(copy + LM__HEAD, 99u); CHECK(!lm_open(&pack, copy, (size_t)size));
+    memcpy(copy, data, (size_t)size); put_u32(copy + LM__HEAD + 4u, 1u); CHECK(!lm_open(&pack, copy, (size_t)size));
+    memcpy(copy, data, (size_t)size); put_u32(copy + LM__HEAD + lm__u32(data + 12) * LM__PICTURE + 60u, 0xbf800000u); CHECK(!lm_open(&pack, copy, (size_t)size));
     for (i = 0; i < 6000u; i++)
     {
         LmU32 hits = 1u + rnd() % 4u; memcpy(copy, data, (size_t)size);

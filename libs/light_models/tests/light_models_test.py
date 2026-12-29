@@ -2,7 +2,7 @@
 
   python3 light_models_test.py READER            READER is light_models_test.c, built
   python3 light_models_test.py --small small.pack       makes the pack that light_models_test.c is run on"""
-import json, os, struct, subprocess, sys, tempfile
+import io, json, os, struct, subprocess, sys, tempfile
 import numpy as np, trimesh
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
@@ -22,7 +22,7 @@ def figure():
     scene.add_geometry(arm, 'arm2', geom_name='arm2', transform=np.diag([-1.0, 1, 1, 1]) @ right); return scene      # a mirrored node turns every triangle inside out
 
 def post():
-    """A post through two blocks that hide the middle of its long triangles; it must stay."""
+    """A post through one block that hides the middle of its long triangles; it must stay."""
     post = trimesh.creation.box((0.2, 4, 0.2)); block = trimesh.creation.box((0.5, 1.5, 0.5)); return trimesh.Scene([post, block])
 
 def painted_box():
@@ -40,14 +40,16 @@ def fails(folder, text, change, **more):
     assert r.returncode == 1 and text in r.stderr and 'Traceback' not in r.stderr, (text, r.stderr); assert not os.path.exists(os.path.join(folder, 'bad.pack'))
 
 def pictures(path):
-    data = open(path, 'rb').read(); count, = struct.unpack_from('<I', data, 12); import io
+    with open(path, 'rb') as file: data = file.read()
+    count, = struct.unpack_from('<I', data, 12)
     return {(kind, layer): np.asarray(Image.open(io.BytesIO(data[at:at + size])).convert('RGB')) for kind, layer, at, size in (struct.unpack_from('<4I', data, 24 + 16 * i) for i in range(count))}
 
 def main(reader):
     with tempfile.TemporaryDirectory() as folder:
         figure().export(os.path.join(folder, 'figure.glb')); painted_box().export(os.path.join(folder, 'box.glb')); post().export(os.path.join(folder, 'post.glb')); pack = os.path.join(folder, 'out.pack')
         models = {'figure': dict(source='figure.glb', size=['y', 2], tris=[3000, 400], tex=256, masks=[None, {'hue': [345, 15], 'sat': [0.4, 0.6]}], bones=BONES), 'box': dict(source='box.glb', size=['y', 1], tris=[200], tex=64), 'post': dict(source='post.glb', size=['y', 4], tris=[200], tex=64)}
-        r = run('pack', manifest(folder, models, layer=512), pack); assert r.returncode == 0, r.stderr; first = open(pack, 'rb').read()
+        r = run('pack', manifest(folder, models, layer=512), pack); assert r.returncode == 0, r.stderr
+        with open(pack, 'rb') as file: first = file.read()
         dump = subprocess.run([reader, pack, 'dump'], capture_output=True, text=True); assert dump.returncode == 0, dump.stderr; rows = [l.split() for l in dump.stdout.splitlines()]; sheet = pictures(pack)
         for level, count in ((0, 3000), (1, 400)):
             c = np.array([x[2:] for x in rows if x[0] == 'figure' and x[1] == str(level)], float); p, n, light = c[:, :3], c[:, 3:6], c[:, 6]; assert count * 0.8 < len(c) / 3 < count * 1.1, len(c) / 3
@@ -61,8 +63,10 @@ def main(reader):
             pit = ball & (np.hypot(p[:, 1] - 1, p[:, 2]) < 0.35); assert not pit.any() or light[pit].mean() < light[ball & (p[:, 1] > 1.8)].mean()
         box = np.array([x[2:9] for x in rows if x[0] == 'box'], float); assert len(box) == 36 and np.allclose([box[:, :3].min(0), box[:, :3].max(0)], [[-.25, 0, -.25], [.25, 1, .25]], atol=1e-3)
         ends = np.array([x[2:5] for x in rows if x[0] == 'post'], float); assert len(ends) >= 60 and np.ptp(ends[:, 1]) > 3.99, 'the post is gone'
-        r = run('pack', os.path.join(folder, 'models.json'), pack); assert r.stdout.count('as before') == 3 and open(pack, 'rb').read() == first
-        again = os.path.join(folder, 'again.pack'); r = run('pack', os.path.join(folder, 'models.json'), again); assert open(again, 'rb').read() == first, 'the same models make another pack'
+        r = run('pack', os.path.join(folder, 'models.json'), pack)
+        with open(pack, 'rb') as file: assert r.stdout.count('as before') == 3 and file.read() == first
+        again = os.path.join(folder, 'again.pack'); r = run('pack', os.path.join(folder, 'models.json'), again)
+        with open(again, 'rb') as file: assert file.read() == first, 'the same models make another pack'
         r = run('look', os.path.join(folder, 'models.json'), os.path.join(folder, 'look.png'), 'figure'); assert r.returncode == 0 and Image.open(os.path.join(folder, 'look.png')).size == (1800, 900), r.stderr
 
         fails(folder, 'unknown', dict(trsi=[3])); fails(folder, 'No such file', dict(source='none.glb')); fails(folder, 'nothing is left', dict(drop=[[[-9, -9, -9], [9, 9, 9]]])); fails(folder, 'must come before', dict(bones=BONES[1:]))

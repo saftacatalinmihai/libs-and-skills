@@ -14,15 +14,16 @@ In **one** C/C++ translation unit:
 
 ```c
 #define MARSHAL_STREAM_IMPLEMENTATION
-/* Optional feature flags: */
+/* Define feature flags in every TU that uses their declarations: */
 /* #define MARSHAL_STREAM_USE_ZSTD       -- Zstd level-1 keyframes & dense deltas (-lzstd) */
 /* #define MARSHAL_STREAM_USE_UDP        -- Nonblocking IPv4 UDP wrapper (POSIX / Winsock) */
-/* #define MARSHAL_STREAM_USE_MARSHAL    -- Marshal schema hash, layout verify & config sync */
-/* #define MARSHAL_STREAM_USE_RAYLIB_UI  -- NETWORK MarshalUiContextGroup + ensure helper */
+/* #define MARSHAL_STREAM_USE_MARSHAL    -- C99+: Marshal schema hash, verify & config sync */
+/* #define MARSHAL_STREAM_USE_RAYLIB_UI  -- C99+: NETWORK MarshalUiContextGroup helper */
 #include "marshal_stream.h"
 ```
 
-Include `"marshal_stream.h"` anywhere else for declarations only.
+Include `"marshal_stream.h"` anywhere else for declarations only (with the same
+feature flags if you call Layer 4 functions there).
 
 AI agents: use the skills [marshal-stream](../../skills/marshal-stream/SKILL.md) for networking and
 [marshal-save](../../skills/marshal-save/SKILL.md) for save files.
@@ -37,7 +38,7 @@ AI agents: use the skills [marshal-stream](../../skills/marshal-stream/SKILL.md)
    `ZSTD_BLOCKS`). Caller supplies scratch memory; no stack bloat.
 3. **Layer 2 — Transport-agnostic replication state machine** (`MsSession`):
    - Caller owns memory via `ms_session_memory_size(&cfg)` + `ms_session_init(mem, size, &cfg)`
-     (sized strictly to `frame_size`, `input_size`, `slot_count`, and `role`).
+     (sized to `frame_size`, `input_size`, `slot_count`, `history_count`, `datagram_max`, and `role`).
    - Caller owns entropy (`cfg.random_seed`) and packet I/O via pull-based
      `ms_session_packet_receive()` and `ms_session_packet_pop()`.
    - Zero stored function pointers -> safe across `dlopen` hot reloads, deterministic
@@ -47,60 +48,39 @@ AI agents: use the skills [marshal-stream](../../skills/marshal-stream/SKILL.md)
    replay, unreliable-UDP edge-event latching, slot-to-entity reuse tracking, and
    remote smoothing.
 5. **Layer 4 — Optional adapters**:
-   - `MARSHAL_STREAM_USE_UDP`: nonblocking IPv4 UDP wrapper (`ms_open`, `ms_poll`,
-     `ms_publish`, `ms_send`, `ms_latest`, `ms_input`, `ms_stats`, `ms_close`).
-   - `MARSHAL_STREAM_USE_MARSHAL`: FNV-1a schema hashing (`ms_marshal_schema_hash`),
-     safe struct verification (`ms_marshal_struct_verify`), pointer workaround
-     (`ms_marshal_pointer_set`), and whitelisted root config sync
-     (`ms_marshal_config_pack/unpack`).
-   - `MARSHAL_STREAM_USE_RAYLIB_UI`: ready-made `NETWORK` contextual pod for
-     `marshal_raylib_ui.h`.
+   - `MARSHAL_STREAM_USE_UDP`: nonblocking IPv4 UDP wrapper (`ms_open`..`ms_close`).
+   - `MARSHAL_STREAM_USE_MARSHAL`: FNV-1a schema hashing, packed-struct layout verify,
+     pointer binding, and whitelisted config sync.
+   - `MARSHAL_STREAM_USE_RAYLIB_UI`: ready-made `NETWORK` contextual pod for `marshal_raylib_ui.h`.
 
-## Three more headers beside it
+## Companion headers
 
 Each is a separate header, so `marshal_stream.h` alone still needs only the C library.
 
 | Header | What it adds | Needs |
 | :--- | :--- | :--- |
-| [marshal_server.h](marshal_server.h) | One port for the web page (HTTP), browser players (WebSocket) and desktop players (UDP). Events are pulled, one thread, no callbacks. | Linux, `marshal_stream.h` |
-| [marshal_client.h](marshal_client.h) | The player's end: the same five calls over UDP on a desktop and WebSocket in a browser. | POSIX or Emscripten, `marshal_stream.h` |
-| [marshal_save.h](marshal_save.h) | Save files that survive a crash, damage and new versions of your structs. Works without any networking. | POSIX files, Marshal |
+| [marshal_server.h](marshal_server.h) | One port for HTTP static files, WebSockets, and UDP. Events are pulled, one thread, no callbacks. | Linux, `marshal_stream.h` |
+| [marshal_client.h](marshal_client.h) | Matching client over UDP (desktop) and WebSocket (browser). | POSIX or Emscripten, `marshal_stream.h` |
+| [marshal_save.h](marshal_save.h) | Crash-safe, evolving save files usable without networking. | POSIX files, Marshal (C99+) |
 
-[examples/together_server.c](examples/together_server.c) uses all three in one small
-game: everybody moves a dot and puts down stones, and the stones outlive the server.
+[examples/together_server.c](examples/together_server.c) (`marshal_server.h` + `marshal_save.h`)
+and [examples/together_client.c](examples/together_client.c) (`marshal_client.h`) demonstrate all
+three together:
 
 ```sh
 make together && build/together_server      # then build/together_client 127.0.0.1
 make together-web                           # needs emcc; open http://localhost:7788 in a few browsers
 ```
 
-### Server
+### Server & saves notes
 
-`ms_server_wait` sleeps, `ms_server_next` returns one event at a time, and
-`ms_server_send_to` takes the address that `ms_session_packet_pop` gives. That is enough
-for one `MsSession` shared by everybody. For a private view per player keep a session for
-each guest number: create it on `MS_SERVER_OPEN`, free it on `MS_SERVER_CLOSE`.
-
-* A guest that floods, stops reading or goes silent is limited, skipped or closed; it
-  cannot hold up the others or make memory grow without end.
-* WebSockets are accepted only from pages of the same host, or from `config.origin`.
-* Browsers need a TLS proxy in front (Caddy, nginx, a tunnel). Then set
-  `config.address_header`, or the limit per address cannot see who is who.
-* Files are read once at the start. There is no compression and no `%20` in names: the proxy
-  can do the first, and the second is not needed for a game's own files.
-* UDP senders can forge their address and take guest places until they time out. On the
-  open internet use `config.udp = 0` unless you need desktop players.
-
-### Saves
-
-Describe each struct with a table of `MS_SAVE_FIELD`, the same table that
-`ms_marshal_schema_hash` takes. Fields are matched by name: add, remove, reorder, resize
-or change the number type freely, and set defaults before reading. Renaming a field loses
-its value. Structs may have padding, and arrays may be longer than Marshal's 256 elements.
-
-`ms_save_read` says which case it is. Treat `MS_SAVE_UNREADABLE` as an error and not as
-a new game, or the next save replaces what might have been repaired by hand. To save
-without a pause, copy the rows and call `ms_save_write` from another thread.
+- Behind a TLS proxy (Caddy, nginx, tunnel), set `config.address_header` so `guests_per_address`
+  sees the real client IP (only IPv4 loopback `127.0.0.0/8` is exempt).
+- On the open internet, use `config.udp = 0` unless you need desktop UDP players (UDP source
+  addresses can be forged). Static files are read once at startup with no `%20` decoding or compression.
+- `marshal_save.h` matches fields by name (`MS_SAVE_FIELD`), uses native endianness, and splits
+  arrays larger than Marshal's **256-byte** member limit into `name`, `name.1`, ... parts.
+  Treat `MS_SAVE_UNREADABLE` as an error and never overwrite it automatically.
 
 ## Data contract & security
 
@@ -115,7 +95,7 @@ Use the same frame layout, datagram size, history size and codec features on bot
 ends. Input travels in one packet. Keep `input_size` at or below both
 `MS_INPUT_MAX` and `datagram_max - MS_HEADER_BYTES`. For example, a 104-byte
 datagram carries up to 64 input bytes. Invalid settings return zero from
-`ms_session_memory_size` and NULL from `ms_session_init`.
+`ms_session_memory_size` and NULL from `ms_session_init` (`random_seed == 0` defaults to `1`).
 
 Drain `ms_session_packet_pop` after each publish. The host budgets enough packets
 per peer to finish a keyframe before its next scheduled refresh on a lossless
@@ -137,6 +117,7 @@ For example, without Zstd the sparse case uses 577 payload bytes in one packet,
 or 36.2 KiB/s. A raw keyframe uses 32,769 bytes in 29 packets, or 1,988 KiB/s
 if repeated every tick. Measure your own frame data before sizing a link.
 
-Run `make coverage` with GCC and gcov for line and branch counts from the
-C89 UDP and Zstd suite. Annotated files are in `build/coverage/`. This run
-excludes the C99 Marshal adapter and the UI.
+Run `make coverage` with GCC and gcov for line and branch counts from
+`tests/stream_test.c` (core + UDP + Zstd). Annotated files are in
+`build/coverage/`. This run excludes `marshal_server.h`, `marshal_client.h`,
+`marshal_save.h`, the C99 Marshal adapter, and the UI.

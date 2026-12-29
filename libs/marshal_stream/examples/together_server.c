@@ -84,7 +84,7 @@ int main(int argc, char **argv)
     tables_make(tables);
     loaded = ms_save_read(save_path, tables, 2u);
     if (loaded == MS_SAVE_UNREADABLE) { fprintf(stderr, "%s and the save before it are damaged; move them away to start anew\n", save_path); return 1; }
-    if (loaded == MS_SAVE_RECOVERED) fprintf(stderr, "%s was damaged; went back to the save before it\n", save_path);
+    if (loaded == MS_SAVE_RECOVERED) fprintf(stderr, "%s was missing or damaged; recovered from a fallback save\n", save_path);
     frame.visits = totals.visits;
     frame.stone_count = totals.stone_count;
 

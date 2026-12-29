@@ -168,6 +168,16 @@ static void damage(void)
     unlink(prev); CHECK(marks_read(&serial) == MS_SAVE_RECOVERED && serial == 2u);
     unlink(tmp); CHECK(marks_read(&serial) == MS_SAVE_UNREADABLE);
     clean();
+    /* unreadable primary save (e.g. EACCES) must return MS_SAVE_UNREADABLE, not roll back to .prev */
+    if (geteuid() != 0)
+    {
+        CHECK(marks_write(1, 3) && marks_write(2, 3));
+        CHECK(chmod(path, 0) == 0);
+        CHECK(marks_read(&serial) == MS_SAVE_UNREADABLE);
+        CHECK(chmod(path, 0600) == 0);
+        CHECK(marks_read(&serial) == MS_SAVE_LATEST && serial == 2u);
+        clean();
+    }
     /* a first save that was cut short is no save */
     CHECK(marks_write(3, 3)); file_copy_damaged(path, tmp, 100, -1); unlink(path); CHECK(marks_read(&serial) == MS_SAVE_NONE);
     clean();

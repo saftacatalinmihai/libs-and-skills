@@ -1,7 +1,7 @@
 /*
  * synth_test.c - Standalone Dependable C89 tests for tiny_synth.h, no sound card needed
  *
- * Pitch and scales, the clock landing on exact samples, every wave being audible and in tune,
+ * Pitch and scales, the clock landing on exact samples, every wave being audible, sine tuning,
  * smooth starts and ends, stopping, voice limits, chunk sizes, bad numbers and the WAV header.
  */
 #undef NDEBUG
@@ -199,29 +199,72 @@ static void test_held_and_stop(void)
 static void test_bus_volume(void)
 {
     TsNote n = note_make(TS_SINE, 110, 0.01f, 0, 0.5f);
+    TsU32 done;
     dry(&synth, RATE);
+    dry(&other, RATE);
     ts_play(&synth, &n, 1, 3, 1, 1, 0);
+    ts_play(&other, &n, 1, 3, 1, 1, 0);
     ts_render_f32(&synth, out, RATE / 4u);
+    ts_render_f32(&other, again, RATE / 4u);
     synth.bus[3].volume = 0;
+    other.bus[3].volume = 0;
     ts_render_f32(&synth, out + RATE / 4u * 2u, RATE / 4u);
+    for (done = 0; done < RATE / 4u; )
+    {
+        TsU32 piece = (done % 2u == 0u) ? 1u : 17u;
+        if (piece > RATE / 4u - done) piece = RATE / 4u - done;
+        ts_render_f32(&other, again + (RATE / 4u + done) * 2u, piece);
+        done += piece;
+    }
+    assert(memcmp(out, again, sizeof out[0] * RATE) == 0);
     assert(biggest_jump(out, RATE / 2u) < 0.03f);
     assert(peak(out + (RATE / 4u + TS_BLOCK) * 2u, RATE / 4u - TS_BLOCK) == 0.0f);
 }
 
 static void test_voice_limit(void)
 {
-    TsNote held = note_make(TS_SINE, 220, 0.01f, 0, 0.1f), brief = note_make(TS_BELL, 440, 0.01f, 1, 0.1f);
+    TsNote held = note_make(TS_SINE, 220, 0.01f, 0, 0.1f);
+    TsNote long_note = note_make(TS_BELL, 330, 0.01f, 2.0f, 0.1f);
+    TsNote brief = note_make(TS_BELL, 440, 0.01f, 0.2f, 0.1f);
+    TsNote bad = note_make(TS_SAW, 220, 0.01f, -1.0f, 0.2f);
     TsU32 i;
+    float nan = (float)(HUGE_VAL - HUGE_VAL);
     dry(&synth, RATE);
-    for (i = 0; i < TS_VOICES - 1u; i++) assert(ts_play(&synth, &held, 1, 0, 1, 1, 0) == 1u);
+    /* Negative/NaN life and non-positive tonal hz/pitch are rejected. */
+    assert(ts_play(&synth, &bad, 1, 0, 1, 1, 0) == 0);
+    bad.life = nan;
+    assert(ts_play(&synth, &bad, 1, 0, 1, 1, 0) == 0);
+    bad.life = 0.2f; bad.hz = 0.0f;
+    assert(ts_play(&synth, &bad, 1, 0, 1, 1, 0) == 0);
+    bad.hz = -100.0f;
+    assert(ts_play(&synth, &bad, 1, 0, 1, 1, 0) == 0);
+    bad.hz = 220.0f;
+    assert(ts_play(&synth, &bad, 1, 0, 1, 0, 0) == 0);
+
+    /* Fresh (age == 0) shortest finite voice is stolen even before first render. */
+    for (i = 0; i < TS_VOICES - 1u; i++) assert(ts_play(&synth, &long_note, 1, 0, 1, 1, 0) == 1u);
     assert(ts_play(&synth, &brief, 1, 1, 1, 1, 0) == 1u);
-    ts_render_f32(&synth, out, 1000);
-    assert(ts_play(&synth, &brief, 1, 2, 1, 1, 0) == 1u);     /* takes the brief one's place */
+    assert(ts_play(&synth, &held, 1, 2, 1, 1, 0) == 1u);
     assert(ts_voices_live(&synth) == TS_VOICES);
-    ts_bus_stop(&synth, 2, 0);
-    ts_render_f32(&synth, out, 1000);
-    assert(ts_play(&synth, &held, 1, 0, 1, 1, 0) == 1u);
-    assert(ts_play(&synth, &held, 1, 0, 1, 1, 0) == 0);       /* held notes are never replaced */
+    for (i = 0; i < TS_VOICES; i++) assert(synth.voices[i].bus != 1u);
+
+    /* Non-stopping held notes are never replaced, but fading held notes can be. */
+    dry(&synth, RATE);
+    for (i = 0; i < TS_VOICES; i++) assert(ts_play(&synth, &held, 1, 0, 1, 1, 0) == 1u);
+    assert(ts_play(&synth, &held, 1, 0, 1, 1, 0) == 0);
+    ts_bus_stop(&synth, 0, 0.5f);
+    assert(ts_play(&synth, &held, 1, 1, 1, 1, 0) == 1u);
+
+    /* Tonal cutoff near Nyquist must not cause a large volume jump. */
+    {
+        TsNote open_n = note_make(TS_SINE, 220, 0.01f, 0.25f, 0.4f);
+        TsNote high_cut = open_n;
+        float p_open, p_cut;
+        high_cut.cutoff_hz = 20000.0f;
+        dry(&synth, RATE); ts_play(&synth, &open_n, 1, 0, 1, 1, 0); ts_render_f32(&synth, out, RATE / 4u); p_open = peak(out, RATE / 4u);
+        dry(&synth, RATE); ts_play(&synth, &high_cut, 1, 0, 1, 1, 0); ts_render_f32(&synth, out, RATE / 4u); p_cut = peak(out, RATE / 4u);
+        assert(p_cut <= p_open * 1.1f && p_cut >= p_open * 0.9f);
+    }
 }
 
 /* The same sounds come out whether rendered in one go or in odd pieces, and on every run. */
@@ -230,7 +273,7 @@ static void test_chunks(void)
     TsNote notes[3]; TsU32 done = 0, piece = 1;
     notes[0] = note_make(TS_BELL, 330, 0.002f, 1.5f, 0.4f);
     notes[1] = note_make(TS_SAW, 110, 0.2f, 1.2f, 0.3f); notes[1].cutoff_hz = 900; notes[1].delay = 0.05f;
-    notes[2] = note_make(TS_TRIANGLE, 660, 0.02f, 0, 0.1f); notes[2].hz_end = 220;
+    notes[2] = note_make(TS_TRIANGLE, 660, 0.02f, 0, 0.1f);
     assert(ts_synth_init(&synth, RATE) && ts_synth_init(&other, RATE));
     ts_play(&synth, notes, 3, 0, 1, 1, 0.2f);
     ts_play(&other, notes, 3, 0, 1, 1, 0.2f);

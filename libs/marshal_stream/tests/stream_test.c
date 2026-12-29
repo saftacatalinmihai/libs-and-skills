@@ -1,7 +1,7 @@
 /*
  * stream_test.c - Standalone Dependable C89 tests & fuzzer for marshal_stream.h
  *
- * Tests all 5 layers without raylib or Delve game code:
+ * Tests all 5 layers without raylib or game code:
  *   - Layer 0: symmetric binary adaptive range coder + varints
  *   - Layer 1: delta frame codec (with Zstd and Zstd-free/NULL-ctx modes)
  *   - Layer 2: transport-agnostic MsSession (memory sizing, loss/reorder/outage,
@@ -162,7 +162,7 @@ static void test_codec(void)
         frame[i] = base[i];
     }
 
-    /* Two changed blocks -> exact 1 + 2*(2+16) = 37 bytes in both modes. */
+    /* Two changed blocks -> exact 1 + 2*(2+16) = 37 bytes in plain mode. */
     frame[4] ^= 0x55u;
     frame[sizeof frame - 1u] ^= 0xaau;
     n = ms_frame_encode(&plain, wire, (MsU32)sizeof wire, frame, base, (MsU32)sizeof frame);
@@ -183,7 +183,7 @@ static void test_codec(void)
     assert(ms_frame_decode(&plain, out, (MsU32)sizeof out, NULL, wire, n));
     assert(memcmp(frame, out, sizeof frame) == 0);
 
-    /* Non-monotonic / out-of-bounds block index must fail decode. */
+    /* Non-monotonic block index must fail decode. */
     wire[0] = (MsU8)MS_WIRE_BLOCKS;
     wire[1] = 2u; wire[2] = 0u;
     wire[19] = 1u; wire[20] = 0u;
@@ -276,7 +276,7 @@ static void test_transport_agnostic_session(void)
 
     host_need = ms_session_memory_size(&host_cfg);
     client_need = ms_session_memory_size(&client_cfg);
-    /* Verify right-sized memory (not 3.2 MiB!) and client < host. */
+    /* Verify right-sized memory and client < host. */
     assert(host_need > 0u && host_need < 200000u);
     assert(client_need > 0u && client_need < host_need);
 
@@ -305,7 +305,7 @@ static void test_transport_agnostic_session(void)
     memset(&in1, 0, sizeof in1);
     memset(&in2, 0, sizeof in2);
 
-    /* Connect c1 and c2, run 100 ticks with loss, out-of-order delivery, and >32-tick outage. */
+    /* Connect c1 and c2, run 120 ticks with loss, out-of-order delivery, and >32-tick outage. */
     for (t = 1u; t <= 120u; t++)
     {
         double now = (double)t / 60.0;

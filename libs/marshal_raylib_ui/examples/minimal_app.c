@@ -7,10 +7,20 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <string.h>
 
 #define MARSHAL_RAYLIB_UI_IMPLEMENTATION
 #include "marshal_hot_api.h"
+
+static const Color APP_COL_VOID     = {  10,  13,  19, 255 };
+static const Color APP_COL_RING_DIM = {  62,  82, 112, 175 };
+static const Color APP_COL_AMBER    = { 255, 178,  64, 255 };
+
+static float app_clampf(float v, float lo, float hi)
+{
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
 
 /* ---------- 1. Schema & Migration ---------- */
 
@@ -61,7 +71,7 @@ static MarshalHandleHeader *create_default_config(void)
 {
     MarshalHandleHeader *h = marshal_handle_create_root(4096, "MinimalConfig", MARSHAL_STRUCT_UNIT_NONE,
                                                         "Minimal Marshal + raylib radial UI config");
-    ensure_config_members(h);
+    if (h != NULL) ensure_config_members(h);
     return h;
 }
 
@@ -101,10 +111,14 @@ static bool   g_drag_ring  = false;
 static bool autosave_config(MarshalHandleHeader *h, const MarshalUiState *ui)
 {
     char cfg_path[512], tmp_path[520];
-    snprintf(cfg_path, sizeof(cfg_path), "%s%s", GetApplicationDirectory(), ui->config_filename);
-    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", cfg_path);
+    int n1 = snprintf(cfg_path, sizeof(cfg_path), "%s%s", GetApplicationDirectory(), ui->config_filename);
+    if (n1 < 0 || (size_t)n1 >= sizeof(cfg_path)) return false;
+    int n2 = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", cfg_path);
+    if (n2 < 0 || (size_t)n2 >= sizeof(tmp_path)) return false;
     bool ok = marshal_handle_write_to_file(h, tmp_path) ? true : false;
-    return ok && rename(tmp_path, cfg_path) == 0;
+    if (ok && rename(tmp_path, cfg_path) == 0) return true;
+    remove(tmp_path);
+    return false;
 }
 
 /* ---------- 4. Hot-Reload Entrypoints ---------- */
@@ -113,12 +127,14 @@ void app_init(AppState *state)
 {
     mrui_init(&state->ui, "minimal_config.marshal");
     state->config = mrui_load_or_create(&state->ui, create_default_config);
-    ensure_config_members(state->config);
+    if (state->config != NULL)
+        ensure_config_members(state->config);
 }
 
 void app_frame(AppState *state)
 {
     MarshalHandleHeader *h = state->config;
+    if (h == NULL) return;
     MarshalAccessReturnCode err;
     int sw = GetScreenWidth();
     int sh = GetScreenHeight();
@@ -164,7 +180,7 @@ void app_frame(AppState *state)
             g_drag_ring = true;
         if (g_drag_ring && IsMouseButtonDown(MOUSE_BUTTON_LEFT))
         {
-            radius = mrui_clampf(mdist, 40.0f, 340.0f);
+            radius = app_clampf(mdist, 40.0f, 340.0f);
             marshal_real32_root_set(h, "radius", radius);
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
@@ -173,7 +189,7 @@ void app_frame(AppState *state)
         float wheel = GetMouseWheelMove();
         if (fabsf(wheel) > 0.01f && fabsf(mdist - radius) < 28.0f)
         {
-            count = (int32)mrui_clampf((float)count + (wheel > 0 ? 1.0f : -1.0f), 1.0f, 48.0f);
+            count = (int32)app_clampf((float)count + (wheel > 0 ? 1.0f : -1.0f), 1.0f, 48.0f);
             marshal_int32_root_set(h, "count", count);
         }
     }
@@ -183,16 +199,16 @@ void app_frame(AppState *state)
     }
 
     Color col = {
-        (unsigned char)(mrui_clampf(rgb[0], 0.0f, 1.0f) * 255.0f),
-        (unsigned char)(mrui_clampf(rgb[1], 0.0f, 1.0f) * 255.0f),
-        (unsigned char)(mrui_clampf(rgb[2], 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(app_clampf(rgb[0], 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(app_clampf(rgb[1], 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(app_clampf(rgb[2], 0.0f, 1.0f) * 255.0f),
         255
     };
 
     BeginDrawing();
-    ClearBackground(MRUI_COL_VOID);
+    ClearBackground(APP_COL_VOID);
 
-    DrawCircleLines((int)center.x, (int)center.y, radius, g_drag_ring ? MRUI_COL_AMBER : MRUI_COL_RING_DIM);
+    DrawCircleLines((int)center.x, (int)center.y, radius, g_drag_ring ? APP_COL_AMBER : APP_COL_RING_DIM);
 
     int n = (count < 1) ? 1 : (count > 48 ? 48 : count);
     Vector2 pts[48];
@@ -211,12 +227,15 @@ void app_frame(AppState *state)
         DrawCircleV(pts[i], 10.0f, col);
 
     HitCtx hit_ctx = { h, sw, sh };
+    MarshalHandleHeader *before = state->config;
     mrui_update_and_draw(
         &state->config, &state->ui, create_default_config,
         app_hit_test, &hit_ctx,
         APP_GROUPS, (int)(sizeof(APP_GROUPS) / sizeof(APP_GROUPS[0])),
         sw, sh
     );
+    if (state->config != before && state->config != NULL)
+        ensure_config_members(state->config);
 
     EndDrawing();
 }

@@ -1,15 +1,16 @@
 /*
  * marshal_stream.h - Single-header Dependable C multiplayer replication library
  *
- * Extracted from Delve's Marshal Stream and multiplayer stack.
- * Compiles cleanly as C89 (-std=c89 -pedantic), C99, C11, C17, C23, and C++.
+ * Compiles cleanly as C89 (-std=c89 -pedantic), C99, C11, C17, C23, and C++ (core/Zstd/UDP).
+ * Marshal and raylib UI integrations require C99 or later on LP64 platforms.
  *
  * Usage:
  *   In ONE C/C++ translation unit:
  *       #define MARSHAL_STREAM_IMPLEMENTATION
  *       #include "marshal_stream.h"
  *
- *   Optional feature flags (define before including with IMPLEMENTATION):
+ *   Optional feature flags (define before including; define MARSHAL_STREAM_USE_UDP,
+ *   MARSHAL_STREAM_USE_MARSHAL, and MARSHAL_STREAM_USE_RAYLIB_UI in every TU that uses them):
  *       #define MARSHAL_STREAM_USE_ZSTD       - Zstd level-1 keyframes & dense deltas (-lzstd)
  *       #define MARSHAL_STREAM_USE_UDP        - Nonblocking IPv4 UDP wrapper (POSIX / Winsock)
  *       #define MARSHAL_STREAM_USE_MARSHAL    - Marshal schema hash, layout verify & config sync
@@ -90,8 +91,8 @@ typedef char ms_check_s32[sizeof(MsS32) == 4 ? 1 : -1];
 #include "marshal.h"
 #endif
 #endif
-/* Catch LP64 C89 ABI mismatch in Marshal's dependable_c.h (where uint32 falls
-   back to unsigned long under -std=c89 while libmarshal uses 32-bit uint32_t). */
+/* Catch LP64 ABI mismatch in Marshal's dependable_c.h (where uint32 falls back
+   to unsigned long under -std=c89 or C++, while libmarshal uses 32-bit uint32_t). */
 typedef char ms_check_marshal_uint32[sizeof(uint32) == 4 ? 1 : -1];
 #endif
 
@@ -203,7 +204,7 @@ MS_API int   ms_varint_read(const MsU8 **src_ptr, const MsU8 *src_end, MsU32 *va
 typedef struct MsCodec {
     void  *encoder;              /* ZSTD_CCtx* when MARSHAL_STREAM_USE_ZSTD, else NULL */
     void  *decoder;              /* ZSTD_DCtx* when MARSHAL_STREAM_USE_ZSTD, else NULL */
-    MsU8  *scratch;              /* caller-owned >= MS_BLOCK_LIMIT bytes, or NULL for raw/blocks only */
+    MsU8  *scratch;              /* caller-owned >= MS_BLOCK_LIMIT bytes, or NULL (disables ZSTD_BLOCKS; RAW/BLOCKS/ZSTD_FRAME work) */
     MsU32  scratch_capacity;
     int    zstd_level;           /* default 1 */
 } MsCodec;
@@ -215,7 +216,7 @@ MS_API MsU32 ms_frame_encode(MsCodec *codec, MsU8 *dst, MsU32 dst_capacity,
 MS_API int   ms_frame_decode(MsCodec *codec, void *dst, MsU32 frame_size,
                              const void *baseline, const MsU8 *src, MsU32 src_length);
 
-/* Convenience one-shot codec calls (compatible with legacy marshal_stream). */
+/* Convenience one-shot codec calls. */
 MS_API MsU32 ms_encode(MsU8 *dst, MsU32 capacity, const void *frame,
                        const void *baseline, MsU32 size);
 MS_API int   ms_decode(void *dst, MsU32 size, const void *baseline,
@@ -248,11 +249,11 @@ typedef struct MsSessionConfig {
     MsRole role;
     MsU32  schema_id;
     MsU32  frame_size;
-    MsU32  input_size;            /* must fit in datagram_max - MS_HEADER_BYTES */
+    MsU32  input_size;            /* 1..MS_INPUT_MAX, must fit in datagram_max - MS_HEADER_BYTES */
     MsU32  slot_count;            /* 2..MS_SLOTS (includes host slot 0) */
     MsU32  history_count;         /* >= 2 (default MS_HISTORY = 32) */
     MsU32  datagram_max;          /* >= MS_HEADER_BYTES + 64, <= MS_DATAGRAM */
-    MsU64  random_seed;           /* caller entropy; non-zero */
+    MsU64  random_seed;           /* caller entropy; 0 defaults to 1 */
     MsF32  input_timeout_seconds; /* default 0.25f */
     MsF32  peer_timeout_seconds;  /* default 4.0f */
     int    use_zstd;              /* 1 when MARSHAL_STREAM_USE_ZSTD enabled, else 0 */
@@ -351,13 +352,14 @@ typedef struct MsRateMeter {
     MsF32  kilobytes_per_second;
 } MsRateMeter;
 
-MS_API void  ms_rate_meter_init(MsRateMeter *meter);
+MS_API void  ms_rate_meter_init(MsRateMeter *meter); /* starts last_time at 0.0 */
 MS_API MsF32 ms_rate_meter_update(MsRateMeter *meter, MsU64 total_bytes, double now_seconds);
 
 /* ============================================================================
- * LAYER 4A: Optional Nonblocking IPv4 UDP Wrapper (compatible with Delve)
+ * LAYER 4A: Optional Nonblocking IPv4 UDP Wrapper
  * ============================================================================ */
 
+#if defined(MARSHAL_STREAM_USE_UDP)
 typedef struct MsStream MsStream;
 
 MS_API MsStream   *ms_open(const char *address, MsU16 port, MsU32 schema,
@@ -372,6 +374,7 @@ MS_API void        ms_publish(MsStream *stream, const void *frame);
 MS_API void        ms_send(MsStream *stream, const void *input);
 MS_API const void *ms_latest(const MsStream *stream);
 MS_API MsSession  *ms_stream_session_get(MsStream *stream);
+#endif /* MARSHAL_STREAM_USE_UDP */
 
 /* ============================================================================
  * LAYER 4B: Optional Marshal Schema Hash, Binding & Config Sync Helpers
@@ -393,8 +396,8 @@ typedef struct MsMarshalField {
 MS_API MsU32 ms_marshal_schema_hash(const char *tag, const MsMarshalField *fields,
                                     MsU32 field_count, MsU32 struct_size);
 
-/* Verifies a Marshal struct definition matches the C struct fields (uses safe
-   marshal_struct_get + marshal_struct_members to avoid lookup_by_name NULL aliasing). */
+/* Verifies a Marshal struct definition matches tightly packed C struct fields (no alignment padding).
+   Uses marshal_struct_get + marshal_struct_members to avoid lookup_by_name NULL aliasing. */
 MS_API int ms_marshal_struct_verify(MarshalHandleHeader *handle, MarshalTypeID type_id,
                                     const MsMarshalField *fields, MsU32 field_count);
 
@@ -437,17 +440,16 @@ MS_API MarshalUiContextGroup ms_marshal_ui_network_group(void);
 #if defined(MARSHAL_STREAM_USE_UDP)
 #include <errno.h>
 #include <stdlib.h>
+#include <time.h>
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#include <time.h>
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
 #endif
 #endif
@@ -929,7 +931,7 @@ MS_API int ms_frame_decode(MsCodec *codec, void *dst, MsU32 frame_size,
         return 0;
     }
 
-    memcpy(out, baseline, (size_t)frame_size);
+    if (out != (const MsU8 *)baseline) memcpy(out, baseline, (size_t)frame_size);
     while (at < src_length)
     {
         MsU32 block_index, offset, count;
@@ -1046,7 +1048,7 @@ struct MsSession {
     MsU32    key_size;
     MsU32    key_parts;
     MsU32    pub_tick;
-    MsU32    pub_age;          /* 1..history_count-1 for deltas, 0 for keyframes */
+    MsU32    pub_age;          /* 1..history_count-1 for deltas; pub_phase_keys marks keyframes */
     MsU32    pub_slot;
     MsU32    pub_part;
     MsU32    pub_delta_bytes;
@@ -1054,7 +1056,6 @@ struct MsSession {
     MsU32    pub_key_sent;
     MsU32    key_budget;
     MsU8     pub_active;
-    MsU8     pub_delta_ready;
     MsU8     pub_phase_keys;
     MsU8     client_input_pending;
 
@@ -1179,7 +1180,7 @@ static int ms_internal_config_valid(const MsSessionConfig *config)
     if (config->history_count < 2u) return 0;
     if (config->datagram_max < MS_HEADER_BYTES + 64u || config->datagram_max > MS_DATAGRAM) return 0;
     if (config->input_size > config->datagram_max - MS_HEADER_BYTES) return 0;
-    if (config->input_timeout_seconds < 0.0f || config->peer_timeout_seconds <= 0.0f) return 0;
+    if (!(config->input_timeout_seconds >= 0.0f) || !(config->peer_timeout_seconds > 0.0f)) return 0;
     return 1;
 }
 
@@ -1399,7 +1400,6 @@ MS_API MsSession *ms_session_init(void *memory, MsU64 memory_size, const MsSessi
     s->pub_key_sent = 0u;
     s->key_budget = 0u;
     s->pub_active = 0u;
-    s->pub_delta_ready = 0u;
     s->pub_phase_keys = 0u;
     s->client_input_pending = 0u;
     s->asm_tick = 0u;
@@ -1688,7 +1688,6 @@ MS_API void ms_session_host_publish(MsSession *session, const void *frame)
     session->pub_part = 0u;
     session->pub_delta_bytes = 0u;
     session->pub_delta_parts = 0u;
-    session->pub_delta_ready = 0u;
     session->pub_phase_keys = 0u;
     session->pub_key_sent = 0u;
     session->pub_active = 1u;
@@ -1820,7 +1819,6 @@ MS_API int ms_session_packet_pop(MsSession *session, MsAddress *to_out,
                         session->pub_delta_parts = (session->pub_delta_bytes + session->part_payload - 1u) / session->part_payload;
                         session->pub_slot = session->group_heads[session->pub_age];
                         session->pub_part = 0u;
-                        session->pub_delta_ready = 1u;
                         break;
                     }
                 }
@@ -2485,7 +2483,6 @@ static MsU32 ms_internal_marshal_type_byte_size(MarshalTypeID type)
     }
 }
 
-/* Uses marshal_struct_get + marshal_struct_members to avoid lookup_by_name's NULL aliasing bug. */
 MS_API int ms_marshal_struct_verify(MarshalHandleHeader *handle, MarshalTypeID type_id,
                                     const MsMarshalField *fields, MsU32 field_count)
 {

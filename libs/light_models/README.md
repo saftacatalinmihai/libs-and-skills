@@ -44,14 +44,14 @@ python3 light_models.py pack models.json models.pack
 | :--- | :--- | :--- |
 | `source`, `size` | the GLB, and how long it is along an axis, in your units. It then stands on y 0, centred on x and z | needed |
 | `tris` | triangles of each level, finest first, 1 to 4 levels | `[4000, 800]` |
-| `tex` | side of its square picture, a power of two | `512` |
+| `tex` | side of its square picture, power of two from `64` to `4096` (and `<= layer`) | `512` |
 | `turn` | degrees about y; models should face +z | `0` |
 | `masks` | up to three rules that pick colours: what glows, what can be tinted. They become the red, green and blue of a mask picture | none |
 | `bones` | see below | none |
 | `drop` | boxes `[[x, y, z], [x, y, z]]` in shares of the size; triangles with their middle inside go | none |
 | `hidden` | `true` keeps what cannot be seen from outside, such as rooms | `false` |
 
-At the top level, `layer` (1024) is the side of the shared picture layers and `quality` (80) is that of the JPEGs.
+At the top level, `layer` (`256`, `512`, `1024`, `2048` or `4096`, default `1024`) is the side of the shared picture layers and `quality` (`1` to `95`, default `80`) is that of the colour JPEGs (mask layers are always half side and quality `>= 90`).
 
 A mask rule has `hue` (degrees, from the first round to the second), `sat` and `val` (0 at the first number, full at
 the second; swap them to pick what is grey or dark) and `strength`. A mask can be a list of rules (the best one counts) or `null`.

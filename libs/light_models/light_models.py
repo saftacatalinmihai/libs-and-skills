@@ -42,7 +42,7 @@ def read_bones(given, where):
         check(isinstance(b, dict) and isinstance(b.get('name'), str) and b['name'], f'{where}: every bone needs a name')
         at = f'{where}, bone {b["name"]}'; check(not set(b) - BONE_KEYS, f'{at}: unknown {sorted(set(b) - BONE_KEYS)}')
         check(b['name'] not in sides, f'{at} is there twice'); start, end = numbers(b.get('from'), 3, f'{at}: from'), numbers(b.get('to'), 3, f'{at}: to')
-        radius = number(b.get('radius', 0.08), f'{at}: radius'); check(radius > 0, f'{at}: radius must be above 0'); check(start != end, f'{at} has no length')
+        radius = number(b.get('radius', 0.08), f'{at}: radius'); check(radius > 0, f'{at}: radius must be above 0'); check(np.linalg.norm(np.array(end) - start) > 1e-6, f'{at} has no length')
         parent = b.get('parent'); check(parent is None or parent in sides, f'{at}: its parent {parent} must come before it')
         sides[b['name']] = ('_l', '_r') if b.get('mirror') else ('',)
         for side in sides[b['name']]:
@@ -50,7 +50,7 @@ def read_bones(given, where):
             if parent is not None:
                 check(side or sides[parent] == ('',), f'{at}: its parent {parent} is mirrored, so it must be too')
                 up = [q['name'] for q in bones].index(parent + (side if len(sides[parent]) == 2 else ''))
-            name = b['name'] + side; check(name.isascii() and len(name) <= BONE_NAME_MAX, f'{at}: at most {BONE_NAME_MAX} plain letters, with _l or _r')
+            name = b['name'] + side; check(name.isascii() and '\x00' not in name and len(name) <= BONE_NAME_MAX, f'{at}: at most {BONE_NAME_MAX} plain letters, with _l or _r')
             check(name not in [q['name'] for q in bones], f'{at}: {name} is there twice')
             bones.append(dict(name=name, parent=up, radius=radius, side=sign if side else 0, start=[start[0] * sign] + start[1:], end=[end[0] * sign] + end[1:]))
     check(len(bones) <= BONES_MAX, f'{where}: at most {BONES_MAX} bones'); return bones
@@ -62,9 +62,9 @@ def read_manifest(path):
     check(isinstance(top, dict) and isinstance(top.get('models'), dict) and top['models'], f'{path}: needs "models"')
     check(not set(top) - {'layer', 'quality', 'models'}, f'{path}: unknown {sorted(set(top) - {"layer", "quality", "models"})}')
     layer, quality = top.get('layer', 1024), top.get('quality', 80); models = {}
-    check(layer in (256, 512, 1024, 2048, 4096), 'layer must be 256, 512, 1024, 2048 or 4096'); check(isinstance(quality, int) and 1 <= quality <= 95, 'quality must be 1 to 95')
+    check(layer in (256, 512, 1024, 2048, 4096), 'layer must be 256, 512, 1024, 2048 or 4096'); check(type(quality) is int and 1 <= quality <= 95, 'quality must be 1 to 95')
     for name, k in top['models'].items():
-        check(name.isascii() and 0 < len(name) <= NAME_MAX, f'{name}: a name has 1 to {NAME_MAX} plain letters'); check(isinstance(k, dict), f'{name}: must be an object')
+        check(name.isascii() and '\x00' not in name and 0 < len(name) <= NAME_MAX, f'{name}: a name has 1 to {NAME_MAX} plain letters'); check(isinstance(k, dict), f'{name}: must be an object')
         check(not set(k) - MODEL_KEYS, f'{name}: unknown {sorted(set(k) - MODEL_KEYS)}'); check(isinstance(k.get('source'), str), f'{name}: needs a source')
         size = k.get('size'); check(isinstance(size, list) and len(size) == 2 and size[0] in ('x', 'y', 'z') and number(size[1], f'{name}: size') > 0, f'{name}: size must be like ["y", 1.8]')
         tris = k.get('tris', [4000, 800]); check(isinstance(tris, list) and 1 <= len(tris) <= LEVELS_MAX and all(type(t) is int and t >= 4 for t in tris) and all(a > b for a, b in zip(tris, tris[1:])), f'{name}: tris must be 1 to {LEVELS_MAX} whole numbers, the largest first')
@@ -106,7 +106,14 @@ def load(k):
         corner = m.visual.vertex_colors if m.visual.kind == 'vertex' else getattr(m.visual, 'vertex_attributes', {}).get('color')
         corner = None if corner is None else np.asarray(corner, np.float64)[:, :3] / (255.0 if np.asarray(corner).dtype == np.uint8 else 1.0)
         if getattr(material, 'alphaMode', None) in ('MASK', 'BLEND'): print(f'  note: {name} has see-through parts, which become solid')
-        paints.append(dict(f=f, uv=None if uv is None or picture is None else np.asarray(uv), picture=None if picture is None or uv is None else np.asarray(picture.convert('RGB')), factor=np.ones(3) if factor is None else np.asarray(factor, np.float64)[:3] / 255.0, corner=corner))
+        if factor is None:
+            factor_rgb = np.ones(3)
+        else:
+            f_arr = np.asarray(factor)
+            factor_rgb = np.asarray(f_arr, np.float64)[:3] / (255.0 if np.issubdtype(f_arr.dtype, np.integer) or np.nanmax(f_arr[:3]) > 1.0 else 1.0)
+        uv_arr = None if uv is None or picture is None else np.asarray(uv)
+        check(uv_arr is None or np.isfinite(uv_arr).all(), f'{k["source"]}: broken texture coordinates')
+        paints.append(dict(f=f, uv=uv_arr, picture=None if picture is None or uv is None else np.asarray(picture.convert('RGB')), factor=factor_rgb, corner=corner))
         vs.append(v); fs.append(f + base); part.append(np.full(len(f), len(paints) - 1)); base += len(v)
     check(vs, f'{k["source"]}: no triangles in it'); v, f, part = np.concatenate(vs), np.concatenate(fs), np.concatenate(part); check(np.isfinite(v).all(), f'{k["source"]}: broken coordinates')
     inner = np.concatenate([p['f'] for p in paints])        # the same triangles, counted within their own part
@@ -139,8 +146,8 @@ def samples(v, f, part, inner, paints, count):
     return (v[f[which]] * w).sum(1), unit(cross(v, f))[which], colour.astype(np.float32)
 
 def seen(v, f):
-    """Which triangles can be seen from outside, and all of them wound the right way round. Generated models are full
-    of dark inner walls, and some triangles come inside out."""
+    """Returns (show, wrong): which triangles can be seen from outside, and which appear wound inside-out.
+    Generated models are full of dark inner walls, and some triangles come inside out."""
     solid = trimesh.Trimesh(v, f, process=False); n = unit(cross(v, f)); size = np.ptp(v[f].reshape(-1, 3), axis=0).max(); rays = unit(np.random.default_rng(5).normal(size=(40, 3)))
     def look_out(tris, share):      # from one place on each of these triangles, on both sides: how many rays get away
         at, out = (v[f[tris]] * np.array(share)[:, None]).sum(1), np.zeros((2, len(tris)), int)
@@ -158,16 +165,18 @@ def seen(v, f):
 
 def lighter(v, f, count, border):
     if len(f) <= count: return v, f
-    import pymeshlab
+    try: import pymeshlab
+    except ModuleNotFoundError: raise Mistake('pymeshlab is not installed; run: pip install -r requirements.txt')
     ms = pymeshlab.MeshSet(); check(hasattr(ms, 'meshing_decimation_quadric_edge_collapse'), 'pymeshlab could not load its filters; on Linux without a desktop: sudo apt-get install libgl1 libopengl0')
     ms.add_mesh(pymeshlab.Mesh(v, f))
     ms.meshing_decimation_quadric_edge_collapse(targetfacenum=max(4, int(count)), qualitythr=0.4, preserveboundary=border > 1, boundaryweight=border, preservenormal=True, planarquadric=True, planarweight=0.002, optimalplacement=True)
     ms.meshing_remove_unreferenced_vertices(); m = ms.current_mesh(); return m.vertex_matrix(), m.face_matrix()
 
 def shape(v, f, count, share, border, hidden):
-    """About `count` triangles that can be seen; `share` is how many of the original's can."""
+    """About `count` triangles that can be seen; `share` is the fraction (0 to 1] of the original's that can."""
     def cut(goal):
         q, tri = lighter(v, f, goal, border)
+        if not len(tri): return q, tri
         if not hidden:
             show, wrong = seen(q, tri); tri = np.where(wrong[:, None], tri[:, ::-1], tri)
             if show.any(): tri = tri[show]
@@ -215,7 +224,8 @@ def borrow_uv(v, f, near_v, near_f, near_uv, size):
     for l in np.unique(label):
         mine = np.flatnonzero(label == l); tri = near_f[island == l]; near = cKDTree(near_v[tri].mean(1)).query(corner[mine], k=min(8, len(tri)))[1].reshape(len(mine), -1); best = np.full(len(mine), np.inf)
         for column in near.T:
-            t = near_v[tri[column]]; p = trimesh.triangles.closest_point(t, corner[mine]); d = np.linalg.norm(p - corner[mine], axis=1); w = trimesh.triangles.points_to_barycentric(t, p).clip(0, 1); w /= w.sum(1, keepdims=True)
+            t = near_v[tri[column]]; p = trimesh.triangles.closest_point(t, corner[mine]); d = np.linalg.norm(p - corner[mine], axis=1); w = trimesh.triangles.points_to_barycentric(t, p).clip(0, 1)
+            s = w.sum(1, keepdims=True); w = np.where(s > 0, w / np.where(s > 0, s, 1.0), 1.0 / 3.0)
             better = d < best; best[better] = d[better]; uv[mine[better]] = (near_uv[tri[column]] * w[:, :, None]).sum(1)[better]
     key = np.hstack([f.reshape(-1, 1), np.round(uv * 4096)]); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
     return corner[first], back.reshape(-1, 3), uv[first]
@@ -298,22 +308,28 @@ def shrunk(name, k, work):
         try:
             with open(path, 'rb') as file: key.update(hashlib.sha256(file.read()).digest())
         except OSError as e: raise Mistake(str(e))
-    path = os.path.join(work, f'{hashlib.sha256(name.encode()).hexdigest()[:8]}.npz'); key = key.hexdigest()
+    path = os.path.join(work, f'{hashlib.sha256(name.encode()).hexdigest()[:16]}.npz'); key = key.hexdigest()
     if os.path.exists(path):
         try:
             with np.load(path) as old:
                 if str(old['key']) == key: print(f'{name}: as before'); return {a: old[a] for a in old.files}
         except Exception: pass      # half written or damaged: make it again
-    print(name, flush=True); data = shrink(k); os.makedirs(work, exist_ok=True); part = path + '.part'
-    with open(part, 'wb') as file: np.savez(file, key=key, **data)
-    os.replace(part, path); return data
+    print(name, flush=True); data = shrink(k); part = path + '.part'
+    try:
+        os.makedirs(work, exist_ok=True)
+        with open(part, 'wb') as file: np.savez(file, key=key, **data)
+        os.replace(part, path)
+    except OSError as e:
+        if os.path.exists(part): os.unlink(part)
+        raise Mistake(f'{path}: {e}')
+    return data
 
 
 # ---- the pack ----
 
 def places(models, layer):
-    """Where each picture goes: (layer, x, y). Models with masks come first, so that masks need few layers. Squares with
-    sides that are powers of two, laid along a Z-curve from large to small, never leave a gap."""
+    """Returns (spots, layers, mask_layers), where spots maps each name to (layer, x, y).
+    Models with masks are packed first along a Z-curve, then unmasked models, so a gap can appear at the boundary."""
     at, spots = 0, {}
     for masked in (True, False):
         for name in sorted((n for n in models if any(models[n]['masks']) == masked), key=lambda n: -models[n]['tex']):
@@ -334,7 +350,9 @@ def level_bytes(d, i, lo, span, spot, side, layer):
     return raw, len(pick), len(f)
 
 def write_pack(target, models, data, layer, quality):
-    spots, layers, mask_layers = places(models, layer); body, pictures, table = bytearray(), [], b''; head = 24 + 16 * (layers + mask_layers) + 160 * len(models)
+    spots, layers, mask_layers = places(models, layer); body, pictures, table = bytearray(), [], b''
+    check(len(models) <= 65535 and layers + mask_layers <= 65535, 'too many models or picture layers for pack format')
+    head = 24 + 16 * (layers + mask_layers) + 160 * len(models)
     def add(x): at = head + len(body); body.extend(x + b'\0' * (-len(x) % 4)); return at, len(x)
     sheets = np.zeros((layers, layer, layer, 3), np.uint8); masks = np.zeros((mask_layers, layer, layer, 3), np.uint8)
     for name, (l, x, y) in spots.items():
@@ -343,14 +361,27 @@ def write_pack(target, models, data, layer, quality):
     for l in range(layers): pictures.append((COLOUR, l, *add(jpeg(sheets[l], quality))))
     for l in range(mask_layers): pictures.append((MASK, l, *add(jpeg(np.asarray(Image.fromarray(masks[l]).resize((layer // 2, layer // 2), Image.BOX)), max(quality, 90)))))
     shapes = 0
-    for name, k in models.items():
-        d = data[name]; count = len(k['tris']); every = np.concatenate([d[f'v{i}'] for i in range(count)]); lo, span = every.min(0), np.maximum(np.ptp(every, axis=0), 1e-6); levels = b''
-        bones = b''.join(struct.pack('<16si6f', b['name'].encode(), b['parent'], *(np.array(b['start'] + b['end']) * k['size'])) for b in k['bones']); bones_at = add(bones)[0] if bones else 0
-        for i in range(count): raw, verts, indices = level_bytes(d, i, lo, span, spots[name], k['tex'], layer); at, size = add(zlib.compress(raw, 9)); shapes += size; levels += struct.pack('<5I', at, size, len(raw), verts, indices)
-        table += struct.pack('<32s4I6f', name.encode(), spots[name][0], count, len(k['bones']), bones_at, *lo, *span) + levels.ljust(20 * LEVELS_MAX, b'\0') + struct.pack('<2I', int('mask' in d), 0)
-    out = struct.pack('<4s5I', b'LMP1', head + len(body), layer, len(pictures), len(models), 0) + b''.join(struct.pack('<4I', *p) for p in pictures) + table; assert len(out) == head
-    with open(target + '.part', 'wb') as file: file.write(out + body)
-    os.replace(target + '.part', target); print(f'{target}: {len(models)} models, {(head + len(body)) / 1024:.0f} KB: shapes {shapes / 1024:.0f} KB, pictures {sum(p[3] for p in pictures) / 1024:.0f} KB in {layers} + {mask_layers} layers')
+    try:
+        for name, k in models.items():
+            d = data[name]; count = len(k['tris']); every = np.concatenate([d[f'v{i}'] for i in range(count)]); lo, span = every.min(0), np.maximum(np.ptp(every, axis=0), 1e-6); levels = b''
+            check(np.abs(lo).max() < 1e9 and span.max() < 1e9, f'{name}: coordinates exceed pack format limits')
+            bones = b''.join(struct.pack('<16si6f', b['name'].encode(), b['parent'], *(np.array(b['start'] + b['end']) * k['size'])) for b in k['bones']); bones_at = add(bones)[0] if bones else 0
+            for i in range(count):
+                raw, verts, indices = level_bytes(d, i, lo, span, spots[name], k['tex'], layer)
+                check(indices <= 0x3fffffff, f'{name}: level {i} has too many indices')
+                at, size = add(zlib.compress(raw, 9)); shapes += size; levels += struct.pack('<5I', at, size, len(raw), verts, indices)
+            table += struct.pack('<32s4I6f', name.encode(), spots[name][0], count, len(k['bones']), bones_at, *lo, *span) + levels.ljust(20 * LEVELS_MAX, b'\0') + struct.pack('<2I', int('mask' in d), 0)
+        check(head + len(body) <= 0xffffffff, 'pack exceeds 4 GiB format limit')
+        out = struct.pack('<4s5I', b'LMP1', head + len(body), layer, len(pictures), len(models), 0) + b''.join(struct.pack('<4I', *p) for p in pictures) + table; assert len(out) == head
+    except struct.error as e: raise Mistake(f'{target}: {e}')
+    part = target + '.part'
+    try:
+        with open(part, 'wb') as file: file.write(out + body)
+        os.replace(part, target)
+    except OSError as e:
+        if os.path.exists(part): os.unlink(part)
+        raise Mistake(f'{target}: {e}')
+    print(f'{target}: {len(models)} models, {(head + len(body)) / 1024:.0f} KB: shapes {shapes / 1024:.0f} KB, pictures {sum(p[3] for p in pictures) / 1024:.0f} KB in {layers} + {mask_layers} layers')
 
 
 # ---- looking ----
@@ -370,7 +401,9 @@ def look(k, target, side=900):
             a, e = spot(b['start'][across], b['start'][1]), spot(b['end'][across], b['end'][1]); ink = {0: (255, 214, 64), 1: (64, 220, 255), -1: (255, 110, 170)}[b['side']]; draw.line((*a, *e), ink, 3); draw.ellipse((a[0] - 5, a[1] - 5, a[0] + 5, a[1] + 5), ink)
             if b['side'] >= 0: draw.text(((a[0] + e[0]) / 2 + 6, (a[1] + e[1]) / 2 - 6), b['name'], ink, stroke_width=2, stroke_fill=(0, 0, 0))
         draw.text((left + 40, 6), title, (255, 255, 255))
-    sheet.save(target); print(target)
+    try: sheet.save(target)
+    except OSError as e: raise Mistake(f'{target}: {e}')
+    print(target)
 
 
 def main():

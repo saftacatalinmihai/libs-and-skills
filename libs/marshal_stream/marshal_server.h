@@ -47,7 +47,7 @@ typedef struct MsServerConfig {
     int         udp;                 /* default 1 */
     MsU32       schema_id;           /* UDP senders with another schema are ignored */
     MsU32       guest_limit;         /* players at once, default 64 */
-    MsU32       guests_per_address;  /* default 12, 0: no limit. This machine itself is never limited */
+    MsU32       guests_per_address;  /* default 12, 0: no limit. IPv4 loopback (127.0.0.0/8) is never limited */
     MsF32       packets_per_second;  /* what one guest may send, default 120, with bursts of twice that */
     MsF32       silence_seconds;     /* a guest that sends nothing for this long is closed, default 8 */
     const char *web_dir;             /* default NULL. Its files are read into memory once, at the start */
@@ -62,8 +62,8 @@ typedef enum MsServerEventKind {
     MS_SERVER_OPEN = 1,              /* a new guest */
     MS_SERVER_PACKET = 2,            /* bytes, length: one packet for ms_session_packet_receive */
     MS_SERVER_CLOSE = 3,             /* the guest is gone; its number may be used again from the next event on */
-    MS_SERVER_REQUEST = 4,           /* GET of a path that is no file. Answer with ms_server_reply before the next
-                                        event, or it becomes a 404 */
+    MS_SERVER_REQUEST = 4,           /* GET or HEAD of a path that is no file. Answer with ms_server_reply before
+                                        the next ms_server_wait/next, or it becomes a 404 */
     MS_SERVER_EVENT_COUNT = 5
 } MsServerEventKind;
 
@@ -78,7 +78,7 @@ typedef struct MsServerEvent {
 
 typedef struct MsServerStats {
     MsU32 guests, connections, files;
-    MsU64 packets_in, packets_out, bytes_in, bytes_out;     /* game packets, with their UDP or WebSocket headers */
+    MsU64 packets_in, packets_out, bytes_in, bytes_out;     /* game packets, +28 B IPv4/UDP or WS framing header */
     MsU64 packets_refused;           /* a guest sent faster than it may */
     MsU64 packets_skipped;           /* a guest was too far behind to get this one */
 } MsServerStats;
@@ -560,7 +560,9 @@ static int ms_internal_server_conn_put(MsServer *s, MsU32 index, const void *byt
 {
     MsServerConn *c = &s->conns[index];
     if (size == 0u) return 1;
-    if (c->out_from + c->out_size + size > c->out_capacity)
+    if (size > 0x7fffffffu || c->out_size > 0x7fffffffu - size) return 0;
+    if (c->out_from > c->out_capacity || size > c->out_capacity - c->out_from ||
+        c->out_size > c->out_capacity - c->out_from - size)
     {
         if (c->out_from > 0u) { memmove(c->out, c->out + c->out_from, c->out_size); c->out_from = 0u; }
         if (c->out_size + size > c->out_capacity)
@@ -580,8 +582,8 @@ static int ms_internal_server_conn_put(MsServer *s, MsU32 index, const void *byt
     return 1;
 }
 
-/* One whole WebSocket message. Everything a stranger can make us queue goes through here, so nobody
-   who does not read can make the queue grow. */
+/* One whole post-handshake WebSocket message. Caps per-guest frame backlog at MS_SERVER_BACKLOG_MAX
+   (HTTP replies and WS 101 upgrades call conn_put directly). */
 static int ms_internal_server_frame_put(MsServer *s, MsU32 index, MsU32 opcode, const void *bytes, MsU32 size)
 {
     MsU8 frame[MS_DATAGRAM + 4u];
@@ -699,10 +701,17 @@ static int ms_internal_server_request(MsServer *s, MsU32 index, const char *head
         ms_internal_server_sha1(joined, 60u, digest);
         ms_internal_server_base64(digest, 20u, accept_key);
         (void)setsockopt(c->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+        sprintf(more, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept_key);
+        if (!ms_internal_server_conn_put(s, index, more, (MsU32)strlen(more)))
+        {
+            s->guests[guest].state = MS_GUEST_FREE;
+            s->guests[guest].conn = MS_SERVER_NOBODY;
+            s->stats.guests--;
+            ms_internal_server_conn_drop(s, index);
+            return 0;
+        }
         c->state = MS_CONN_GUEST;
         c->guest = guest;
-        sprintf(more, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept_key);
-        if (!ms_internal_server_conn_put(s, index, more, (MsU32)strlen(more))) { ms_internal_server_conn_drop(s, index); return 0; }
         event->kind = MS_SERVER_OPEN;
         event->guest = guest;
         event->address = ms_internal_server_guest_address(s, guest);

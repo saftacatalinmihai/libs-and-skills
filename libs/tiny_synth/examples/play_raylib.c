@@ -33,12 +33,16 @@ int main(void)
 
     while (!WindowShouldClose())
     {
-        for (i = 0; i < (int)EXAMPLE_SOUND_COUNT; i++)
+        for (i = 0; i < (int)EXAMPLE_SOUND_COUNT && i < 9; i++)
             if (IsKeyPressed(KEY_ONE + i))   /* a little off pitch each time, so repeats sound alive */
                 ts_play(&synth, EXAMPLE_SOUNDS[i].notes, EXAMPLE_SOUNDS[i].count, BUS_EFFECTS, 1, (float)GetRandomValue(94, 106) / 100.0f, 0);
         if (IsKeyPressed(KEY_M)) { music = !music; if (!music) ts_bus_stop(&synth, BUS_MUSIC, 1); }
         if (IsKeyPressed(KEY_R)) rain = !rain;
-        synth.bus[BUS_WEATHER].volume += ((float)rain - synth.bus[BUS_WEATHER].volume) * 0.03f;
+        {
+            float step = GetFrameTime() * 1.8f;
+            if (step > 1.0f) step = 1.0f;
+            synth.bus[BUS_WEATHER].volume += ((float)rain - synth.bus[BUS_WEATHER].volume) * step;
+        }
 
         while (IsAudioStreamProcessed(stream))
         {

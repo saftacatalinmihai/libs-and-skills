@@ -17,8 +17,9 @@ starting the host so the F6 rebuild also inherits the include path.
 
 Drag the ring to change its radius or scroll over it to change the node count.
 Press **Tab** for the full controls. With those hidden, **Ctrl + right-click**
-inside the ring for a [contextual pod](media/pod.png). Right-click alone opens
-the command menu. The demo saves settings to `build/minimal_config.marshal`.
+on the ring perimeter for the `NODES` [contextual pod](media/pod.png), or inside/just outside
+it for `RING`. Hold **right-click**, drag into a slice, and release for the command menu.
+The demo saves settings to `build/minimal_config.marshal`.
 
 [![Raylib demo with all five controls visible](media/controls.png)](media/demo.mp4)
 

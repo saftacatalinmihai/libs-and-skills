@@ -1,8 +1,7 @@
 # tiny_synth.h
 
 A single-header C library that makes sound effects and music from code. There are
-no audio files: a sound is a small table of numbers. It came out of the sound code
-of the game Lanternreach.
+no audio files: a sound is a small table of numbers.
 
 It needs only the C standard library, allocates nothing and never touches an audio
 device. You ask for samples and pass them to raylib, SDL, a WAV file or anything else.
@@ -59,7 +58,8 @@ Vary `pitch` by a few percent each time an effect repeats, so it sounds less mec
 ## Buses
 
 There are four, for example effects, music and weather. Write `synth.bus[i].volume` and
-`synth.bus[i].echo` at any time; volume changes glide, so they don't click.
+`synth.bus[i].echo` at any time; volume changes glide at about 5.8 ms per unit whatever
+chunk size you render, so they don't click.
 `ts_bus_stop` fades out everything on one bus. `synth.room` sets how long echoes last,
 which turns a small room into a cave.
 
@@ -82,25 +82,16 @@ tune itself is your code, so it can follow what is happening in your game.
 ## Good to know
 
 - There are no locks. Fill the stream from your main loop, as
-  [examples/play_raylib.c](examples/play_raylib.c) does, or hold a lock around `ts_play`
-  and `ts_render` if a device callback renders.
-- 72 notes can sound at once. After that a new note replaces the one nearest its end.
+  [examples/play_raylib.c](examples/play_raylib.c) does, or hold a lock around `ts_play`,
+  `ts_bus_stop`, `ts_voices_live`, bus/room edits, and `ts_render_f32` / `ts_render_s16`
+  if a device callback renders.
+- 72 notes can sound at once. After that a new note replaces the non-waiting voice with
+  the least time left; non-stopping held notes and waiting delayed notes are never replaced.
   Define `TS_VOICES` for another number, the same in every file.
 - Rates from 8,000 to 48,000 Hz work. `ts_synth_init` returns 0 for others.
-- The saw and triangle are plain ones, so very high notes can sound harsh. A cutoff helps.
+- `TS_SAW` is a plain sawtooth; `TS_TRIANGLE` adds a soft second harmonic and a 5 Hz tremble.
+  Very high notes can sound harsh, so a cutoff helps.
 - With every voice busy it took about 4% of one core on a cloud machine built with `-O2`.
-
-## Moving the Lanternreach sounds over
-
-The game still has its own copy. Its numbers carry across, with these differences:
-
-- The game's `cut` was a filter amount from 0 to 1. `cutoff_hz` is
-  `-log(1 - cut) * 44100 / 6.2832`, so 0.1 is 740 Hz and 0.3 is 2,500 Hz.
-- In the game a note with a slow attack drops suddenly at the end of the attack. Here it
-  falls smoothly from full volume, so those notes are 2 to 3 dB louder. Short attacks
-  sound the same.
-- Rain is four held noise notes, being indoors is `room` and `echo`, and tunes, zones and
-  the limit on repeated effects stay in the game.
 
 ## For AI agents
 

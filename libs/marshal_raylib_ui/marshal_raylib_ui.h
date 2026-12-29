@@ -22,8 +22,6 @@
 #ifndef MARSHAL_RAYLIB_UI_H
 #define MARSHAL_RAYLIB_UI_H
 
-#include <stdio.h>
-#include <stddef.h>
 #include <stdbool.h>
 #include "raylib.h"
 #ifndef MARSHAL_TYPE_ROOT_STRUCT
@@ -34,7 +32,7 @@
 #define MRUI_MAX_MEMBERS 32
 #endif
 
-#define MRUI_MAX_WIDGET_SLOTS (MRUI_MAX_MEMBERS * 4)
+#define MRUI_MAX_WIDGET_SLOTS (MRUI_MAX_MEMBERS * 3)
 
 typedef struct {
     const char        *label;         /* Display title of this contextual target, e.g. "NODE" */
@@ -43,11 +41,11 @@ typedef struct {
 } MarshalUiContextGroup;
 
 typedef struct {
-    int     active_widget;            /* member_idx * 4 + sub (0=val, 1=min, 2=max), or -1 */
+    int     active_widget;            /* member_idx * 3 + sub (0=val, 1=min, 2=max), or -1 */
     int     active_text_member;       /* member_idx currently being typed into, or -1 */
     char    text_buf[256];
 
-    /* Smooth per-widget spring animation state */
+    /* Smooth per-widget exponential lerp animation state */
     float   hover_anim[MRUI_MAX_WIDGET_SLOTS];
     float   open_anim[MRUI_MAX_WIDGET_SLOTS];
 
@@ -89,9 +87,10 @@ bool mrui_is_ctrl_down(void);
 
 /*
  * High-level all-in-one per-frame UI pass:
- *   - Handles Tab (toggle full constellation), Esc (dismiss contextual pod),
- *     Ctrl + Right-Click (open contextual pod for hit_test_fn result),
- *     and plain Right-Click (command pie: SAVE / LOAD / RESET / SCHEMA / TOGGLE UI).
+ *   - Handles Tab (toggle full constellation, ignored while typing in a text field),
+ *     Ctrl + Right-Click (open contextual pod when full constellation is hidden),
+ *     Esc or left-click outside (dismiss contextual pod when not typing),
+ *     and hold-drag-release Right-Click (command pie: SAVE / LOAD / RESET / SCHEMA / TOGGLE UI).
  *   - hit_test_fn should return a group index in [0, group_count-1], or -1 for none.
  */
 void mrui_update_and_draw(
@@ -129,9 +128,11 @@ void mrui_draw_centered_text(const char *txt, float cx, float cy, int font_size,
  * IMPLEMENTATION
  * ============================================================================ */
 #ifdef MARSHAL_RAYLIB_UI_IMPLEMENTATION
+#ifndef MARSHAL_RAYLIB_UI_IMPLEMENTED
+#define MARSHAL_RAYLIB_UI_IMPLEMENTED
 
+#include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
@@ -298,7 +299,7 @@ static bool mrui_widget_radial_scalar(
                 float da = mrui_angle_diff(cur_ang, ui->drag_last_angle);
                 ui->drag_last_angle = cur_ang;
 
-                float radius_scale = 75.0f / fmaxf(dist, 55.0f);
+                float radius_scale = mrui_clampf(75.0f / fmaxf(dist, 55.0f), 0.1f, 1.0f);
                 float span = (drag_span > 1e-4f) ? drag_span : fmaxf(max_v - min_v, 1.0f);
                 float delta = (da / (1.65f * PI)) * span * radius_scale;
                 ui->drag_accum_val = mrui_clampf(ui->drag_accum_val + delta, min_v, max_v);
@@ -441,7 +442,7 @@ static bool mrui_widget_radial_enum(
         hovered_slice = (int)(shifted / slice_deg) % (int)count;
     }
 
-    if (is_active && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+    if (is_active && !IsMouseButtonDown(MOUSE_BUTTON_LEFT))
     {
         if (hovered_slice >= 0 && (uint8)hovered_slice != *slot)
         {
@@ -482,7 +483,7 @@ static bool mrui_widget_radial_enum(
             float mid_rad = ((float)i * slice_deg) * DEG2RAD;
             float lr = (inner_r + outer_r) * 0.52f;
             Vector2 lp = { pos.x + cosf(mid_rad) * lr, pos.y + sinf(mid_rad) * lr };
-            mrui_draw_centered_text(names[i], lp.x, lp.y, 12, sel ? MRUI_COL_VOID : MRUI_COL_TEXT);
+            mrui_draw_centered_text(names[i] ? names[i] : "?", lp.x, lp.y, 12, sel ? MRUI_COL_VOID : MRUI_COL_TEXT);
         }
         if (is_active)
             DrawLineEx(pos, mouse, 1.2f, MRUI_COL_AMBER_GLOW);
@@ -663,7 +664,7 @@ static bool mrui_widget_vector_text(
         int key = GetCharPressed();
         while (key > 0)
         {
-            if (key >= 32 && key <= 125 && len < max_len)
+            if (key >= 32 && key <= 126 && len < max_len)
             {
                 ui->text_buf[len++] = (char)key;
                 ui->text_buf[len] = '\0';
@@ -704,17 +705,34 @@ static bool mrui_widget_vector_text(
 
 /* ---------- Reflected Member Dispatcher ---------- */
 
+static void mrui_refresh_members(MarshalHandleHeader *h, MarshalStructMember *members, uint *mc_ptr)
+{
+    MarshalStructMembersHandle mh;
+    uint mc = 0;
+    if (marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, &mc, &mh))
+    {
+        if (mc > MRUI_MAX_MEMBERS) mc = MRUI_MAX_MEMBERS;
+        marshal_struct_members(mh, members, mc, 0);
+        *mc_ptr = mc;
+    }
+    else
+    {
+        *mc_ptr = 0;
+    }
+}
+
 static void mrui_draw_member_widget(
     MarshalHandleHeader *h, MarshalUiState *ui,
     MarshalStructMember *members, uint *mc_ptr, uint i,
     Vector2 p, int pass
 )
 {
+    if (i >= *mc_ptr) return;
     MarshalAccessReturnCode err;
     MarshalStructMember *m = &members[i];
-    int wid_val = (int)(i * 4 + 0);
-    int wid_min = (int)(i * 4 + 1);
-    int wid_max = (int)(i * 4 + 2);
+    int wid_val = (int)(i * 3 + 0);
+    int wid_min = (int)(i * 3 + 1);
+    int wid_max = (int)(i * 3 + 2);
 
     if ((m->type == MARSHAL_TYPE_INT32 || m->type == MARSHAL_TYPE_REAL32) && m->vector == 1)
     {
@@ -749,7 +767,7 @@ static void mrui_draw_member_widget(
         if ((pass == 0 && !min_active) || (pass == 1 && min_active))
         {
             float new_lo = lo;
-            float soft_min = is_int ? -512.0f : -1000.0f;
+            float soft_min = fminf(is_int ? -512.0f : -1000.0f, lo - range_span);
             if (mrui_widget_radial_scalar(ui, wid_min, p_min, 14.0f, "MIN", NULL, &new_lo, soft_min, hi - gap, range_span, is_int, true))
             {
                 if (is_int)
@@ -757,20 +775,21 @@ static void mrui_draw_member_widget(
                     int32 ilo = (int32)roundf(new_lo);
                     int32 ihi = (int32)roundf(hi);
                     mrui_update_range_int32(h, i, m, ilo, ihi);
+                    mrui_refresh_members(h, members, mc_ptr);
+                    if (i >= *mc_ptr) return;
+                    m = &members[i];
                     if ((int32)roundf(v) < ilo)
                         marshal_int32_root_set(h, m->name, ilo);
                 }
                 else
                 {
                     mrui_update_range_real32(h, i, m, new_lo, hi);
+                    mrui_refresh_members(h, members, mc_ptr);
+                    if (i >= *mc_ptr) return;
+                    m = &members[i];
                     if (v < new_lo)
                         marshal_real32_root_set(h, m->name, new_lo);
                 }
-                MarshalStructMembersHandle mh;
-                marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, mc_ptr, &mh);
-                if (*mc_ptr > MRUI_MAX_MEMBERS) *mc_ptr = MRUI_MAX_MEMBERS;
-                marshal_struct_members(mh, members, *mc_ptr, 0);
-                m = &members[i];
                 lo = new_lo;
             }
         }
@@ -779,7 +798,7 @@ static void mrui_draw_member_widget(
         if ((pass == 0 && !max_active) || (pass == 1 && max_active))
         {
             float new_hi = hi;
-            float soft_max = is_int ? 512.0f : 1000.0f;
+            float soft_max = fmaxf(is_int ? 512.0f : 1000.0f, hi + range_span);
             if (mrui_widget_radial_scalar(ui, wid_max, p_max, 14.0f, "MAX", NULL, &new_hi, lo + gap, soft_max, range_span, is_int, true))
             {
                 if (is_int)
@@ -787,19 +806,21 @@ static void mrui_draw_member_widget(
                     int32 ilo = (int32)roundf(lo);
                     int32 ihi = (int32)roundf(new_hi);
                     mrui_update_range_int32(h, i, m, ilo, ihi);
+                    mrui_refresh_members(h, members, mc_ptr);
+                    if (i >= *mc_ptr) return;
+                    m = &members[i];
                     if ((int32)roundf(v) > ihi)
                         marshal_int32_root_set(h, m->name, ihi);
                 }
                 else
                 {
                     mrui_update_range_real32(h, i, m, lo, new_hi);
+                    mrui_refresh_members(h, members, mc_ptr);
+                    if (i >= *mc_ptr) return;
+                    m = &members[i];
                     if (v > new_hi)
                         marshal_real32_root_set(h, m->name, new_hi);
                 }
-                MarshalStructMembersHandle mh;
-                marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, mc_ptr, &mh);
-                if (*mc_ptr > MRUI_MAX_MEMBERS) *mc_ptr = MRUI_MAX_MEMBERS;
-                marshal_struct_members(mh, members, *mc_ptr, 0);
             }
         }
     }
@@ -836,7 +857,8 @@ static void mrui_draw_member_widget(
         else if (m->type == MARSHAL_TYPE_TEXT)
         {
             char *cur = marshal_text_root_get(h, m->name, "", &err);
-            size_t max_len = (m->vector > 1 && m->vector < sizeof(ui->text_buf)) ? (size_t)(m->vector - 1) : 63;
+            size_t cap = sizeof(ui->text_buf) - 1;
+            size_t max_len = (m->vector > 1) ? ((m->vector - 1 < cap) ? (size_t)(m->vector - 1) : cap) : 63;
             if (mrui_widget_vector_text(ui, (int)i, p, 300.0f, m->name, cur, max_len))
                 marshal_text_root_set(h, m->name, ui->text_buf);
         }
@@ -847,12 +869,12 @@ static void mrui_draw_member_widget(
 
 void mrui_draw_constellation(MarshalHandleHeader *h, MarshalUiState *ui, int sw, int sh)
 {
-    MarshalStructMembersHandle mh;
+    if (h == NULL || ui == NULL || sw <= 0 || sh <= 0) return;
+
     MarshalStructMember members[MRUI_MAX_MEMBERS];
     uint mc = 0;
-    marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, &mc, &mh);
-    if (mc > MRUI_MAX_MEMBERS) mc = MRUI_MAX_MEMBERS;
-    marshal_struct_members(mh, members, mc, 0);
+    mrui_refresh_members(h, members, &mc);
+    if (mc == 0) return;
 
     Vector2 positions[MRUI_MAX_MEMBERS];
     int left_indices[MRUI_MAX_MEMBERS], right_indices[MRUI_MAX_MEMBERS], text_indices[MRUI_MAX_MEMBERS];
@@ -862,9 +884,10 @@ void mrui_draw_constellation(MarshalHandleHeader *h, MarshalUiState *ui, int sw,
     {
         if (members[i].type == MARSHAL_TYPE_TEXT)
             text_indices[n_text++] = (int)i;
-        else if (members[i].type == MARSHAL_TYPE_BOOLEAN || (members[i].type == MARSHAL_TYPE_REAL32 && members[i].vector > 1))
+        else if (members[i].type == MARSHAL_TYPE_BOOLEAN || (members[i].type == MARSHAL_TYPE_REAL32 && members[i].vector == 3))
             right_indices[n_right++] = (int)i;
-        else
+        else if (((members[i].type == MARSHAL_TYPE_INT32 || members[i].type == MARSHAL_TYPE_REAL32) && members[i].vector == 1) ||
+                 MARSHAL_TYPE_IS_ENUM(members[i].type))
             left_indices[n_left++] = (int)i;
     }
 
@@ -873,7 +896,7 @@ void mrui_draw_constellation(MarshalHandleHeader *h, MarshalUiState *ui, int sw,
         int col = k % 2;
         int row = k / 2;
         int rows = (n_left + 1) / 2;
-        float span_y = fminf((float)(sh - 160), (float)rows * 130.0f);
+        float span_y = fmaxf(fminf((float)(sh - 160), (float)rows * 130.0f), 44.0f);
         float start_y = (float)sh * 0.5f - span_y * 0.5f + 36.0f;
         float y = (rows > 1) ? start_y + ((float)row / (float)(rows - 1)) * (span_y - 44.0f) : (float)sh * 0.5f;
         float curve_x = cosf(((y / (float)sh) - 0.5f) * PI) * 14.0f;
@@ -884,7 +907,7 @@ void mrui_draw_constellation(MarshalHandleHeader *h, MarshalUiState *ui, int sw,
 
     for (int k = 0; k < n_right; k++)
     {
-        float span_y = fminf((float)(sh - 220), (float)n_right * 110.0f);
+        float span_y = fmaxf(fminf((float)(sh - 220), (float)n_right * 110.0f), 0.0f);
         float start_y = (float)sh * 0.5f - span_y * 0.5f + 20.0f;
         float y = (n_right > 1) ? start_y + ((float)k / (float)(n_right - 1)) * span_y : (float)sh * 0.5f;
         float x = (float)sw - 96.0f - ((k % 2) * 26.0f);
@@ -900,8 +923,14 @@ void mrui_draw_constellation(MarshalHandleHeader *h, MarshalUiState *ui, int sw,
         DrawLineEx(positions[right_indices[k]], positions[right_indices[k + 1]], 1.0f, (Color){ 48, 66, 92, 90 });
 
     for (int pass = 0; pass < 2; pass++)
-        for (uint i = 0; i < mc; i++)
-            mrui_draw_member_widget(h, ui, members, &mc, i, positions[i], pass);
+    {
+        for (int k = 0; k < n_left; k++)
+            mrui_draw_member_widget(h, ui, members, &mc, (uint)left_indices[k], positions[left_indices[k]], pass);
+        for (int k = 0; k < n_right; k++)
+            mrui_draw_member_widget(h, ui, members, &mc, (uint)right_indices[k], positions[right_indices[k]], pass);
+        for (int k = 0; k < n_text; k++)
+            mrui_draw_member_widget(h, ui, members, &mc, (uint)text_indices[k], positions[text_indices[k]], pass);
+    }
 }
 
 void mrui_draw_ctrl_reticle(Vector2 pos, const char *target_label)
@@ -922,6 +951,8 @@ void mrui_draw_contextual_pod(
     int sw, int sh
 )
 {
+    if (h == NULL || ui == NULL || sw <= 0 || sh <= 0) return;
+
     Vector2 mouse = GetMousePosition();
 
     if (mrui_is_ctrl_down() && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) &&
@@ -932,8 +963,8 @@ void mrui_draw_contextual_pod(
         {
             bool single = (groups[g].member_count == 1);
             ui->ctx_group_index = g;
-            float mx = single ? 180.0f : 210.0f;
-            float my = single ?  90.0f : 200.0f;
+            float mx = fminf(single ? 180.0f : 210.0f, (float)sw * 0.5f);
+            float my = fminf(single ?  90.0f : 200.0f, (float)sh * 0.5f);
             ui->ctx_anchor = (Vector2){
                 mrui_clampf(mouse.x, mx, (float)sw - mx),
                 mrui_clampf(mouse.y, my, (float)sh - my)
@@ -950,6 +981,7 @@ void mrui_draw_contextual_pod(
     if (IsKeyPressed(KEY_ESCAPE) && ui->active_text_member == -1)
     {
         ui->ctx_group_index = -1;
+        ui->active_widget = -1;
         return;
     }
 
@@ -957,12 +989,10 @@ void mrui_draw_contextual_pod(
 
     const MarshalUiContextGroup *grp = &groups[ui->ctx_group_index];
 
-    MarshalStructMembersHandle mh;
     MarshalStructMember members[MRUI_MAX_MEMBERS];
     uint mc = 0;
-    marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, &mc, &mh);
-    if (mc > MRUI_MAX_MEMBERS) mc = MRUI_MAX_MEMBERS;
-    marshal_struct_members(mh, members, mc, 0);
+    mrui_refresh_members(h, members, &mc);
+    if (mc == 0) return;
 
     uint matched[MRUI_MAX_MEMBERS];
     int n_matched = 0;
@@ -1042,12 +1072,11 @@ void mrui_draw_contextual_pod(
 
 void mrui_draw_schema_hud(MarshalHandleHeader *h, int sw, int sh)
 {
-    MarshalStructMembersHandle mh;
+    if (h == NULL || sw <= 0 || sh <= 0) return;
+
     MarshalStructMember members[MRUI_MAX_MEMBERS];
     uint mc = 0;
-    marshal_struct_get(h, MARSHAL_TYPE_ROOT_STRUCT, NULL, NULL, NULL, NULL, &mc, &mh);
-    if (mc > MRUI_MAX_MEMBERS) mc = MRUI_MAX_MEMBERS;
-    marshal_struct_members(mh, members, mc, 0);
+    mrui_refresh_members(h, members, &mc);
 
     size_t total_bytes = marshal_handle_write_buffer_size(h);
     float w = 310.0f;
@@ -1071,6 +1100,8 @@ void mrui_draw_schema_hud(MarshalHandleHeader *h, int sw, int sh)
 
 void mrui_draw_command_pie(MarshalHandleHeader **config_ptr, MarshalUiState *ui, MarshalHandleHeader *(*reset_fn)(void))
 {
+    if (config_ptr == NULL || *config_ptr == NULL || ui == NULL) return;
+
     if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && !mrui_is_ctrl_down() && ui->active_widget == -1)
     {
         ui->pie_open = true;
@@ -1098,22 +1129,39 @@ void mrui_draw_command_pie(MarshalHandleHeader **config_ptr, MarshalUiState *ui,
         hovered = (int)(shifted / slice_deg) % count;
     }
 
-    if (ui->pie_open && IsMouseButtonReleased(MOUSE_BUTTON_RIGHT))
+    if (ui->pie_open && !IsMouseButtonDown(MOUSE_BUTTON_RIGHT))
     {
         MarshalHandleHeader *h = *config_ptr;
-        char cfg_path[512];
-        snprintf(cfg_path, sizeof(cfg_path), "%s%s", GetApplicationDirectory(), ui->config_filename);
+        char cfg_path[512], tmp_path[520];
+        int n1 = snprintf(cfg_path, sizeof(cfg_path), "%s%s", GetApplicationDirectory(), ui->config_filename);
+        int n2 = (n1 >= 0 && (size_t)n1 < sizeof(cfg_path))
+            ? snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", cfg_path)
+            : -1;
+        bool path_ok = (n1 >= 0 && (size_t)n1 < sizeof(cfg_path) && n2 >= 0 && (size_t)n2 < sizeof(tmp_path));
 
         switch (hovered)
         {
             case 0: /* SAVE */
-                if (marshal_handle_write_to_file(h, cfg_path))
+                if (!path_ok)
+                {
+                    mrui_set_status(ui, "Config path too long");
+                }
+                else if (marshal_handle_write_to_file(h, tmp_path) && rename(tmp_path, cfg_path) == 0)
+                {
                     mrui_set_status(ui, TextFormat("Saved -> %s", cfg_path));
+                }
                 else
+                {
+                    remove(tmp_path);
                     mrui_set_status(ui, TextFormat("Save failed: %s", cfg_path));
+                }
                 break;
             case 1: /* LOAD */
-                if (!FileExists(cfg_path))
+                if (!path_ok)
+                {
+                    mrui_set_status(ui, "Config path too long");
+                }
+                else if (!FileExists(cfg_path))
                 {
                     mrui_set_status(ui, TextFormat("No saved config at %s", cfg_path));
                 }
@@ -1137,11 +1185,19 @@ void mrui_draw_command_pie(MarshalHandleHeader **config_ptr, MarshalUiState *ui,
             case 2: /* RESET */
                 if (reset_fn != NULL)
                 {
-                    marshal_handle_free(h);
-                    *config_ptr = reset_fn();
-                    ui->active_widget = -1;
-                    ui->active_text_member = -1;
-                    mrui_set_status(ui, "Reset to default Marshal config");
+                    MarshalHandleHeader *fresh = reset_fn();
+                    if (fresh != NULL)
+                    {
+                        marshal_handle_free(h);
+                        *config_ptr = fresh;
+                        ui->active_widget = -1;
+                        ui->active_text_member = -1;
+                        mrui_set_status(ui, "Reset to default Marshal config");
+                    }
+                    else
+                    {
+                        mrui_set_status(ui, "Reset failed");
+                    }
                 }
                 break;
             case 3: /* SCHEMA */
@@ -1149,6 +1205,8 @@ void mrui_draw_command_pie(MarshalHandleHeader **config_ptr, MarshalUiState *ui,
                 break;
             case 4: /* TOGGLE UI */
                 ui->ui_visible = !ui->ui_visible;
+                ui->active_widget = -1;
+                ui->active_text_member = -1;
                 if (ui->ui_visible) ui->ctx_group_index = -1;
                 break;
             default:
@@ -1183,6 +1241,7 @@ void mrui_draw_command_pie(MarshalHandleHeader **config_ptr, MarshalUiState *ui,
 
 void mrui_draw_hud_footer(MarshalHandleHeader *h, MarshalUiState *ui, int sw, int sh)
 {
+    if (h == NULL || ui == NULL) return;
     size_t bytes = marshal_handle_write_buffer_size(h);
     DrawText(
         TextFormat("MARSHAL %zu B  |  CTRL+RIGHT-CLICK ELEMENT: CONTEXT CONFIG  |  RIGHT-CLICK: CMD PIE  |  TAB: ALL CONFIG", bytes),
@@ -1192,7 +1251,7 @@ void mrui_draw_hud_footer(MarshalHandleHeader *h, MarshalUiState *ui, int sw, in
 
     if (ui->status_timer > 0.0f)
     {
-        ui->status_timer -= GetFrameTime();
+        ui->status_timer -= fminf(GetFrameTime(), 0.1f);
         mrui_draw_centered_text(ui->status_msg, (float)sw * 0.5f, 64.0f, 14, MRUI_COL_OK);
     }
 }
@@ -1209,9 +1268,12 @@ void mrui_update_and_draw(
     int screen_h
 )
 {
+    if (config_ptr == NULL || *config_ptr == NULL || ui == NULL) return;
+
     if (IsKeyPressed(KEY_TAB) && ui->active_text_member == -1)
     {
         ui->ui_visible = !ui->ui_visible;
+        ui->active_widget = -1;
         if (ui->ui_visible) ui->ctx_group_index = -1;
     }
 
@@ -1220,7 +1282,7 @@ void mrui_update_and_draw(
     else
         mrui_draw_contextual_pod(*config_ptr, ui, hit_test_fn, hit_user, groups, group_count, screen_w, screen_h);
 
-    if (mrui_is_ctrl_down() && ui->active_widget == -1 && !ui->pie_open &&
+    if (!ui->ui_visible && mrui_is_ctrl_down() && ui->active_widget == -1 && !ui->pie_open &&
         hit_test_fn != NULL && groups != NULL && group_count > 0)
     {
         Vector2 m = GetMousePosition();
@@ -1236,4 +1298,5 @@ void mrui_update_and_draw(
     mrui_draw_hud_footer(*config_ptr, ui, screen_w, screen_h);
 }
 
+#endif /* MARSHAL_RAYLIB_UI_IMPLEMENTED */
 #endif /* MARSHAL_RAYLIB_UI_IMPLEMENTATION */

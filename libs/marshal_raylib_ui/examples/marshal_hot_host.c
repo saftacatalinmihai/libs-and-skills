@@ -1,13 +1,23 @@
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <dlfcn.h>
 
 #include "marshal_hot_api.h"
 
 #define APP_SO_NAME "libmarshal_app.so"
+
+static volatile sig_atomic_t g_stop = 0;
+
+static void handle_stop_signal(int sig)
+{
+    (void)sig;
+    g_stop = 1;
+}
 
 typedef struct {
     void         *dl;
@@ -27,18 +37,20 @@ static bool copy_file_bytes(const char *src, const char *dst)
 
     unsigned char buf[16384];
     size_t n;
+    bool ok = true;
     while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
     {
         if (fwrite(buf, 1, n, out) != n)
         {
-            fclose(in);
-            fclose(out);
-            return false;
+            ok = false;
+            break;
         }
     }
+    if (ferror(in)) ok = false;
     fclose(in);
-    fclose(out);
-    return true;
+    if (fclose(out) != 0) ok = false;
+    if (!ok) unlink(dst);
+    return ok;
 }
 
 static struct timespec get_file_mtime(const char *path)
@@ -46,6 +58,28 @@ static struct timespec get_file_mtime(const char *path)
     struct stat st;
     if (stat(path, &st) != 0) return (struct timespec){0, 0};
     return st.st_mtim;
+}
+
+static bool rebuild_hot_module(const char *app_dir)
+{
+    char root_dir[512];
+    int n = snprintf(root_dir, sizeof(root_dir), "%s..", app_dir);
+    if (n < 0 || (size_t)n >= sizeof(root_dir)) return false;
+
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0)
+    {
+        char *const args[] = { "make", "-C", root_dir, "hot", NULL };
+        execvp("make", args);
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0)
+    {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 static void hot_unload(HotModule *mod)
@@ -68,9 +102,15 @@ static void hot_unload(HotModule *mod)
 static bool hot_load(HotModule *mod, const char *so_path, int gen)
 {
     char tmp_path[512];
-    snprintf(tmp_path, sizeof(tmp_path), "%s.libmarshal_app_live_%d_%d.so",
-             GetApplicationDirectory(), (int)getpid(), gen);
+    int n = snprintf(tmp_path, sizeof(tmp_path), "%s.libmarshal_app_live_%d_%d.so",
+                     GetApplicationDirectory(), (int)getpid(), gen);
+    if (n < 0 || (size_t)n >= sizeof(tmp_path))
+    {
+        fprintf(stderr, "[hot] live module path too long\n");
+        return false;
+    }
 
+    struct timespec src_mtime = get_file_mtime(so_path);
     if (!copy_file_bytes(so_path, tmp_path))
     {
         fprintf(stderr, "[hot] failed to copy %s -> %s\n", so_path, tmp_path);
@@ -100,7 +140,7 @@ static bool hot_load(HotModule *mod, const char *so_path, int gen)
     hot_unload(mod);
     mod->dl = dl;
     snprintf(mod->live_path, sizeof(mod->live_path), "%s", tmp_path);
-    mod->mtime    = get_file_mtime(so_path);
+    mod->mtime    = src_mtime;
     mod->init     = init_fn;
     mod->frame    = frame_fn;
     mod->shutdown = shutdown_fn;
@@ -109,13 +149,22 @@ static bool hot_load(HotModule *mod, const char *so_path, int gen)
 
 int main(void)
 {
+    signal(SIGINT, handle_stop_signal);
+    signal(SIGTERM, handle_stop_signal);
+
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
     InitWindow(1280, 780, "Marshal // Seduce-Style Contextual Config [Hot Reload]");
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
 
     char so_path[512];
-    snprintf(so_path, sizeof(so_path), "%s%s", GetApplicationDirectory(), APP_SO_NAME);
+    int path_len = snprintf(so_path, sizeof(so_path), "%s%s", GetApplicationDirectory(), APP_SO_NAME);
+    if (path_len < 0 || (size_t)path_len >= sizeof(so_path))
+    {
+        fprintf(stderr, "[hot] module path too long\n");
+        CloseWindow();
+        return 1;
+    }
 
     HotModule mod = { 0 };
     AppState state = { 0 };
@@ -131,15 +180,12 @@ int main(void)
 
     double last_poll = GetTime();
 
-    while (!WindowShouldClose())
+    while (!WindowShouldClose() && !g_stop)
     {
         /* F6: trigger an in-place rebuild of libmarshal_app.so from the repo root */
         if (IsKeyPressed(KEY_F6) && state.ui.active_text_member == -1)
         {
-            char cmd[640];
-            snprintf(cmd, sizeof(cmd), "make -C \"%s..\" hot", GetApplicationDirectory());
-            int rc = system(cmd);
-            if (rc != 0)
+            if (!rebuild_hot_module(GetApplicationDirectory()))
             {
                 snprintf(state.ui.status_msg, sizeof(state.ui.status_msg), "Hot rebuild failed (see terminal)");
                 state.ui.status_timer = 3.0f;
@@ -160,6 +206,9 @@ int main(void)
                 if (hot_load(&mod, so_path, next_gen))
                 {
                     state.reload_count = next_gen;
+                    state.ui.active_widget = -1;
+                    state.ui.active_text_member = -1;
+                    state.ui.pie_open = false;
                     snprintf(state.ui.status_msg, sizeof(state.ui.status_msg), "Hot reloaded #%d", state.reload_count);
                     state.ui.status_timer = 2.5f;
                     fprintf(stderr, "[hot] reloaded #%d\n", state.reload_count);

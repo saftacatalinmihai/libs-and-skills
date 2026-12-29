@@ -14,14 +14,14 @@
  *   scratch = malloc(fox.level[0].scratch); verts = malloc(fox.level[0].verts * sizeof(LmVertex)); ...
  *   lm_level_read(&pack, &fox, 0, verts, indices, scratch, fox.level[0].scratch);
  *
- * Depends ONLY on the C standard library (string.h). Allocates nothing, keeps no state, and checks everything it reads,
+ * Depends ONLY on the C standard library (stddef.h, string.h). Allocates nothing, keeps no state, and checks everything it reads,
  * so a damaged or hostile file gives 0, never a stray read. Pictures are handed over as JPEG bytes: decode them with
  * stb_image, raylib's LoadImageFromMemory, a browser, or whatever the program already has.
  * Compiles as C89 (-std=c89 -pedantic), later C, and C++.
  *
  * The file, all little-endian, offsets from its start:
  *   header    "LMP1", file size, side of a colour layer, pictures, models, 0
- *   pictures  kind, layer, offset, size
+ *   pictures  kind, layer (0, 1, ... per kind), offset, size
  *   models    name[32], layer, levels, bones, offset of the bones, lowest corner[3], extent[3] (floats),
  *             4 x (offset, packed size, unpacked size, vertices, indices), has a mask, 0
  *   bones     name[16], parent (-1: none), start[3], end[3] (floats)
@@ -62,7 +62,7 @@ typedef enum LmPictureKind {
 /* 28 bytes, ready for a vertex buffer. Texture coordinates have v 0 at the first row of the picture. */
 typedef struct LmVertex {
     LmF32 x, y, z;
-    signed char normal[4];      /* divide by 127 (normalized); [3] is how open the place is, 0 (deep corner) to 127 */
+    signed char normal[4];      /* divide by 127 (normalized); writer emits even -126..126 and openness 0..124 (step 4) */
     LmU16 uv[2];                /* divide by 65535 (normalized), within the model's layer */
     LmU8 bone[4], weight[4];    /* three are used; weights add up to 255, or are all 0 in a model without bones */
 } LmVertex;
@@ -180,7 +180,7 @@ static int lm__inflate(const LmU8 *in, LmU32 size, LmU8 *out, LmU32 out_size)
     static const LmU8 BACK_BITS[30] = { 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13 };
     static const LmU8 ORDER[19] = { 16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15 };
     LmBits b; LmCodes literal, distance; LmU8 lengths[320]; LmU32 to = 0, last, kind, i, n, s, back, a1 = 1, a2 = 0;
-    if (size < 6u || (in[0] & 15u) != 8u || ((LmU32)in[0] * 256u + in[1]) % 31u || (in[1] & 32u)) return 0;
+    if (size < 6u || (in[0] & 15u) != 8u || (in[0] >> 4) > 7u || ((LmU32)in[0] * 256u + in[1]) % 31u || (in[1] & 32u)) return 0;
     b.in = in; b.size = size - 4u; b.at = 2; b.hold = b.held = 0; b.bad = 0;
     do {
         last = lm__bits(&b, 1); kind = lm__bits(&b, 2); if (b.bad || kind == 3u) return 0;
@@ -225,7 +225,7 @@ static int lm__inflate(const LmU8 *in, LmU32 size, LmU8 *out, LmU32 out_size)
             for (i = 0; i < n; i++, to++) out[to] = out[to - back];
         }
     } while (!last);
-    if (to != out_size) return 0;
+    if (to != out_size || b.at - (b.held >> 3) != b.size) return 0;
     for (i = 0; i < to; ) { n = to - i > 5552u ? 5552u : to - i; while (n--) { a1 += out[i++]; a2 += a1; } a1 %= 65521u; a2 %= 65521u; }
     in += size - 4u; return (a2 << 16 | a1) == ((LmU32)in[0] << 24 | (LmU32)in[1] << 16 | (LmU32)in[2] << 8 | (LmU32)in[3]);
 }
@@ -234,38 +234,43 @@ static int lm__inflate(const LmU8 *in, LmU32 size, LmU8 *out, LmU32 out_size)
 
 LM_API int lm_open(LmPack *pack, const void *data, size_t size)
 {
-    const LmU8 *p = (const LmU8 *)data; LmU32 i; LmPicture picture; LmModel model;
+    const LmU8 *p = (const LmU8 *)data; LmU32 i; LmPicture picture; LmModel model; LmBone bones[LM_BONES_MAX];
+    if (!pack) return 0;
     memset(pack, 0, sizeof *pack);
     if (!p || size < LM__HEAD || size > 0xffffffffu || memcmp(p, "LMP1", 4) || lm__u32(p + 4) != (LmU32)size) return 0;
     pack->data = p; pack->size = (LmU32)size; pack->side = lm__u32(p + 8); pack->pictures = lm__u32(p + 12); pack->models = lm__u32(p + 16);
-    if (pack->pictures > 65535u || pack->models > 65535u || !lm__within(LM__HEAD, pack->pictures * LM__PICTURE + pack->models * LM__MODEL, pack->size)) { memset(pack, 0, sizeof *pack); return 0; }
+    if (pack->side < 64u || pack->side > 4096u || (pack->side & (pack->side - 1u)) != 0u || pack->pictures > 65535u || pack->models > 65535u || !lm__within(LM__HEAD, pack->pictures * LM__PICTURE + pack->models * LM__MODEL, pack->size)) { memset(pack, 0, sizeof *pack); return 0; }
     for (i = 0; i < pack->pictures; i++)
     {
         if (!lm_picture(pack, i, &picture)) { memset(pack, 0, sizeof *pack); return 0; }
-        if (picture.kind == LM_PICTURE_COLOUR && picture.layer >= pack->colour_layers) pack->colour_layers = picture.layer + 1u;
-        if (picture.kind == LM_PICTURE_MASK && picture.layer >= pack->mask_layers) pack->mask_layers = picture.layer + 1u;
+        if (picture.kind == LM_PICTURE_COLOUR) { if (picture.layer != pack->colour_layers++) { memset(pack, 0, sizeof *pack); return 0; } }
+        else if (picture.kind == LM_PICTURE_MASK) { if (picture.layer != pack->mask_layers++) { memset(pack, 0, sizeof *pack); return 0; } }
+        else { memset(pack, 0, sizeof *pack); return 0; }
     }
-    for (i = 0; i < pack->models; i++) if (!lm_model(pack, i, &model)) { memset(pack, 0, sizeof *pack); return 0; }
+    for (i = 0; i < pack->models; i++)
+    {
+        if (!lm_model(pack, i, &model) || (model.bones && !lm_bones(pack, &model, bones))) { memset(pack, 0, sizeof *pack); return 0; }
+    }
     return 1;
 }
 
 LM_API int lm_picture(const LmPack *pack, LmU32 index, LmPicture *out)
 {
     const LmU8 *p; LmU32 at;
-    if (index >= pack->pictures) return 0;
+    if (!pack || !pack->data || !out || index >= pack->pictures) return 0;
     p = pack->data + LM__HEAD + index * LM__PICTURE; out->kind = lm__u32(p); out->layer = lm__u32(p + 4); at = lm__u32(p + 8); out->size = lm__u32(p + 12);
-    if (out->layer >= pack->pictures || !lm__within(at, out->size, pack->size)) return 0;
+    if ((out->kind != LM_PICTURE_COLOUR && out->kind != LM_PICTURE_MASK) || out->layer >= pack->pictures || !lm__within(at, out->size, pack->size)) return 0;
     out->jpeg = pack->data + at; return 1;
 }
 
 LM_API int lm_model(const LmPack *pack, LmU32 index, LmModel *out)
 {
     const LmU8 *p; LmU32 i, each;
-    if (index >= pack->models) return 0;
+    if (!pack || !pack->data || !out || index >= pack->models) return 0;
     p = pack->data + LM__HEAD + pack->pictures * LM__PICTURE + index * LM__MODEL;
     memcpy(out->name, p, 32); out->layer = lm__u32(p + 32); out->levels = lm__u32(p + 36); out->bones = lm__u32(p + 40); out->bones_at = lm__u32(p + 44); out->has_mask = lm__u32(p + 152) != 0;
     if (out->name[31] || out->layer >= pack->colour_layers || (out->has_mask && out->layer >= pack->mask_layers) || !out->levels || out->levels > LM_LEVELS_MAX || out->bones > LM_BONES_MAX || !lm__within(out->bones_at, out->bones * LM__BONE, pack->size)) return 0;
-    for (i = 0; i < 3u; i++) { out->lo[i] = lm__f32(p + 48 + i * 4u); out->span[i] = lm__f32(p + 60 + i * 4u); if (!lm__sane(out->lo[i]) || !lm__sane(out->span[i])) return 0; }
+    for (i = 0; i < 3u; i++) { out->lo[i] = lm__f32(p + 48 + i * 4u); out->span[i] = lm__f32(p + 60 + i * 4u); if (!lm__sane(out->lo[i]) || !(out->span[i] > 0.0f) || !lm__sane(out->span[i])) return 0; }
     each = out->bones ? 20u : 14u;
     for (i = 0; i < LM_LEVELS_MAX; i++)
     {
@@ -279,7 +284,9 @@ LM_API int lm_model(const LmPack *pack, LmU32 index, LmModel *out)
 
 LM_API LmU32 lm_find(const LmPack *pack, const char *name)
 {
-    LmU32 i; size_t length = strlen(name); const LmU8 *p = pack->data + LM__HEAD + pack->pictures * LM__PICTURE;
+    LmU32 i; size_t length; const LmU8 *p;
+    if (!pack || !pack->data || !name || !pack->models) return LM_NONE;
+    length = strlen(name); p = pack->data + LM__HEAD + pack->pictures * LM__PICTURE;
     if (length < 32u) for (i = 0; i < pack->models; i++) if (!memcmp(p + i * LM__MODEL, name, length + 1u)) return i;
     return LM_NONE;
 }
@@ -287,6 +294,8 @@ LM_API LmU32 lm_find(const LmPack *pack, const char *name)
 LM_API int lm_bones(const LmPack *pack, const LmModel *model, LmBone *out)
 {
     LmU32 i, k;
+    if (!pack || !pack->data || !model || (model->bones && !out)) return 0;
+    if (model->bones > LM_BONES_MAX || !lm__within(model->bones_at, model->bones * LM__BONE, pack->size)) return 0;
     for (i = 0; i < model->bones; i++)
     {
         const LmU8 *p = pack->data + model->bones_at + i * LM__BONE;
@@ -302,22 +311,25 @@ LM_API int lm_bones(const LmPack *pack, const LmModel *model, LmBone *out)
 LM_API int lm_level_read(const LmPack *pack, const LmModel *model, LmU32 level, LmVertex *verts, LmU16 *indices, void *scratch, size_t scratch_size)
 {
     const LmLevel *l; const LmU8 *p = (const LmU8 *)scratch; LmU32 i, k, n, sum;
-    if (level >= model->levels) return 0;
+    if (!pack || !pack->data || !model || !verts || !indices || !scratch || level >= model->levels) return 0;
     l = &model->level[level]; n = l->verts; if (scratch_size < l->scratch || !lm__inflate(pack->data + l->at, l->size, (LmU8 *)scratch, l->scratch)) return 0;
     for (k = 0; k < 3u; k++) for (i = 0, sum = 0; i < n; i++, p++)
     {
-        LmF32 place = model->lo[k] + model->span[k] * ((LmF32)LM__NEXT(sum, p, n * 3u) / 65520.0f);
+        LmF32 place;
+        if (LM__NEXT(sum, p, n * 3u) > 65520u) return 0;
+        place = model->lo[k] + model->span[k] * ((LmF32)sum / 65520.0f);
         if (k == 0) verts[i].x = place; else if (k == 1u) verts[i].y = place; else verts[i].z = place;
     }
     p += n * 3u; for (k = 0; k < 2u; k++) for (i = 0, sum = 0; i < n; i++, p++) verts[i].uv[k] = (LmU16)LM__NEXT(sum, p, n * 2u);
     p += n * 2u; for (k = 0; k < 3u; k++) for (i = 0; i < n; i++, p++) verts[i].normal[k] = (signed char)(*p < 128u ? (int)*p : (int)*p - 256);
     for (i = 0; i < n; i++, p++) verts[i].normal[3] = (signed char)(*p & 127u);
     for (i = 0, sum = 0; i < l->indices; i++, p++) { if (LM__NEXT(sum, p, l->indices) >= n) return 0; indices[i] = (LmU16)sum; }
-    p += l->indices; for (i = 0; i < n; i++) memset(verts[i].bone, 0, 8);
+    p += l->indices; for (i = 0; i < n; i++) { memset(verts[i].bone, 0, 4); memset(verts[i].weight, 0, 4); }
     if (model->bones)
     {
         for (k = 0; k < 3u; k++) for (i = 0; i < n; i++, p++) { if (*p >= model->bones) return 0; verts[i].bone[k] = *p; }
         for (k = 0; k < 3u; k++) for (i = 0; i < n; i++, p++) verts[i].weight[k] = *p;
+        for (i = 0; i < n; i++) if ((LmU32)verts[i].weight[0] + (LmU32)verts[i].weight[1] + (LmU32)verts[i].weight[2] != 255u) return 0;
     }
     return 1;
 }
@@ -327,6 +339,7 @@ LM_API int lm_level_read(const LmPack *pack, const LmModel *model, LmU32 level, 
 LM_API void lm_pose(const LmBone *bones, LmU32 count, const LmF32 *turns, LmF32 *matrices)
 {
     LmU32 i, r, c;
+    if (!bones || !turns || !matrices) return;
     for (i = 0; i < count; i++)
     {
         const LmF32 *q = turns + i * 4u, *s = bones[i].start; LmF32 x = q[0], y = q[1], z = q[2], w = q[3], m[12], *out = matrices + i * 12u;
@@ -342,14 +355,16 @@ LM_API void lm_pose(const LmBone *bones, LmU32 count, const LmF32 *turns, LmF32 
 LM_API void lm_bend(const LmF32 *matrices, const LmVertex *in, LmU32 count, LmVertex *out)
 {
     LmU32 i, k, c;
+    if (!in || !out) return;
     for (i = 0; i < count; i++)
     {
         LmVertex v = in[i]; LmF32 m[12], n[3], most = 1e-9f;
-        for (c = 0; c < 12u; c++) { m[c] = 0; for (k = 0; k < 3u; k++) m[c] += matrices[v.bone[k] * 12u + c] * (LmF32)v.weight[k] / 255.0f; }
+        if (!matrices || (v.weight[0] == 0u && v.weight[1] == 0u && v.weight[2] == 0u)) { out[i] = v; continue; }
+        for (c = 0; c < 12u; c++) { m[c] = 0; for (k = 0; k < 3u; k++) if (v.weight[k]) m[c] += matrices[v.bone[k] * 12u + c] * (LmF32)v.weight[k] / 255.0f; }
         out[i] = v; out[i].x = m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3]; out[i].y = m[4] * v.x + m[5] * v.y + m[6] * v.z + m[7]; out[i].z = m[8] * v.x + m[9] * v.y + m[10] * v.z + m[11];
         for (k = 0; k < 3u; k++) { LmF32 a; n[k] = m[k * 4u] * (LmF32)v.normal[0] + m[k * 4u + 1u] * (LmF32)v.normal[1] + m[k * 4u + 2u] * (LmF32)v.normal[2]; a = n[k] < 0 ? -n[k] : n[k]; if (a > most) most = a; }
         if (most > 127.0f) for (k = 0; k < 3u; k++) n[k] *= 127.0f / most;      /* two turns that disagree shorten it, so shaders should normalize anyway */
-        for (k = 0; k < 3u; k++) out[i].normal[k] = (signed char)n[k];
+        for (k = 0; k < 3u; k++) out[i].normal[k] = (signed char)((n[k] >= -127.0f && n[k] <= 127.0f) ? n[k] : 0.0f);
     }
 }
 

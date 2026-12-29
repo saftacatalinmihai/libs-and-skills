@@ -1,9 +1,9 @@
 /*
  * tiny_synth.h - Single-header Dependable C sound synth: effects and music from code
  *
- * Extracted from the sound code of Lanternreach. No audio files, no allocations, no
- * audio device: it fills a buffer with stereo samples and you hand them to whatever
- * plays sound. Compiles cleanly as C89 (-std=c89 -pedantic), later C, and C++.
+ * Single-header Dependable C sound synth: effects and music from code. No audio files,
+ * no allocations, no audio device: it fills a buffer with stereo samples and you hand them
+ * to whatever plays sound. Compiles cleanly as C89 (-std=c89 -pedantic), later C, and C++.
  *
  * Usage:
  *   In ONE C/C++ translation unit:
@@ -24,7 +24,8 @@
  *   Layer 2: ts_wav_header, for writing what you rendered to a file.
  *
  * Threads: none and no locks. Call every function for one TsSynth from one thread, or
- * hold your own lock around ts_play and ts_render when a device callback renders.
+ * hold your own lock around ts_play, ts_bus_stop, ts_voices_live, bus/room writes, and
+ * ts_render_f32 / ts_render_s16 when a device callback renders.
  */
 
 #ifndef TINY_SYNTH_H
@@ -57,7 +58,7 @@ extern "C" {
 #define TS_BUSES       4u
 #define TS_RATE_MIN    8000u
 #define TS_RATE_MAX    48000u
-#define TS_BLOCK       256u      /* frames mixed at a time; bus volumes glide over one block */
+#define TS_BLOCK       256u      /* frames mixed at a time; bus volumes glide at ~5.8 ms per unit */
 #define TS_ROOM_FRAMES 24576u    /* longer than the longest echo at TS_RATE_MAX */
 #define TS_WAV_HEADER_BYTES 44u
 
@@ -106,8 +107,8 @@ typedef enum TsWave {
 typedef struct TsNote {
     TsU32 wave;            /* TsWave */
     float hz;
-    float hz_end;          /* pitch slides here; 0 stays at hz */
-    float attack;          /* time to full volume, at least 2 ms to avoid a click */
+    float hz_end;          /* pitch slides here on finite notes (life > 0); 0 stays at hz */
+    float attack;          /* time to full volume; raised to 2 ms, capped at life / 2 on finite notes */
     float life;            /* whole length; 0 holds the note until ts_bus_stop */
     float volume;
     float cutoff_hz;       /* low-pass: smaller is duller; 0 leaves it open */
@@ -119,7 +120,7 @@ typedef struct TsNote {
 typedef struct TsBus {
     float volume;          /* 1 by default */
     float echo;            /* how much goes to the room, 0.25 by default */
-    float volume_now;      /* internal: what the last block ended on */
+    float volume_now;      /* internal: what the last frame ended on */
 } TsBus;
 
 /* Internal: a note that is sounding. */
@@ -151,8 +152,9 @@ typedef struct TsSynth {
 TS_API int ts_synth_init(TsSynth *synth, TsU32 rate);
 
 /* Starts a sound. volume, pitch and pan apply to all its notes: pitch 2 is an octave up, pan is
-   added to each note's own. When every voice is busy the one nearest its end is replaced; held
-   notes never are. Returns how many notes started. */
+   added to each note's own. When every voice is busy the non-waiting voice with the least time
+   left is replaced; non-stopping held notes and waiting delayed notes never are.
+   Returns how many notes started. */
 TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus,
                      float volume, float pitch, float pan);
 
@@ -224,7 +226,7 @@ TS_API float ts_midi_hz(int midi)
 TS_API int ts_scale_midi(const int *scale, int scale_count, int root, int degree)
 {
     int octave, step;
-    if (scale_count <= 0) return root;
+    if (scale == NULL || scale_count <= 0) return root;
     octave = degree / scale_count;
     step = degree % scale_count;
     if (step < 0) { step += scale_count; octave -= 1; }
@@ -233,6 +235,7 @@ TS_API int ts_scale_midi(const int *scale, int scale_count, int root, int degree
 
 TS_API void ts_clock_init(TsClock *clock, TsU32 rate, float bpm, TsU32 steps_per_beat)
 {
+    if (clock == NULL) return;
     clock->bpm = bpm;
     clock->steps_per_beat = steps_per_beat;
     clock->rate = rate;
@@ -243,7 +246,8 @@ TS_API void ts_clock_init(TsClock *clock, TsU32 rate, float bpm, TsU32 steps_per
 TS_API int ts_clock_next(TsClock *clock, TsU32 frames, TsU32 *step_out, float *delay_out)
 {
     double step_frames;
-    if (!(clock->bpm > 0.0f) || clock->steps_per_beat == 0 || clock->rate == 0) return 0;
+    if (clock == NULL || step_out == NULL || delay_out == NULL) return 0;
+    if (!(clock->bpm >= 1e-6f) || clock->steps_per_beat == 0 || clock->rate == 0) return 0;
     if (clock->frames_until >= (double)frames)
     {
         clock->frames_until -= (double)frames;
@@ -264,7 +268,9 @@ TS_API int ts_synth_init(TsSynth *synth, TsU32 rate)
 {
     static const TsU32 taps[4] = { 7919u, 10427u, 17317u, 21001u };   /* at 44100, spread so echoes do not line up */
     TsU32 i;
-    int ok = rate >= TS_RATE_MIN && rate <= TS_RATE_MAX;
+    int ok;
+    if (synth == NULL) return 0;
+    ok = rate >= TS_RATE_MIN && rate <= TS_RATE_MAX;
 
     synth->rate = ok ? rate : 0;
     synth->room = 0.46f;
@@ -292,19 +298,29 @@ TS_API int ts_synth_init(TsSynth *synth, TsU32 rate)
     return ok;
 }
 
-/* A free voice, else the one nearest its end, else NULL when all of them are held or waiting. */
+/* A free voice, else the non-waiting voice with the least time left (finite or fading),
+   else NULL when every voice is held (not stopping) or waiting to start. */
 static TsVoice *ts__voice_find(TsSynth *synth)
 {
     TsVoice *best = NULL;
-    float furthest = 0.0f;
-    TsU32 i;
+    TsU32 least = 0u, i;
     for (i = 0; i < TS_VOICES; i++)
     {
         TsVoice *v = &synth->voices[i];
-        float done;
+        TsU32 left;
         if (!v->live) return v;
-        done = v->life ? (float)v->age / (float)v->life : 0.0f;
-        if (done > furthest) { furthest = done; best = v; }
+        if (v->delay) continue;
+        if (!v->life && !v->fade) continue;
+        if (v->life)
+        {
+            left = v->life > v->age ? v->life - v->age : 0u;
+            if (v->fade && v->fade_left < left) left = v->fade_left;
+        }
+        else
+        {
+            left = v->fade_left;
+        }
+        if (best == NULL || left < least) { least = left; best = v; }
     }
     return best;
 }
@@ -313,7 +329,7 @@ TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus
                      float volume, float pitch, float pan)
 {
     TsU32 i, started = 0;
-    if (synth->rate == 0 || bus >= TS_BUSES) return 0;
+    if (synth == NULL || notes == NULL || synth->rate == 0 || bus >= TS_BUSES) return 0;
     for (i = 0; i < count; i++)
     {
         const TsNote *n = &notes[i];
@@ -322,7 +338,8 @@ TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus
         float side = ts__clamp(n->pan + pan, -1.0f, 1.0f);
         TsVoice *v;
 
-        if (n->wave >= TS_WAVE_COUNT || !(gain > 0.0f)) continue;
+        if (n->wave >= TS_WAVE_COUNT || !(gain > 0.0f) || !(n->life >= 0.0f)) continue;
+        if (n->wave != TS_NOISE && !(n->hz > 0.0f && pitch > 0.0f)) continue;
         v = ts__voice_find(synth);
         if (v == NULL) break;
 
@@ -339,8 +356,8 @@ TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus
         v->fade_left = 0;
         v->phase = 0.0f;
         v->phase2 = 0.0f;
-        v->turn = ts__clamp(n->hz * pitch / rate, 0.0f, 0.5f);
-        v->turn_end = n->hz_end > 0.0f ? ts__clamp(n->hz_end * pitch / rate, 0.0f, 0.5f) : v->turn;
+        v->turn = n->wave == TS_NOISE ? 0.0f : ts__clamp(n->hz * pitch / rate, 0.0f, 0.5f);
+        v->turn_end = (n->wave != TS_NOISE && n->hz_end > 0.0f) ? ts__clamp(n->hz_end * pitch / rate, 0.0f, 0.5f) : v->turn;
         v->left = gain * ts__clamp(1.0f - side, 0.0f, 1.0f);
         v->right = gain * ts__clamp(1.0f + side, 0.0f, 1.0f);
         v->low = 0.0f;
@@ -350,8 +367,8 @@ TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus
         {
             float cutoff = ts__clamp(n->cutoff_hz, 1.0f, rate * 0.5f);
             v->smooth = (float)(1.0 - exp(-6.283185307179586 * (double)cutoff / (double)rate));
-            /* dull sounds are quiet ones: give some of it back */
-            v->makeup = n->wave == TS_NOISE ? (float)(0.84 / sqrt((double)v->smooth)) : 1.9f;
+            /* dull sounds are quiet ones: give some of it back without jumping near Nyquist */
+            v->makeup = n->wave == TS_NOISE ? (float)(0.84 / sqrt((double)v->smooth)) : (1.0f + 0.9f * (1.0f - v->smooth));
         }
         started += 1;
     }
@@ -360,7 +377,9 @@ TS_API TsU32 ts_play(TsSynth *synth, const TsNote *notes, TsU32 count, TsU32 bus
 
 TS_API void ts_bus_stop(TsSynth *synth, TsU32 bus, float fade_seconds)
 {
-    TsU32 i, fade = ts__frames(synth, fade_seconds > 0.005f ? fade_seconds : 0.005f);
+    TsU32 i, fade;
+    if (synth == NULL || bus >= TS_BUSES || synth->rate == 0) return;
+    fade = ts__frames(synth, fade_seconds > 0.005f ? fade_seconds : 0.005f);
     if (fade == 0) fade = 1;
     for (i = 0; i < TS_VOICES; i++)
     {
@@ -376,11 +395,12 @@ TS_API void ts_bus_stop(TsSynth *synth, TsU32 bus, float fade_seconds)
 TS_API TsU32 ts_voices_live(const TsSynth *synth)
 {
     TsU32 i, live = 0;
+    if (synth == NULL) return 0;
     for (i = 0; i < TS_VOICES; i++) live += synth->voices[i].live;
     return live;
 }
 
-static void ts__voice_mix(TsSynth *synth, TsVoice *v, TsU32 frames, float volume, float volume_step, float echo)
+static void ts__voice_mix(TsSynth *synth, TsVoice *v, TsU32 frames, const float *bus_vol, float echo)
 {
     TsU32 n;
     float life_inv = v->life ? 1.0f / (float)v->life : 0.0f;
@@ -457,9 +477,14 @@ static void ts__voice_mix(TsSynth *synth, TsVoice *v, TsU32 frames, float volume
         }
         }
 
-        if (v->smooth < 1.0f) { v->low += (x - v->low) * v->smooth; x = v->low * v->makeup; }
+        if (v->smooth < 1.0f)
+        {
+            v->low += (x - v->low) * v->smooth;
+            if (!(v->low > 1e-12f || v->low < -1e-12f)) v->low = 0.0f;
+            x = v->low * v->makeup;
+        }
         if (v->fade) { level *= (float)v->fade_left / (float)v->fade; v->fade_left -= 1; }
-        gain = x * level * (volume + volume_step * (float)(n + 1u));
+        gain = x * level * bus_vol[n];
         synth->mix[n][0] += gain * v->left;
         synth->mix[n][1] += gain * v->right;
         synth->send[n] += gain * (v->left + v->right) * 0.5f * echo;
@@ -469,26 +494,35 @@ static void ts__voice_mix(TsSynth *synth, TsVoice *v, TsU32 frames, float volume
 /* Mixes up to TS_BLOCK frames into synth->mix. */
 static void ts__block(TsSynth *synth, TsU32 frames)
 {
-    float volume[TS_BUSES], volume_step[TS_BUSES], echo[TS_BUSES];
+    float bus_vol[TS_BUSES][TS_BLOCK], echo[TS_BUSES];
     float back = ts__clamp(synth->room, 0.0f, 0.95f);
-    TsU32 i, n;
+    TsU32 glide, i, n;
+    float step;
 
     for (n = 0; n < frames; n++) { synth->mix[n][0] = 0.0f; synth->mix[n][1] = 0.0f; synth->send[n] = 0.0f; }
     if (synth->rate == 0) return;
 
+    glide = ts__frames(synth, 256.0f / 44100.0f);
+    if (glide == 0u) glide = 1u;
+    step = 1.0f / (float)glide;
     for (i = 0; i < TS_BUSES; i++)
     {
         TsBus *b = &synth->bus[i];
         float target = ts__clamp(b->volume, 0.0f, 16.0f);
-        volume[i] = b->volume_now < 0.0f ? target : b->volume_now;
-        volume_step[i] = (target - volume[i]) / (float)frames;
+        float cur = b->volume_now < 0.0f ? target : b->volume_now;
+        for (n = 0; n < frames; n++)
+        {
+            float diff = target - cur;
+            cur = diff > step ? cur + step : (diff < -step ? cur - step : target);
+            bus_vol[i][n] = cur;
+        }
+        b->volume_now = cur;
         echo[i] = ts__clamp(b->echo, 0.0f, 4.0f);
-        b->volume_now = target;
     }
     for (i = 0; i < TS_VOICES; i++)
     {
         TsVoice *v = &synth->voices[i];
-        if (v->live) ts__voice_mix(synth, v, frames, volume[v->bus], volume_step[v->bus], echo[v->bus]);
+        if (v->live) ts__voice_mix(synth, v, frames, bus_vol[v->bus], echo[v->bus]);
     }
 
     /* the room: two echo lines, read in four places, that feed each other */
@@ -499,8 +533,8 @@ static void ts__block(TsSynth *synth, TsU32 frames)
         for (k = 0; k < 4u; k++) from[k] = at >= synth->room_tap[k] ? at - synth->room_tap[k] : at + TS_ROOM_FRAMES - synth->room_tap[k];
         a = synth->echo[0][from[0]]; b = synth->echo[1][from[1]];
         c = synth->echo[0][from[2]]; d = synth->echo[1][from[3]];
-        p = synth->send[n] + (b * 0.7f + d * 0.3f) * back;
-        q = synth->send[n] * 0.8f + (a * 0.7f + c * 0.3f) * back;
+        p = ts__clamp(synth->send[n] + (b * 0.7f + d * 0.3f) * back, -1e6f, 1e6f);
+        q = ts__clamp(synth->send[n] * 0.8f + (a * 0.7f + c * 0.3f) * back, -1e6f, 1e6f);
         /* end the tail before it shrinks to denormal numbers, which are very slow to add */
         synth->echo[0][at] = p > 1e-9f || p < -1e-9f ? p : 0.0f;
         synth->echo[1][at] = q > 1e-9f || q < -1e-9f ? q : 0.0f;
@@ -517,6 +551,7 @@ static void ts__block(TsSynth *synth, TsU32 frames)
 
 TS_API void ts_render_f32(TsSynth *synth, float *out, TsU32 frames)
 {
+    if (synth == NULL || out == NULL) return;
     while (frames)
     {
         TsU32 n, count = frames < TS_BLOCK ? frames : TS_BLOCK;
@@ -528,6 +563,7 @@ TS_API void ts_render_f32(TsSynth *synth, float *out, TsU32 frames)
 
 TS_API void ts_render_s16(TsSynth *synth, TsS16 *out, TsU32 frames)
 {
+    if (synth == NULL || out == NULL) return;
     while (frames)
     {
         TsU32 n, count = frames < TS_BLOCK ? frames : TS_BLOCK;
@@ -546,6 +582,9 @@ TS_API void ts_render_s16(TsSynth *synth, TsS16 *out, TsU32 frames)
 TS_API void ts_wav_header(unsigned char header[TS_WAV_HEADER_BYTES], TsU32 rate, TsU32 frames)
 {
     TsU32 words[11], i;
+    if (header == NULL) return;
+    if (frames > 0x3ffffff6u) frames = 0x3ffffff6u;
+    if (rate > 0x3fffffffu) rate = 0x3fffffffu;
     words[0] = 0x46464952u;             /* RIFF */
     words[1] = 36u + frames * 4u;
     words[2] = 0x45564157u;             /* WAVE */

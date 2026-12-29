@@ -77,9 +77,9 @@ while (ms_session_packet_pop(session, &to, packet, sizeof packet, &n))
 
 - The code is the same in both builds. Keep `#if defined(__EMSCRIPTEN__)` to the main loop and input.
 - In a browser use `emscripten_set_main_loop`, never a loop that waits.
-- `MS_CLIENT_CLOSED` happens only in a browser. Tell the player, then close the client and open
-  another. Over UDP the state is always open, and only the session knows whether anybody answers.
+- Poll `ms_client_state()` for `MS_CLIENT_CLOSED` (browser disconnects; UDP stays open and only the session knows whether anybody answers). Tell the player, then call `ms_client_close()` and open another.
 - A page in the background sends nothing, so it is closed after `silence_seconds` (8).
+- Other server helpers: `ms_server_port()` returns the bound port (useful when `config.port = 0`), `ms_server_drop()` disconnects a guest, `ms_server_close()` frees the server, and `config.reply_headers` appends extra HTTP headers to responses.
 
 ## On the open internet
 

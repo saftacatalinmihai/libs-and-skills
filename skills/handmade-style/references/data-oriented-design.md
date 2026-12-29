@@ -68,7 +68,7 @@ update_alive(alive_monsters, alive_count);   // no `if (m->alive)` inside
 ### Keep active items packed
 Keep processed items dense at the front with a count; remove with `items[i] = items[--count];`. (Nystrom)
 
-*Skill default differs:* the skill keeps flags in a fat struct by default and switches to membership arrays only when N is large and a measurement shows the per-item test matters (see `../SKILL.md`, Sections 3 and 5; patterns §10).
+*Skill default differs:* the skill keeps flags in a fat struct by default and switches to membership arrays only when N is large and a measurement shows the per-item test matters (see [rules.md](rules.md#data-and-performance) and `../SKILL.md`, Section 5; patterns §10).
 
 ### Encodings and per-type arrays instead of virtual polymorphism
 A small tag plus data, or better one homogeneous array per variant. Dispatch with a switch or by processing each array separately. Kelley: "Use 'encodings' instead of OOP/polymorphism", for example folding alive/dead into the tag (`bee_alive`, `bee_dead`) instead of a separate bool.

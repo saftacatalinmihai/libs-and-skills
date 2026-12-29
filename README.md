@@ -55,16 +55,19 @@ ln -s "$PWD"/libs-and-skills/skills/* ~/.claude/skills/
 Needs `gcc`, `g++`, `make`, and `libzstd` headers:
 
 ```sh
-make test       # tiny_synth C89 and C++ tests, strict C89 minimal example, C89 full+UDP+fuzz test, C++ test, C99+Marshal test (all ASan+UBSan)
-make skills-check # every library has a skill, and the skills name real functions and files
-make together   # the one-port server example with a terminal client
+make test        # skills-check, synth-test, models-read-test, skill examples, stream C89/C++/Marshal, save, and server C89/C++ (ASan+UBSan)
+make skills-check # every library has a skill, frontmatter/links/API names match, and minimal_app.c stays synced
+make models-read-test # strict C89/C++ light_models.h reader test and load_model example
 make models-test # shrink models and compare them (pip install -r libs/light_models/requirements.txt)
-make coverage   # GCC and gcov, annotated output in build/coverage/
-make synth-demo # write a tour of tiny_synth.h to build/tiny_synth.wav
-make bench      # codec timings and estimated bandwidth with and without Zstd
-make ui-check   # optional syntax checks with raylib headers
-make run-ui     # build and launch the Linux demo with raylib 5.5
-make hot        # rebuild the running demo's module (also F6)
+make together    # the one-port server example with a terminal client
+make together-web # the same with a browser page, and run it (requires emcc)
+make -C apps/archi test # ArchiMate 4 editor server and browser logic tests (Node 22+, sqlite3, zlib)
+make coverage    # GCC and gcov for stream_test.c, annotated output in build/coverage/
+make synth-demo  # write a tour of tiny_synth.h to build/tiny_synth.wav
+make bench       # codec timings and estimated bandwidth with and without Zstd
+make ui-check    # optional syntax checks with raylib headers
+make run-ui      # build and launch the Linux demo with raylib 5.5
+make hot         # rebuild the running demo's module (also F6)
 ```
 
 See [stream sizing and benchmark methodology](libs/marshal_stream/README.md)
@@ -82,11 +85,15 @@ for release tags, wire compatibility and when to rebuild the host.
 
 ```
 libs-and-skills/
+├── apps/
+│   └── archi/
+│       ├── server/, presence/, public/, deploy/, tools/, tests/
+│       └── README.md, INSTALL.md, Makefile
 ├── libs/
 │   ├── marshal_stream/
 │   │   ├── marshal_stream.h
 │   │   ├── marshal_server.h, marshal_client.h, marshal_save.h
-│   │   ├── examples/together_{server.c,client.c}
+│   │   ├── examples/together.{h,html}, together_{server.c,client.c}
 │   │   ├── README.md
 │   │   └── tests/{stream_test.c,server_test.c,save_test.c,stream_bench.c}
 │   ├── light_models/
@@ -95,12 +102,13 @@ libs-and-skills/
 │   │   ├── requirements.txt
 │   │   ├── README.md
 │   │   ├── examples/viewer.c
-│   │   └── tests/{light_models_test.c,light_models_test.py}
+│   │   └── tests/{light_models_test.c,light_models_test.py,small.pack}
 │   ├── marshal_raylib_ui/
 │   │   ├── marshal_raylib_ui.h
 │   │   ├── marshal_hot_api.h
 │   │   ├── README.md
-│   │   └── examples/{marshal_hot_host.c,minimal_app.c}
+│   │   ├── examples/{marshal_hot_host.c,minimal_app.c}
+│   │   └── tests/reload.sh
 │   └── tiny_synth/
 │       ├── tiny_synth.h
 │       ├── README.md
@@ -108,8 +116,16 @@ libs-and-skills/
 │       └── tests/synth_test.c
 ├── skills/
 │   ├── handmade-style/
+│   │   ├── SKILL.md
+│   │   └── references/
 │   ├── light-models/
+│   │   ├── SKILL.md
+│   │   ├── references/settings-and-api.md
+│   │   └── examples/load_model.c
 │   ├── marshal-raylib-ui/
+│   │   ├── SKILL.md
+│   │   ├── references/api-and-gotchas.md
+│   │   └── examples/minimal_app.c
 │   ├── marshal-stream/
 │   │   ├── SKILL.md
 │   │   ├── references/{api-and-gotchas.md,one-port-server.md}
@@ -132,4 +148,4 @@ libs-and-skills/
 
 ## License
 
-MIT for `libs/` and `skills/` (see [LICENSE](LICENSE)). Vendored `vendor/marshal/` retains Eskil Steenberg's upstream license.
+MIT for `libs/`, `skills/`, `apps/`, and `tools/` (see [LICENSE](LICENSE)). Vendored `vendor/marshal/` retains Eskil Steenberg Hald's upstream license (see [vendor/marshal/README.md](vendor/marshal/README.md)). `apps/archi/public/js/relations.js` is derived from Linked.Archi's ArchiMate 4 relationship tables (CC BY 4.0, Kalin Maldzhanski).

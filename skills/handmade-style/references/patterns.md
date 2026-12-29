@@ -1113,7 +1113,7 @@ set -e
 cd "$(dirname "$0")"    # works from any directory
 mkdir -p build
 # -std=c89 -pedantic keeps new code inside the dependable subset; it must also build with -std=c99/c11/c2x.
-cc -std=c89 -pedantic -g -O0 -Wall -Wextra -Werror=implicit-function-declaration \
+cc -std=c89 -pedantic -g -O0 -Wall -Wextra -Wsign-compare -Wsign-conversion -Werror=implicit-function-declaration \
    -DAPP_INTERNAL=1 -DAPP_SLOW=1 \
    src/main.c -o build/app -lm
 ```

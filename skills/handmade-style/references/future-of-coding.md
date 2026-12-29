@@ -47,7 +47,7 @@ Keep I/O and shared mutation at the edges so the core can be re-run freely in te
 ### Explicit dataflow for incremental recompute
 When outputs depend on many inputs, make dependencies explicit (cells, a DAG, memoized selectors) so only what's downstream of a change recomputes. "Data-flow computation is most easily implemented when a program is already structured as a flat network of cells, as is the case in spreadsheets."
 
-*Skill default differs:* the skill first recomputes derived state from essential state on every update, which is often simpler than tracking dependencies (Fabian, Steenberg). Add an explicit dependency graph when a measurement shows full recomputation is too slow (see `../SKILL.md`, Sections 3 and 5).
+*Skill default differs:* the skill first recomputes derived state from essential state on every update, which is often simpler than tracking dependencies (Fabian, Steenberg). Add an explicit dependency graph when a measurement shows full recomputation is too slow (see [rules.md](rules.md#data-and-performance) and `../SKILL.md`, Section 5).
 
 ### Store essential state, derive the rest
 "the single biggest remaining cause of complexity in most contemporary large systems is state" (Moseley & Marks). A system "should still function completely correctly if the 'accidental but useful' bits are removed ... albeit possibly unacceptably slowly." A cache must be removable without changing behavior.

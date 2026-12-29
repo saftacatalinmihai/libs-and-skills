@@ -15,7 +15,7 @@ Creator of intercooler.js, htmx and _hyperscript; co-author of *Hypermedia Syste
 - The split data/app API idea originates with Max Chernyak; Gross coined "Data/App API Impedance Mismatch".
 - Markdown in /src is self-described as an untested idea.
 
-*Skill default differs (code style):* the JavaScript snippets here are short illustrations in grug's spirit and keep their abbreviated names (`bizFee`, `reqId`). The skill's own examples use whole words (`businessFee`, `requestId`) and, in C, Steenberg's naming (see `../SKILL.md`, Section 3 "APIs and naming").
+*Skill default differs (code style):* the JavaScript snippets here are short illustrations in grug's spirit and keep their abbreviated names (`bizFee`, `reqId`). The skill's own examples use whole words (`businessFee`, `requestId`) and, in C, Steenberg's naming (see [rules.md](rules.md#apis-and-naming)).
 
 ## General programming (grug, Codin' Dirty, Complexity Budget)
 
@@ -107,7 +107,7 @@ Prefer artifacts people can read and learn from (#ViewSource). "FOLD [fear of lo
 
 ## Web (htmx essays)
 
-*Skill default differs (library):* the skill keeps the architecture below (hypermedia, HATEOAS, HTML over the wire, locality of behaviour, template fragments, islands) but not the library. A new server-rendered app uses the standard library's templating with escaping by default (or string building plus one escape helper where the standard library has no templating), the standard library's router or hand-written routing, and a small hand-written fetch-and-swap script for partial updates; htmx, template engines and third-party router libraries come in only when the user asks or the project already uses them (see `../SKILL.md`, Section 3 "Web", and `web.md`, which has the hand-written version and a short htmx note). The htmx snippets here show Gross's own approach.
+*Skill default differs (library):* the skill keeps the architecture below (hypermedia, HATEOAS, HTML over the wire, locality of behaviour, template fragments, islands) but not the library. A new server-rendered app uses the standard library's templating with escaping by default (or string building plus one escape helper where the standard library has no templating), the standard library's router or hand-written routing, and a small hand-written fetch-and-swap script for partial updates; htmx, template engines and third-party router libraries come in only when the user asks or the project already uses them (see [rules.md](rules.md#web-an-optional-extra), and `web.md`, which has the hand-written version and a short htmx note). The htmx snippets here show Gross's own approach.
 
 ### Hypermedia first
 Hypermedia-driven application constraints: declarative HTML-embedded syntax instead of imperative scripting, and server exchanges in HTML, not JSON. With HATEOAS the response carries the available actions: an overdrawn account simply has no withdraw link. "JSON is not a natural hypermedia."

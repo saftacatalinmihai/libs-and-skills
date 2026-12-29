@@ -87,7 +87,7 @@ In **exactly one** `.c` file (the host binary if hot-reloading):
 #include "marshal_stream.h"
 ```
 
-Include `"marshal_stream.h"` without `MARSHAL_STREAM_IMPLEMENTATION` everywhere else.
+Include `"marshal_stream.h"` with the **same `MARSHAL_STREAM_USE_*` flags** (and without `MARSHAL_STREAM_IMPLEMENTATION`) in every other translation unit.
 
 ### 3. Pick Your Transport Layer
 
@@ -179,7 +179,7 @@ and do not add `#if`s for the network to the client.
 
 Enable `#define MARSHAL_STREAM_USE_MARSHAL` (and optionally `MARSHAL_STREAM_USE_RAYLIB_UI`):
 - Derive `schema_id` automatically with `ms_marshal_schema_hash("MyFrame", fields, count, sizeof(MyFrame))` so struct edits never silently collide on the wire.
-- Verify Marshal save/runtime structs against C layouts with `ms_marshal_struct_verify()` (uses `marshal_struct_get` + `marshal_struct_members`, avoiding Marshal's `lookup_by_name(..., NULL, ...)` aliasing bug).
+- Verify Marshal save/runtime structs against tightly packed C structs (no alignment padding) with `ms_marshal_struct_verify()` (uses `marshal_struct_get` + `marshal_struct_members`, avoiding Marshal's `lookup_by_name(..., NULL, ...)` aliasing bug).
 - Sync whitelisted physics/rules tunables (`REAL32`, `INT32`, `UINT32`, `BOOLEAN`) from host's `MarshalHandleHeader *` to guest's via `ms_marshal_config_pack()` / `ms_marshal_config_unpack()`.
 - Add `ms_marshal_ui_ensure_network_members(config)` and `ms_marshal_ui_network_group()` to expose live `NETWORK` controls in `marshal_raylib_ui.h`.
 

@@ -3,6 +3,8 @@ build/
 *.so
 *.a
 *.marshal
+*.marshal.prev
+*.part
 *.tmp
 .DS_Store
 __pycache__/

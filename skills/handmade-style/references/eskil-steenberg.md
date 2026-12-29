@@ -68,7 +68,7 @@ s.pointer = NULL;
 ### Bool, float and int hygiene
 Never compare to `TRUE` (use `if(x)` or `!!x`). Treat `bool`/`true`/`false` as reserved, and use `int` or a `uint8` for a boolean instead. (The skill uses `int` for boolean results and locals and `U8` for stored flags, with no boolean typedef; patterns §1.) Compare floats with `==` only against assigned values, never computed ones. Default to unsigned integers. Design little-endian first. Prefer mutexes over C11 atomics for portability.
 
-*Adopted as skill default:* unsigned by default, signed only when negative values are meaningful (see `../SKILL.md`, Sections 3 and 5). The skill adds companion habits so the default doesn't produce underflow bugs: count-down loops written `for (i = count; i-- > 0;)`, comparing before subtracting, no mixed signed/unsigned comparisons (build with `-Wsign-compare -Wsign-conversion`), and size types for sizes. Those habits are the skill's, not quotes from him (`patterns.md`, section 1).
+*Adopted as skill default:* unsigned by default, signed only when negative values are meaningful (see [rules.md](rules.md#3-rules-by-area) and `../SKILL.md`, Section 5). The skill adds companion habits so the default doesn't produce underflow bugs: count-down loops written `for (i = count; i-- > 0;)`, comparing before subtracting, no mixed signed/unsigned comparisons (build with `-Wsign-compare -Wsign-conversion`), and size types for sizes. Those habits are the skill's, not quotes from him (`patterns.md`, section 1).
 
 ## Naming and layout
 
@@ -86,7 +86,7 @@ void          game_object_move(ObjectHandle *o, float x, float y);
 ### Fixed vocabulary
 `i`, `j`, `k` are always unsigned loop counters; `f`, `f2` are temporary floats; `count`, `length`, `next`, `previous`, `array`, `node`, `entity`, `handle` keep one meaning; `_func` marks callbacks; `internal` marks private code; every enum ends with a `_COUNT` entry and its values carry the type's initials (`MST_INT`, `MST_FLOAT`, `MST_COUNT`).
 
-*Skill default:* the skill adopts these naming conventions (`module_noun_verb`, `CamelCase` types, `UPPER_CASE` macros, enum values prefixed with the type's initials, `sizeof *p`, no abbreviations) for its own C examples (see `../SKILL.md`, Sections 3 and 5). *Skill default differs* in three details: bit-flag enums get no `_COUNT` (it would be a bit value, not a count); the base types are `U32`, `S64` and so on (Fleury and Handmade) rather than his `uint32`; and the skill allows no fixed short names beyond module prefixes, Fleury's `String8.str` field, base types and `i`, `j`, `k` (no `f`, `f2`, no `mem`).
+*Skill default:* the skill adopts these naming conventions (`module_noun_verb`, `CamelCase` types, `UPPER_CASE` macros, enum values prefixed with the type's initials, `sizeof *p`, no abbreviations) for its own C examples (see [rules.md](rules.md#apis-and-naming) and `../SKILL.md`, Section 5). *Skill default differs* in three details: bit-flag enums get no `_COUNT` (it would be a bit value, not a count); the base types are `U32`, `S64` and so on (Fleury and Handmade) rather than his `uint32`; and the skill allows no fixed short names beyond module prefixes, Fleury's `String8.str` field, base types and `i`, `j`, `k` (no `f`, `f2`, no `mem`).
 
 ### Long sequential functions
 Code should read top to bottom like a book. A 1000-line render loop (LOVE has one) where every state change is visible beats state hidden behind dozens of helpers. He cites the Gripen fly-by-wire code as one main loop calling a flat list of functions. Treat Manager/Controller/Handler code that only coordinates other code as a smell.
@@ -136,7 +136,7 @@ extern void     testify_network_stream_send_force(THandle *handle);
 ### Don't store derived data
 Compute `area` from `width` and `length`; memory is slow, math is nearly free. If a cache is truly needed, hide the struct and update the cache inside the setter.
 
-*Skill default differs:* the skill derives state rather than caching it, keeps any cache removable without changing behaviour, and keeps data visible to the code that processes it. A setter that updates a hidden cache fits only behind an opaque module API, not as getter/setter ceremony around plain data (see `../SKILL.md`, Sections 3 and 6).
+*Skill default differs:* the skill derives state rather than caching it, keeps any cache removable without changing behaviour, and keeps data visible to the code that processes it. A setter that updates a hidden cache fits only behind an opaque module API, not as getter/setter ceremony around plain data (see [rules.md](rules.md#3-rules-by-area) and [anti-patterns](rules.md#6-anti-patterns-to-avoid-or-push-back-on)).
 
 ### Memory-aware layout
 Contiguous arrays grown with `realloc` in chunks; swap-with-last removal; members ordered to minimize padding; header plus payload in one allocation; `stride` parameters for interleaved data; `sizeof *p`, not `sizeof(Type)`. A main-memory read costs about as much as 200 SIMD multiplies: "Memory is ridiculously slow whereas math is ridiculously fast."
@@ -177,7 +177,7 @@ Seduce widgets are function calls made every frame that return results directly.
 ### Fix it now; show only finished work
 Rewrite code you dislike now instead of accruing debt. Show stakeholders only debugged, finished work, not hacked prototypes.
 
-*Skill default differs:* this applies to code you are writing in the current change, not to existing working code. In an existing project, propose such rewrites and wait for the user's agreement (see `../SKILL.md`, Section 3 "Dependencies and builds" and Section 5).
+*Skill default differs:* this applies to code you are writing in the current change, not to existing working code. In an existing project, propose such rewrites and wait for the user's agreement (see [rules.md](rules.md#dependencies-and-builds) and `../SKILL.md`, Section 5).
 
 ## Quotes
 

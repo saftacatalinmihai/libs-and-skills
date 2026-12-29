@@ -1,13 +1,19 @@
 # Single-command build & verification for libs-and-skills
-#   make test       - run strict C89, C++, Marshal, and ASan/UBSan fuzz tests
-#   make models-test - shrink models and compare (requires libs/light_models/requirements.txt)
-#   make skills-check - every library has a skill, and the skills name real functions and files
-#   make synth-demo - write a tour of tiny_synth.h to build/tiny_synth.wav
-#   make together   - build the one-port server example and its terminal client
-#   make together-web - the same with a browser page, and run it (requires emcc)
-#   make ui-check   - syntax-check marshal_raylib_ui.h & examples (requires raylib headers)
-#   make ui / hot  - build Linux demo / reloadable module
-#   make clean      - remove build artifacts
+#   make test             - run skills-check, synth-test, models-read-test, skill examples, stream C89/C++/Marshal, save, and server C89/C++ (ASan+UBSan)
+#   make skills-check     - verify skill frontmatter, links, API names, and synced minimal_app.c
+#   make synth-test       - strict C89/C++ tiny_synth.h tests and WAV render
+#   make synth-demo       - write a tour of tiny_synth.h to build/tiny_synth.wav
+#   make run-synth        - build and run the raylib tiny_synth player
+#   make models-read-test - strict C89/C++ light_models.h reader tests and load_model example
+#   make models-test      - shrink models and compare (requires libs/light_models/requirements.txt)
+#   make models-viewer    - build the raylib light_models viewer
+#   make together         - build the one-port server example and its terminal client
+#   make together-web     - the same with a browser page, and run it (requires emcc)
+#   make bench            - codec timings and bandwidth with and without Zstd
+#   make coverage         - GCC + gcov coverage for stream_test.c in build/coverage/
+#   make ui-check         - syntax-check marshal_raylib_ui.h & raylib examples (requires raylib headers)
+#   make ui / hot / run-ui - build / rebuild module / launch Linux raylib demo
+#   make clean            - remove build artifacts
 
 CC      := gcc
 CXX     := g++
@@ -95,7 +101,7 @@ run-synth: $(BUILD)/synth_play
 $(BUILD)/synth_play: $(SYNTH)/examples/play_raylib.c $(SYNTH_HEADERS) | $(BUILD)
 	$(CC) -std=c99 -O2 -g -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) $< -o $@ $(RAYLIB_LIBS) -lm
 
-# 9. Light models: strict C89 and C++ reader, run on a small pack and 6,000 damaged ones
+# 8. Light models: strict C89 and C++ reader, run on a small pack and 6,000 damaged ones
 $(BUILD)/models_c89_test: $(MODELS)/tests/light_models_test.c $(MODELS)/light_models.h | $(BUILD)
 	$(CC) $(STRICT_C89) -I$(MODELS) $< -o $@
 
@@ -118,7 +124,7 @@ models-read-test: $(BUILD)/models_c89_test $(BUILD)/models_cpp_test $(BUILD)/loa
 $(BUILD)/load_model: skills/light-models/examples/load_model.c $(MODELS)/light_models.h | $(BUILD)
 	$(CC) $(STRICT_C89) -I$(MODELS) $< -o $@
 
-# 8. The examples inside the skills, built the way each skill says
+# 9. The examples inside the skills, built the way each skill says
 $(BUILD)/skill_minimal_wav: skills/tiny-synth/examples/minimal_wav.c $(SYNTH)/tiny_synth.h | $(BUILD)
 	$(CC) $(STRICT_C89) -I$(SYNTH) $< -o $@ -lm
 $(BUILD)/skill_minimal_save: skills/marshal-save/examples/minimal_save.c $(STREAM)/marshal_save.h $(MARSHAL_OBJS) | $(BUILD)
@@ -185,6 +191,7 @@ hot: $(UI)/examples/minimal_app.c $(UI_HEADERS) | $(BUILD)
 
 ui-check:
 	$(CC) -std=c99 $(UI_FLAGS) -Werror -fsyntax-only $(UI)/examples/minimal_app.c
+	$(CC) -std=c99 $(UI_FLAGS) -Werror -fsyntax-only skills/marshal-raylib-ui/examples/minimal_app.c
 	$(CC) -std=gnu99 $(UI_FLAGS) -Werror -fsyntax-only $(UI)/examples/marshal_hot_host.c
 	$(CC) -std=c99 -Wall -Wextra -I$(SYNTH) $(RAYLIB_CFLAGS) -Werror -fsyntax-only $(SYNTH)/examples/play_raylib.c
 	printf '#define MARSHAL_STREAM_IMPLEMENTATION\n#define MARSHAL_STREAM_USE_RAYLIB_UI\n#include "marshal_stream.h"\n' | \

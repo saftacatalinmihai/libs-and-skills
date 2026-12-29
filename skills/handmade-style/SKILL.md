@@ -5,7 +5,7 @@ description: Simple, direct, data-oriented, performance-aware coding style for C
 
 # Handmade-style programming
 
-This skill is about C first, and low-level languages generally. C++ (written C-style), Zig, Odin and Rust get short adaptation notes (Section 4). Other languages get the principles only.
+This skill is about C first, and low-level languages generally. C++ (written C-style), Zig, Odin and Rust get short adaptation notes ([references/rules.md](references/rules.md#4-languages)). Other languages get the principles only.
 
 ## 1. Core stance
 
@@ -69,11 +69,11 @@ The sources disagree in places. The decisions below are this skill's **defaults*
 - **Dependencies: write it yourself,** with the [exception list](references/rules.md#dependencies-and-builds). Vendor what you take. Never replace working code without the user's agreement. "Reinvent one wheel at a time" (Handmade jams) is scoping advice for learning projects, not a rule.
 - **Variants: by how features combine.** A fat struct with a kind and flags when features cut across kinds (Fleury); a sum type for a small closed set.
 - **C dialect: Dependable C** (Steenberg), C++-compatible headers, portability in one header, no undefined behaviour.
-- **Integers: unsigned by default** (Steenberg), with the companion habits in Section 3. C and C++ follow this rule; Zig, Odin and Rust already use unsigned types for lengths and indices (`usize`, `u32`), so the same habits apply; other languages follow their own conventions.
+- **Integers: unsigned by default** (Steenberg), with the companion habits in [references/rules.md](references/rules.md#3-rules-by-area). C and C++ follow this rule; Zig, Odin and Rust already use unsigned types for lengths and indices (`usize`, `u32`), so the same habits apply; other languages follow their own conventions.
 - **Booleans: no boolean type** (Steenberg, dependablec.org): `int` for results, locals and parameters, `U8` when stored; bit-flag words are `U32` or `U64`. The split is the skill's choice. A codebase with its own boolean type keeps it.
 - **Initialization: explicit** (Steenberg). One init function per type sets every field; arena pushes don't zero. The one exception is the read-only `static const` nil object. ZII (Fleury, Handmade) is the alternative when the codebase, or the language (Odin), already uses it.
-- **Scratch arenas: passed explicitly,** as parameters. Thread-local scratch (Fleury) is an option for codebases that already use it. Odin is the exception: it uses `context.temp_allocator` and `context.allocator`, its own idiom (Section 4).
-- **Naming: Steenberg's conventions in C** (Section 3). Other languages follow their own idioms. The per-source reference files keep their sources' own names.
+- **Scratch arenas: passed explicitly,** as parameters. Thread-local scratch (Fleury) is an option for codebases that already use it. Odin is the exception: it uses `context.temp_allocator` and `context.allocator`, its own idiom ([references/rules.md](references/rules.md#4-languages)).
+- **Naming: Steenberg's conventions in C** ([references/rules.md](references/rules.md#apis-and-naming)). Other languages follow their own idioms. The per-source reference files keep their sources' own names.
 - **UI: immediate mode** (Muratori, Fleury) with Victor's principles, through your own thin platform layer. On the web, hypermedia where it fits and a client-side immediate-mode app otherwise, both hand-written (`references/web.md`).
 - **Code organization: data-oriented first** (Acton, Muratori). Locality of behaviour (Gross) applies within a transform. No blanket ECS; SoA and hot/cold surgery only when N and measurements justify it.
 
@@ -110,6 +110,7 @@ Use the [review checklist](references/rules.md#7-review-checklist) for a full re
 | Web apps (optional): server-rendered feature, swap script, escape helper, client-side immediate mode | `references/web.md` |
 | Why a rule exists, exact sources | the author files below |
 
+- [references/rules.md](references/rules.md): detailed rules by area, language notes, anti-patterns, and review checklist.
 - [references/patterns.md](references/patterns.md): compile-tested C for all of the above, and the low-level translations.
 - [references/web.md](references/web.md): the optional web material.
 - [references/handmade.md](references/handmade.md): the manifesto, jams, platform layers, build scripts, up-front allocation, hot reload, the stance on AI-generated code.

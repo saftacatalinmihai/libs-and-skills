@@ -77,7 +77,7 @@ ts_play(&synth, SOUND_HIT, sizeof SOUND_HIT / sizeof *SOUND_HIT, BUS_EFFECTS, 1,
 - Vary `pitch` between about 0.94 and 1.06 each time an effect repeats.
 - For a sound in a world, work out `volume` from the distance and `pan` (-1 to 1) from the side.
 - Limit how often one effect may start. Twenty identical hits in a frame are only loud.
-- Change `synth.bus[i].volume` whenever you like; it glides. Do not restart a sound to change it.
+- Change `synth.bus[i].volume` whenever you like; it glides (~5.8 ms per unit). Do not restart a sound to change it.
 - `ts_bus_stop(&synth, bus, seconds)` fades out a bus. It is the only way to end a held note.
 - `synth.bus[i].echo` and `synth.room` (0 to 0.95) make the space: a field, a room, a cave.
 
@@ -133,8 +133,9 @@ You cannot hear the result, so measure it and let the person listen:
 
 - `ts_play` returns how many notes started. It skips notes without volume, and starts nothing on a
   bus above 3 or after a failed `ts_synth_init`.
-- 72 notes sound at once. After that the note nearest its end is replaced. Held notes never are, so
-  start rain once and move its bus volume.
+- 72 notes sound at once (`ts_voices_live` counts active ones). After that the non-waiting voice with
+  the fewest frames left (finite or fading) is replaced. Sustained held notes never are, so start
+  rain once and move its bus volume.
 - `hz_end` 0 means no slide. `cutoff_hz` 0 means no filter. `life` 0 means for ever.
 - Calling `ts_clock_next` and rendering with different frame counts makes the tempo drift.
 - `TS_SAW` and `TS_TRIANGLE` sound harsh when very high. Add a cutoff.

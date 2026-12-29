@@ -2,7 +2,7 @@
 
 ## 1. `models.json`
 
-Top level: `models` (needed), `layer` (256 to 4096, default 1024: side of the shared picture layers), `quality` (1 to 95, default 80: JPEG).
+Top level: `models` (needed), `layer` (power of two: 256, 512, 1024, 2048 or 4096, default 1024: side of the shared picture layers), `quality` (1 to 95, default 80: JPEG).
 Unknown settings stop the run with a message, so typing mistakes do not pass.
 
 | Setting of a model | Meaning | Default |
@@ -43,7 +43,7 @@ Everything that returns `int` gives 1 when it worked, 0 when not.
 | `lm_picture(&pack, index, &picture)` | `kind`, `layer`, JPEG bytes; for index 0 to `pack.pictures - 1` |
 | `lm_bones(&pack, &model, bones)` | room for `model.bones`, never more than `LM_BONES_MAX` (64) |
 | `lm_pose(bones, count, turns, matrices)` | in: x, y, z, w for each bone; out: 12 floats for each, three rows of four |
-| `lm_bend(matrices, in, count, out)` | skinning on the processor; `in` and `out` may be the same |
+| `lm_bend(matrices, in, count, out)` | skinning on the processor; `in` and `out` may be the same; safely copies zero-weight / boneless vertices when `matrices` is `NULL` |
 
 Define `LM_API` as `static` before including to keep it all in one file.
 

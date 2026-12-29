@@ -90,7 +90,7 @@ switch (ms_save_read("world.marshal", t, 2))
 {
     case MS_SAVE_NONE:       /* a new game */ break;
     case MS_SAVE_LATEST:     hero_count = t[1].row_count; break;
-    case MS_SAVE_RECOVERED:  hero_count = t[1].row_count; /* tell the player: went back one save */ break;
+    case MS_SAVE_RECOVERED:  hero_count = t[1].row_count; /* tell the player: recovered from .prev or complete .tmp */ break;
     case MS_SAVE_UNREADABLE: /* stop, say which file, write nothing */ return 1;
 }
 ```
@@ -128,6 +128,8 @@ damaged newest file that gives `MS_SAVE_RECOVERED`.
 - Treating `MS_SAVE_UNREADABLE` like `MS_SAVE_NONE` starts a new game and then overwrites a save
   that could have been repaired.
 - `ms_save_write` fails with `EINVAL` when a table is wrong: a name used twice, a field that
-  reaches past `row_size`, a type that is not a number, or a name of 64 characters or more.
+  reaches past `row_size`, a type that is not a number, or a name of 64 characters or more. Arrays
+  larger than 256 bytes are split into suffixed members, so keep their names short enough for the
+  suffix to fit within 63 characters.
 - The path is used as given. Build it from a fixed folder, not from where the program was started.
 - The checksum finds accidents, not cheating. Do not read files that strangers can write.

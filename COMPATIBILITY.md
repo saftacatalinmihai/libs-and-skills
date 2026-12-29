@@ -15,7 +15,8 @@ on tested commits from `main`. The first planned tag is `v0.1.0`.
   settings. Bump `MS_WIRE_MAGIC` for incompatible protocol changes. Applications
   must change their schema ID when their own wire layout changes.
 * Save files written by an older version stay readable. A change to that is a breaking change.
-* The core stream library and `tiny_synth.h` target strict C89 and C++. Marshal integrations need
+* The core stream library, `marshal_server.h`, `marshal_client.h`, `light_models.h`, and
+  `tiny_synth.h` target strict C89 and C++. Marshal integrations need
   C99 or later. The one-port server targets Linux, the client POSIX and Emscripten,
   and save files POSIX. The included hot-reload host targets Linux and raylib 5.5.
 * A pack made by `light_models.py` names its format in its first four bytes, and
@@ -24,7 +25,8 @@ on tested commits from `main`. The first planned tag is `v0.1.0`.
 
 ## Release checklist
 
-1. Review the changelog and compatibility impact, including wire and ABI changes.
-2. Run the GCC and Clang suites, coverage, benchmark and UI reload check on the
-   merged commit. Check that the README examples match the release.
+1. Review the commit history and compatibility impact, including wire and ABI changes.
+2. Run the GCC and Clang suites, coverage, benchmark, `make models-test`, `make together-web`,
+   `make -C apps/archi test`, and the UI reload check on the merged commit. Check that the
+   README examples match the release.
 3. Tag that commit with the agreed version and publish the tag with release notes.

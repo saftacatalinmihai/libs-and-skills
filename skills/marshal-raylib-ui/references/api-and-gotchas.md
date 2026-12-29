@@ -135,4 +135,4 @@ marshal_real32_root_set(h, "speed", new_speed);
 7. **Persistence verification & growth headroom:**
    Always load with `marshal_handle_read_file(path, 8192, MARSHAL_VL_VERIFY)`. Do not fall back to `MARSHAL_VL_NONE` on corrupt files — reset to defaults instead.
 8. **Linking requirements (host binary):**
-   Link both `marshal_generated_convert.c` and `marshal_generated_convert2.c`, exclude `marshal_test.c` (requires missing `imagine.h`), and link the host with `-rdynamic -lraylib -ldl -lm`.
+   Link `vendor/marshal/*.c` (compiled with `-w`, separate from strict app code) and link the host with `-rdynamic -lraylib -lGL -lX11 -lpthread -lrt -ldl -lm`. Compile every translation unit that includes `marshal.h` with `-std=c99` or later on 64-bit Linux (under `-std=c89`, `dependable_c.h` falls back to 8-byte `unsigned long` for `uint32`, mismatching the compiled runtime's 4-byte `uint32_t`).

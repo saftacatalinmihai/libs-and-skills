@@ -424,7 +424,7 @@ internal void room_send_log(Conn *conn)
         buffer_append_number(answer, (U64)sqlite3_column_int64(query, 2));
         buffer_append_text(answer, ",\"label\":");
         json_string_append(answer, query_column(query, 3));
-        buffer_append_text(answer, ",\"ok\":1}");
+        buffer_append_text(answer, "}");
         is_first = 0;
     }
     buffer_append_text(answer, "]}");
@@ -713,8 +713,8 @@ internal void room_receive_text(Conn *conn, Slice text)
         return;
     }
     if (conn->slot == 0) { conn_close(conn, 4001, "join first"); return; }
-    if (slice_match_text(type, "loaded")) { 
-        /* Edits went on while it was loading. However many, loading again would not be faster. */
+    if (slice_match_text(type, "loaded")) {
+        /* Catch up from the log (up to LOG_KEEP edits / 12 MB); otherwise room_catch_up asks the client to reload. */
         if (!conn->ready) room_catch_up(conn, json_integer(part[MK_VERSION], -1), LOG_KEEP, part[MK_PENDING]);
         return;
     }

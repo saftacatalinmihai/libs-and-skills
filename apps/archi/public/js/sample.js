@@ -7,14 +7,13 @@ export function sampleOps() {
   const element = {}, relation = [];
   const add = (key, type, name, documentation = "", extra = {}) => { element[key] = newId(); ops.push(["add", "element", element[key], { ...blankElement(type, name), documentation, ...extra }]); };
   const relate = (type, a, b, extra = {}) => { const id = newId(); relation.push([id, a, b]); ops.push(["add", "relation", id, { ...blankRelation(type, element[a], element[b]), ...extra }]); };
-  const sizes = {};
   const view = (name, viewpoint, documentation, placed, notes = []) => {
     const id = newId(), nodes = {};
     let z = 0;
     ops.push(["add", "view", id, { name, documentation, viewpoint, properties: [] }]);
     const figure = (key, record) => { nodes[key] = newId(); ops.push(["add", "node", nodes[key], { view: id, kind: "element", element: "", parent: "", z: z++, text: "", fill: "", line: "", ink: "", fontSize: 12, figure: "box", ...record }]); };
     for (const [key, x, y, w, h, parent] of placed) {
-      const [dw, dh] = sizes[key] ?? defaultSize("Process");
+      const [dw, dh] = defaultSize("Process");
       figure(key, { element: element[key], x, y, w: w ?? dw, h: h ?? dh, parent: parent ? nodes[parent] : "" });
     }
     notes.forEach(([text, x, y, w, h], i) => figure("note" + i, { kind: "note", text, x, y, w, h }));

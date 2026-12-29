@@ -21,7 +21,7 @@
 #define PRESENCE_UPDATE_MAX    128u      /* bytes: the largest message of one person */
 #define PRESENCE_PERSON_MAX    96u       /* bytes: the most one person takes in a message to all */
 
-/* Message kinds: the first byte. The second one is the interval in units of 10 ms. */
+/* Message kinds: the first byte. PRESENCE_KEY and PRESENCE_STEP carry the interval in units of 10 ms as the second byte. */
 #define PRESENCE_KEY           1u        /* everybody who is there */
 #define PRESENCE_STEP          2u        /* what changed since the last message */
 #define PRESENCE_UPDATE        3u        /* from a browser: my own state */

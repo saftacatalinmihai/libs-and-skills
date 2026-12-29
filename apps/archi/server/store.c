@@ -11,7 +11,6 @@
 
 #define PACK_FROM      2000u      /* bytes; shorter log entries are not worth compressing */
 #define UNPACK_MAX     (64u * 1024u * 1024u)
-#define LINK_KINDS     9u
 #define NESTING_MAX    100u
 
 typedef enum StoreQuery {
@@ -33,7 +32,7 @@ static const char *const QUERY_TEXT[SQ_COUNT] = {
     "SELECT version, id, ops FROM txn WHERE version > ? ORDER BY version",
     "SELECT version FROM txn WHERE id = ?",
     "SELECT COALESCE(MIN(version), 0), COALESCE(MAX(version), 0) FROM txn",
-    "SELECT version, author, at, label, length(inverse) > 0 FROM txn ORDER BY version DESC LIMIT 1000",
+    "SELECT version, author, at, label FROM txn ORDER BY version DESC LIMIT 1000",
     "SELECT inverse FROM txn WHERE version = ?",
     "BEGIN IMMEDIATE", "COMMIT", "ROLLBACK"
 };

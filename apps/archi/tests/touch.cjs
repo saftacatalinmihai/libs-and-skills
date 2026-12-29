@@ -236,7 +236,7 @@ async function run(browser, device, small) {
 
 (async () => {
   const browser = await chromium.launch();
-  if (!process.env.ONLY)   await run(browser, "iPhone 13", true);
+  await run(browser, "iPhone 13", true);
   await run(browser, "iPad Mini", true);
   await run(browser, "iPad Pro 11 landscape", false);
   await browser.close();

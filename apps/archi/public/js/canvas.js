@@ -759,7 +759,6 @@ export function createCanvas(app, host) {
     else if (into && !isJunction(kind)) offerNesting(into, node);
   }
 
-  let editor = null;
   function startRename(id) {
     const { model } = app.sync;
     const record = model.node.get(id);
@@ -769,18 +768,17 @@ export function createCanvas(app, host) {
     const text = record.kind === "element" ? model.element.get(record.element).name : record.text;
     const multi = record.kind === "note";
     finishRename?.(true);
-    editor = el("textarea", { class: "rename", "aria-label": "Name", rows: 1, spellcheck: "false" });
-    editor.value = text;
+    const box = el("textarea", { class: "rename", "aria-label": "Name", rows: 1, spellcheck: "false" });
+    box.value = text;
     const layout = () => {
       const [x, y] = [(node.x - camera.x) * camera.zoom, (node.y - camera.y) * camera.zoom];
-      Object.assign(editor.style, { left: x + "px", top: y + "px", width: Math.max(touch ? 160 : 80, node.w * camera.zoom) + "px", height: Math.max(26, (record.kind === "group" ? 26 : node.h) * camera.zoom) + "px", fontSize: Math.max(touch ? 16 : 0, record.fontSize * camera.zoom) + "px", // iOS zooms the page for less than 16
+      Object.assign(box.style, { left: x + "px", top: y + "px", width: Math.max(touch ? 160 : 80, node.w * camera.zoom) + "px", height: Math.max(26, (record.kind === "group" ? 26 : node.h) * camera.zoom) + "px", fontSize: Math.max(touch ? 16 : 0, record.fontSize * camera.zoom) + "px", // iOS zooms the page for less than 16
         fontFamily: FONT, textAlign: multi ? "left" : "center" });
     };
     layout();
-    host.append(editor);
-    editor.focus({ preventScroll: true });
-    editor.select();
-    const box = editor;
+    host.append(box);
+    box.focus({ preventScroll: true });
+    box.select();
     // The keyboard of a phone comes up over the diagram: move the figure out from under it.
     const makeRoom = () => {
       const below = box.getBoundingClientRect().bottom + 16 - (visualViewport.offsetTop + visualViewport.height);
@@ -798,7 +796,6 @@ export function createCanvas(app, host) {
       if (touch) scrollTo(0, 0); // iOS leaves the page shifted
       const value = multi ? box.value : box.value.replace(/\s+/g, " ").trim();
       box.remove();
-      editor = null;
       finishRename = null;
       const now = app.sync.model.node.get(id);
       if (save && now && value !== text) app.commit("Rename", [now.kind === "element" ? ["set", "element", now.element, { name: value.slice(0, 1000) }] : ["set", "node", id, { text: value.slice(0, 60000) }]]);

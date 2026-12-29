@@ -110,7 +110,7 @@ export const STRUCTURAL = new Set(["Composition", "Aggregation", "Assignment", "
 export const ACCESS_TYPES = ["Access", "Read", "Write", "ReadWrite"];
 
 // "1", "*", "0..1", "2..*". Empty means not stated.
-export const MULTIPLICITY = /^(\*|\d{1,6}|\d{1,6}\.\.(\*|\d{1,6}))$/;
+const MULTIPLICITY = /^(\*|\d{1,6}|\d{1,6}\.\.(\*|\d{1,6}))$/;
 export function multiplicityOk(text) {
   if (text === "") return true;
   if (!MULTIPLICITY.test(text)) return false;
@@ -120,7 +120,6 @@ export function multiplicityOk(text) {
 
 const domainTypes = (...domains) => ELEMENTS.filter((e) => domains.includes(e.domain)).map((e) => e.type);
 const COMMON = domainTypes("common");
-const BEHAVIOUR = ["Service", "Process", "Function", "Event"];
 
 // Example viewpoints: a name, and the element types worth offering first. `null` offers all.
 // The 3.2 example viewpoints, restated in ArchiMate 4 types. A viewpoint guides; it never blocks.

@@ -1,7 +1,7 @@
-// The model: five tables of flat records, and the one function that changes them.
+// The model: six tables of flat records, and the one function that changes them.
 // The server has a twin of it in C, server/model.c and server/store.c. Both apply the same
 // operations in the same order, so both end up with the same model: change them together,
-// tests/compare.mjs checks that they agree.
+// tests/compare.test.js checks that they agree.
 //
 // Operations:
 //   ["add", table, id, record]   create. Does nothing if the id exists.
@@ -13,11 +13,11 @@
 import { ACCESS_TYPES, CONCEPTS, RELATIONS, VIEWPOINTS, multiplicityOk } from "./metamodel.js";
 
 export const TABLES = ["info", "element", "relation", "view", "node", "edge"];
-export const LIMITS = { ops: 500, bytes: 900_000 };
+const LIMITS = { ops: 500, bytes: 900_000 };
 
 // The fields that point at another record. Every store keeps an index on them, so that
 // "which figures show this element" never means reading the whole model.
-export const LINKS = {
+const LINKS = {
   info: [], element: [], view: [],
   relation: ["source", "target"],
   node: ["view", "element", "parent"],
@@ -286,7 +286,7 @@ export function modelToOps(model) {
 export function compactOps(ops) {
   return ops.map((op) => (op[0] === "add" ? ["add", op[1], op[2], compactRecord(op[1], op[3])] : op));
 }
-export function compactRecord(table, record) {
+function compactRecord(table, record) {
   const out = {}, fields = FIELDS[table];
   for (const name in record) if (!isDefault(record[name], fields[name][1])) out[name] = record[name];
   return out;

@@ -29,7 +29,7 @@ typedef struct Group Group;
 
 typedef struct Conn {
     int fd;
-    U32 index;                       /* in server.conns */
+    U32 index;                       /* in net.conns */
     ConnState state;
     U8 is_dirty, waits_to_write, closes_after, waits_for_snapshot;
     U8 ready, can_edit, introduced, announce, view_moved;    /* in a room */
@@ -69,7 +69,6 @@ static struct {
     int epoll;
     ConnList conns, dirty;
     S64 now;                         /* milliseconds, monotonic; read once per turn of the loop */
-    U64 bytes_out, messages_out;
     z_stream deflate, inflate;       /* for messages, see frame_make_packed() */
     Buffer unpacked;
 } net;
@@ -295,7 +294,6 @@ internal void conn_send(Conn *conn, Blob *blob)
     pending.at = 0;
     pending.size = blob->size;
     pending.file = -1;
-    net.messages_out += 1;
     conn_push(conn, pending);
 }
 
@@ -375,7 +373,6 @@ internal void conn_flush(Conn *conn)
             if (errno == EAGAIN || errno == EWOULDBLOCK) conn_watch(conn, 1); else conn_abort(conn);
             return;
         }
-        net.bytes_out += (U64)sent;
         conn->out_bytes -= (U64)sent;
         while (sent > 0) {
             Pending *pending = &conn->out[conn->out_at];

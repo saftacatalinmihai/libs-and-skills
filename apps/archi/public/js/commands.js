@@ -262,8 +262,8 @@ export function restack(app, toFront) {
   app.commit(toFront ? "Bring to front" : "Send to back", [...app.selection].filter((id) => model.node.has(id)).map((id) => ["set", "node", id, { z: z++ }]));
 }
 
-// Layered layout: motivation and strategy on top, technology at the bottom, and inside each
-// band rows follow the relationships. Works on the top-level figures; contents move along.
+// Layered layout: builds topological layers from relationships among top-level figures
+// (or selected roots), then orders rows to reduce crossings; contents move along.
 export function autoLayout(app) {
   const { model } = app.sync;
   const scene = app.canvas.currentScene();
@@ -389,9 +389,4 @@ export function* problemSteps(model) {
     }
   }
   return out;
-}
-
-export function findProblems(model) {
-  const steps = problemSteps(model);
-  for (;;) { const step = steps.next(); if (step.done) return step.value; }
 }

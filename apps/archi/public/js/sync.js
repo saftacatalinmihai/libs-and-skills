@@ -168,7 +168,6 @@ export function createSync({ url, key, person, onChange, onStatus, onPeers, onNo
         break;
       case "log": onLog(message.rows); break;
       case "notice": onNotice(message.text); break;
-      case "presence-reset": onPresenceReset(); break;
       case "denied": stopped = true; clearInterval(pingTimer); setStatus(message.reason === "missing" ? "missing" : "denied"); break;
     }
   }

@@ -72,7 +72,7 @@ function same(actual, expected, what) {
 }
 const dump = (model) => JSON.stringify(TABLES.map((t) => [...model[t]].sort((a, b) => (a[0] < b[0] ? -1 : 1))));
 
-export async function fetchModel(url, { id, edit }) {
+async function fetchModel(url, { id, edit }) {
   const response = await fetch(`${url}/api/models/${id}/snapshot`, { headers: { authorization: "Bearer " + edit } });
   assert.equal(response.status, 200);
   const [header, ...lines] = (await response.text()).trim().split("\n").map((line) => JSON.parse(line)), model = createModel();

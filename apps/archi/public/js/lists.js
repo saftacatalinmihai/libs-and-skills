@@ -4,7 +4,7 @@ import { CONCEPTS, DOMAINS } from "./metamodel.js";
 import { runSliced } from "./slices.js";
 
 // Names compare without case or accents, and "Server 9" comes before "Server 10".
-export const sortKey = (name) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\d+/g, (digits) => digits.padStart(12, "0"));
+const sortKey = (name) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\d+/g, (digits) => digits.padStart(12, "0"));
 
 function sortedList() {
   let rows = [];               // { id, key }
@@ -21,11 +21,10 @@ function sortedList() {
     add(id, name) { const row = { id, key: sortKey(name) }; rows.splice(placeOf(row), 0, row); byId.set(id, row); },
     get length() { return rows.length; },
     at: (i) => rows[i].id,
-    indexOf: (id) => (byId.has(id) ? placeOf(byId.get(id)) : -1),
   };
 }
 
-const plainList = (ids) => ({ length: ids.length, at: (i) => ids[i], indexOf: (id) => ids.indexOf(id) });
+const plainList = (ids) => ({ length: ids.length, at: (i) => ids[i] });
 
 export const titleOf = (model, id, depth = 0) => {
   const e = model.element.get(id);

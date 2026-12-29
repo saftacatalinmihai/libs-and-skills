@@ -5,7 +5,7 @@
  *     -v 1      views per model            -w 100    how many of the visitors move their pointer
  *     -e 0      edits per second in total  -t 10     seconds to measure
  *     -p 0      the server's process id, to report its CPU and memory
- *     -s 2      seconds to settle first
+ *     -s 2      seconds to settle first (plus total / 5000 s)
  *     -c        without compression, which browsers do have
  *     -k <id>:<key>   an existing model instead of new ones, and -l its current version if it is large
  *
@@ -65,7 +65,7 @@ static unsigned long long people_decoded, decode_errors;
 static double now_seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 static double random_unit(void) { return (double)rand() / ((double)RAND_MAX + 1.0); }
 
-static int connect_from(MsU32 number, int wait)
+static int connect_from(MsU32 number)
 {
     struct sockaddr_in to, from;
     int fd = socket(AF_INET, SOCK_STREAM, 0), on = 1;
@@ -79,7 +79,6 @@ static int connect_from(MsU32 number, int wait)
     setsockopt(fd, IPPROTO_IP, IP_BIND_ADDRESS_NO_PORT, &on, sizeof on);
     if (bind(fd, (struct sockaddr *)&from, sizeof from) != 0 || connect(fd, (struct sockaddr *)&to, sizeof to) != 0) { close(fd); return -1; }
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
-    (void)wait;
     return fd;
 }
 
@@ -281,7 +280,7 @@ static void model_make(MsU32 at)
 {
     char text[4096];
     ssize_t got = 0, part;
-    int fd = connect_from(0, 1), size = snprintf(text, sizeof text, "POST /api/models HTTP/1.1\r\nx-forwarded-for: load-%d-%u\r\nconnection: close\r\ncontent-length: 0\r\n\r\n", (int)getpid(), at / 20);
+    int fd = connect_from(0), size = snprintf(text, sizeof text, "POST /api/models HTTP/1.1\r\nx-forwarded-for: load-%d-%u\r\nconnection: close\r\ncontent-length: 0\r\n\r\n", (int)getpid(), at / 20);
     const char *id, *edit;
     if (fd < 0 || send(fd, text, (size_t)size, 0) != size) { fprintf(stderr, "no server on port %d\n", port); exit(1); }
     while ((part = recv(fd, text + got, sizeof text - 1 - (size_t)got, 0)) > 0) got += part;
@@ -335,7 +334,7 @@ int main(int count, char **arguments)
         v->model = i % model_count;
         v->number = i;
         v->interval = PRESENCE_INTERVAL_MIN;
-        v->fd = connect_from(i, 0);
+        v->fd = connect_from(i);
         if (v->fd < 0) { fprintf(stderr, "only %u connections: %s\n", i, strerror(errno)); return 1; }
         size = snprintf(text, sizeof text, "GET /api/models/%s/socket HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n%s\r\n", models[v->model].id, is_plain ? "" : "sec-websocket-extensions: permessage-deflate\r\n");
         if (i < WATCHERS) { v->text_capacity = 1u << 16; v->text = (char *)malloc(v->text_capacity); }

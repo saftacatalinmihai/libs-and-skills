@@ -1,7 +1,8 @@
 /* backup.c: archi-server backup <data folder> <backup folder>
  *
  * Copies every model that changed since the last run. SQLite makes the copies, so they are
- * whole even while people edit. Each copy gets the time of the state it holds. */
+ * whole even while people edit. Each copy gets the model's mtime, bumped by 1 second when
+ * `time(NULL) > changed + 1` so strict `st_mtime > changed` skips unchanged models. */
 
 internal S64 model_changed_at(const char *path)
 {

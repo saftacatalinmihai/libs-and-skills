@@ -8,7 +8,7 @@ import { createBoxes } from "./boxes.js";
 import { hashId } from "./presence.js";
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-export const INK = "#1d2430";
+const INK = "#1d2430";
 const EDGE = "#3c4657";
 
 // ---- Icons on a 16 x 16 grid: [path, mode]. "p" fills with the element colour, "k" with ink. ----
@@ -70,7 +70,7 @@ export const ICONS = {
   or: [[circlePath(8, 8, 4.5), "p"]],
 };
 
-export function drawIcon(painter, name, x, y, size, fill, stroke = INK) {
+function drawIcon(painter, name, x, y, size, fill, stroke = INK) {
   painter.push(x, y, size / 16);
   for (const [d, mode] of ICONS[name]) {
     painter.path(d, { fill: mode === "p" ? fill : mode === "k" ? stroke : "", stroke, width: mode === "b" ? 2 : 1.1, dash: mode === "d" ? [2, 1.5] : null });
@@ -115,7 +115,7 @@ export function canvasPainter(context) {
 }
 
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-export function svgPainter() {
+function svgPainter() {
   const out = [];
   return {
     out,
@@ -147,7 +147,7 @@ export function textWidth(text, size, weight = 400) {
   return width;
 }
 
-export function wrapText(text, maxWidth, size, weight = 400, maxLines = 100) {
+function wrapText(text, maxWidth, size, weight = 400, maxLines = 100) {
   const lines = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
@@ -494,7 +494,7 @@ export function buildScene(model, viewId) {
 
   const collect = (index) => (x0, y0, x1, y1) => { const out = []; index.each(x0, y0, x1, y1, (item) => { out.push(item); }); return out; };
   return {
-    nodes, edges, update, lifted, nodesIn: collect(nodeBoxes), edgesIn: collect(edgeBoxes), eachEdge: edgeBoxes.each,
+    nodes, edges, update, lifted, nodesIn: collect(nodeBoxes), edgesIn: collect(edgeBoxes),
     // Room for everything, without working out any route.
     bounds() {
       if (bounds || nodes.size === 0) return bounds;
@@ -606,7 +606,7 @@ export const LINE_STYLE = {
   Influence: { end: "open", dash: [7, 5] }, Association: {}, Triggering: { end: "solid" }, Flow: { end: "solid", dash: [7, 5] },
   Specialization: { end: "triangle" },
 };
-export function relationStyle(relation) {
+function relationStyle(relation) {
   const style = { start: "", end: "", dash: null, ...LINE_STYLE[relation.type] };
   if (relation.type === "Access") {
     if (relation.access === "Read" || relation.access === "ReadWrite") style.start = "open";
@@ -700,7 +700,7 @@ export function nodeAt(scene, x, y, skip = null) {
   return found;
 }
 
-export function segmentDistance(x, y, [ax, ay], [bx, by]) {
+function segmentDistance(x, y, [ax, ay], [bx, by]) {
   const dx = bx - ax, dy = by - ay;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);

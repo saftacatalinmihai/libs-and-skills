@@ -1,6 +1,6 @@
 /* model.c: what a record may contain, and reading one transaction from the network.
  * The rules are the ones in public/js/model.js. Both must agree, because browsers apply every
- * edit themselves; tests/compare.mjs runs the two side by side.
+ * edit themselves; tests/compare.test.js runs the two side by side.
  *
  * A record is one slice of JSON text per field. An empty slice means the default value, which
  * is also how records are stored and sent. Equal values are equal bytes, so comparing two
@@ -15,7 +15,6 @@ typedef enum FieldKind { FK_TEXT, FK_NUMBER, FK_NAME, FK_MULTIPLICITY, FK_ID, FK
 #define FIELDS_MAX        16u
 #define LINK_NONE         255u
 #define OPS_MAX           500u      /* in one transaction */
-#define SPLIT_BYTES       900000u
 #define PROPERTIES_MAX    200u
 #define POINTS_MAX        60u
 #define NUMBER_TEXT_MAX   40u

@@ -151,7 +151,7 @@ internal void quiet_conns_drop(void)
     for (i = 0; i < net.conns.count; i += 1) {
         Conn *conn = net.conns.items[i];
         S64 quiet = net.now - conn->heard;
-        /* A slow download still makes progress: `at` moves, and the kernel closes dead connections. */
+        /* Skip CS_HTTP and CS_CLOSING while out_bytes != 0; the kernel closes dead connections. */
         if (conn->state == CS_CLOSING ? quiet > 10000 && conn->out_bytes == 0 : quiet > QUIET_MS && !conn->waits_for_snapshot && (conn->state == CS_SOCKET || conn->out_bytes == 0)) conn_abort(conn);
     }
 }

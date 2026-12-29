@@ -1,8 +1,9 @@
 // Files in and out: this editor's JSON, The Open Group exchange XML, Archi's .archimate, CSV.
 //
 // The published exchange format covers ArchiMate 3.x. Version 4's generic types are written
-// as the closest 3.x type and the exact version 4 details ride along as properties, so a
-// file exported here comes back unchanged, and other tools can still open it.
+// as the closest 3.x type and exact ArchiMate 4 types, specializations and multiplicities ride
+// along as properties so other tools can still open it; JSON preserves all fields (including
+// icon notation, line widths and showLabel).
 import { CONCEPTS, RELATIONS, VIEWPOINTS, multiplicityOk } from "./metamodel.js";
 import { cleanRecord, compactOps, modelToOps, newId } from "./model.js";
 import { escapeXml as x, parseXml } from "./xml.js";
@@ -30,7 +31,7 @@ const childrenOf = (node, name) => node.children.filter((child) => child.name ==
 const textOf = (node, name) => childOf(node, name)?.text.trim() ?? "";
 const num = (value, fallback = 0) => { const n = Number(value); return value !== undefined && value !== "" && Number.isFinite(n) ? n : fallback; };
 
-// Reads any supported file. Returns { name, ops, skipped } where ops build the model.
+// Reads any supported file. Returns { name, documentation, ops, skipped } where ops build the model.
 export function importFile(text) {
   const source = text.replace(/^\uFEFF/, "");
   if (source.startsWith("PK")) throw new Error("This .archimate file is an archive with images. In Archi, export it to the Open Exchange format and import that.");

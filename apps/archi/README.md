@@ -11,7 +11,7 @@ framework and no build step. To install it on a server, see [INSTALL.md](INSTALL
 - Only permitted relationships are offered. The Check tab lists what breaks the rules.
 - Several people at once: live cursors, selections and drags, following someone, offline edits, undo of your own changes only, history with restore.
 - Imports ArchiMate exchange XML, Archi's `.archimate` and its own JSON. Exports exchange XML, JSON, CSV, SVG and PNG.
-- Works with fingers on phones and tablets as well as with a mouse. Help in the File menu lists the gestures.
+- Works with fingers on phones and tablets as well as with a mouse. Help (the `?` button, or in the File menu on narrow screens) lists the gestures.
 - Links to edit and links to view. There are no accounts: whoever has a link has that access.
 
 ## Run and test
@@ -112,7 +112,7 @@ The browser:
 ## Limits and choices
 
 - **Relationship rules come from an unofficial source.** `tools/import-relations.mjs` builds `relations.js` from the ArchiMate 4 relationship tables of Linked.Archi (CC BY 4.0, Kalin Maldzhanski), an independent encoding of Appendix B.5. They have not been compared with the standard itself.
-- **Exchange files are written in the 3.x format,** the newest one found when this was built. Version 4 types become the closest 3.x type, and the exact type, specialization and multiplicity travel as properties. This editor reads them back; other tools show them as properties. Icon notation and line widths are kept only in the JSON export.
+- **Exchange files are written in the 3.x format,** the newest one found when this was built. Version 4 types become the closest 3.x type, and the exact type, specialization and multiplicity travel as properties. This editor reads them back; other tools show them as properties. Icon notation, line widths and edge label visibility (`showLabel`) are kept only in the JSON export.
 - A model holds up to 20,000,000 records and 8 GB, and 8,191 people at once. History keeps the newest 5,000 changes.
   When reconnecting through a snapshot, the editor checks up to 32 unacknowledged edits against that history
   before resending them. It cannot recognize a lost acknowledgement once its edit has aged out of history.

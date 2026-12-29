@@ -401,7 +401,7 @@ function history(app) {
   const groups = [];
   for (const entry of app.log) {
     const last = groups.at(-1);
-    if (last && last.author === entry.author && last.label === entry.label && last.from - entry.at < 120000) { last.from = entry.at; last.count++; last.ok &&= entry.ok; }
+    if (last && last.author === entry.author && last.label === entry.label && last.from - entry.at < 120000) { last.from = entry.at; last.count++; }
     else groups.push({ ...entry, from: entry.at, count: 1 });
   }
   const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });

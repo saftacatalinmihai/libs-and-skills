@@ -31,7 +31,7 @@ function sync(old, next) {
   if (old.type === "checkbox") old.checked = next.wantedChecked === true;
 }
 
-export function patchChildren(parent, wanted) {
+function patchChildren(parent, wanted) {
   const current = [...parent.childNodes];
   for (let i = 0; i < wanted.length; i++) {
     if (i < current.length) sync(current[i], wanted[i]);
@@ -56,7 +56,7 @@ let closeOpenMenu = null;
 export const closeMenu = () => closeOpenMenu?.();
 
 // items: { label, hint, icon, run, disabled } | { heading } | null for a divider.
-// With `search`, a text box filters the items; search(text) may add more.
+// With `search`, a text box filters the items; search(query, show) may push more via show(items).
 export function openMenu(x, y, items, { search = null, onClose = null, title = "", type = true } = {}) {
   closeMenu();
   const before = document.activeElement;

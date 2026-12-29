@@ -29,17 +29,14 @@ apt-get install -y git gcc make curl libsqlite3-dev zlib1g-dev
 id archi >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin archi
 mkdir -p /opt/archi-editor && cd /opt/archi-editor
 git clone https://github.com/saftacatalinmihai/libs-and-skills repo
-cd repo
-# Until pull request 2 is merged, the editor is only on this branch:
-[ -f apps/archi/server/main.c ] || git checkout claude/project-thread-pilpee
-cd apps/archi && make
+cd repo/apps/archi && make
 ```
 
 Building takes a few seconds. Everything under `/opt/archi-editor` stays owned by root. The
 service can read it but not change it.
 
 If the earlier Node version of this editor is installed, keep `/var/lib/archi-editor`: the new
-server opens the same files. Replace the two unit files as below, change the port in the web
+server opens the same files. Replace the three unit files as below, change the port in the web
 server's or tunnel's settings to 8788, and delete `/opt/archi-editor/node` at the end.
 
 ## 2. Service and nightly backup
@@ -108,6 +105,7 @@ Set in `archi-editor.service`. After a change: `systemctl daemon-reload && syste
 |---|---|
 | `PORT`, `HOST` | where it listens, 8788 on 127.0.0.1. For a proxy in a container, use the address of the container bridge, never a public one |
 | `DATA_DIR` | the models, one `.db` file each |
+| `PUBLIC_DIR` | static web assets directory, default `public` |
 | `TRUST_PROXY=1` | believe the last `X-Forwarded-For` address. It is used to limit new models to 20 a minute per address. Leave it out if visitors can reach the port directly |
 | `CURSOR_KB=4000` | the most that all live cursors together may send, in kB per second. In a crowd they update less often to stay below it. Lower it if something else needs the server's upload |
 
@@ -122,8 +120,6 @@ local ports. Cloudflare recommends `sysctl -w net.ipv4.ip_local_port_range="1100
 ```sh
 cd /opt/archi-editor/repo && git pull --ff-only && make -C apps/archi && systemctl restart archi-editor
 ```
-
-After pull request 2 is merged, run `git checkout main` once before this.
 
 **Restore a model.** Its id is the part of its link after `/m/`.
 
@@ -155,7 +151,7 @@ archi.mihai-safta.dev {
 }
 ```
 
-`tools/check-live.sh` then stops at "new model" with 401, which is expected.
+`tools/check-live.sh` then fails at "no new model" (401 from the proxy), which is expected.
 
 **Remove.** `systemctl disable --now archi-editor archi-editor-backup.timer`, then delete the unit
 files, `/opt/archi-editor` and the hostname in the tunnel or web server. `/var/lib/archi-editor` holds the models, so ask the owner first.

@@ -1,5 +1,5 @@
 // Browser side of presence/presence.c: my pointer goes out, everyone's comes back smoothed.
-export const FLAG = { POINTER: 1, DRAG: 2, RESIZE: 4, CONNECT: 8, EDIT: 16 };
+export const FLAG = { POINTER: 1, DRAG: 2, RESIZE: 4, CONNECT: 8 };
 
 const SELECTION_MAX = 8;
 

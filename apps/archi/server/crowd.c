@@ -111,7 +111,7 @@ internal void group_enter(Group **groups, Conn *conn, U32 view)
     group_change(group);
 }
 
-/* Reads one update from a browser. Returns 0 if it is not one. `wants` gets the slot it follows. */
+/* Reads one update from a browser. Returns 0 if it is not one. `follow` gets the slot it follows. */
 internal int crowd_update_read(Conn *conn, Slice packet, U32 *follow)
 {
     MsRangeCoder coder;

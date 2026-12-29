@@ -69,7 +69,7 @@ test("frames: rules of the protocol", async () => {
   const { id, edit, view } = await createOn(server.url), hello = upgrade(id);
   const join = (key = edit) => frame(1, JSON.stringify({ t: "join", key, since: -1 }));
   assert.match((await talk([hello])).toString(), /s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=/);
-  const told = await talk([hello, join().subarray(0, 9), join().subarray(9)].slice(0, 1).concat([join()]));
+  const told = await talk([hello, join()]);
   assert.match(told.toString("latin1"), /"welcome"[^]*"ready"/);
   const whole = Buffer.concat([Buffer.from(hello), join(), frame(9, "ping!"), frame(1, "pi", { last: false }), frame(9, "x"), frame(0, "ng"), frame(8, "")]);
   for (const pieces of [[whole], [...whole].map((byte) => Buffer.from([byte]))]) {
